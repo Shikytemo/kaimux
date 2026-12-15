@@ -41,6 +41,7 @@ android {
     }
 
     defaultConfig {
+        applicationId "com.kaimux"
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
         versionCode 118
@@ -51,14 +52,14 @@ android {
 
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
 
-        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.termux"
-        manifestPlaceholders.TERMUX_APP_NAME = "Termux"
-        manifestPlaceholders.TERMUX_API_APP_NAME = "Termux:API"
-        manifestPlaceholders.TERMUX_BOOT_APP_NAME = "Termux:Boot"
-        manifestPlaceholders.TERMUX_FLOAT_APP_NAME = "Termux:Float"
-        manifestPlaceholders.TERMUX_STYLING_APP_NAME = "Termux:Styling"
-        manifestPlaceholders.TERMUX_TASKER_APP_NAME = "Termux:Tasker"
-        manifestPlaceholders.TERMUX_WIDGET_APP_NAME = "Termux:Widget"
+        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.kaimux"
+        manifestPlaceholders.TERMUX_APP_NAME = "Kaimux"
+        manifestPlaceholders.TERMUX_API_APP_NAME = "Kaimux:API"
+        manifestPlaceholders.TERMUX_BOOT_APP_NAME = "Kaimux:Boot"
+        manifestPlaceholders.TERMUX_FLOAT_APP_NAME = "Kaimux:Float"
+        manifestPlaceholders.TERMUX_STYLING_APP_NAME = "Kaimux:Styling"
+        manifestPlaceholders.TERMUX_TASKER_APP_NAME = "Kaimux:Tasker"
+        manifestPlaceholders.TERMUX_WIDGET_APP_NAME = "Kaimux:Widget"
 
         externalNativeBuild {
             ndkBuild {

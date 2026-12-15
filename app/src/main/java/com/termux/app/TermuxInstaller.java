@@ -210,6 +210,9 @@ final class TermuxInstaller {
                         Os.symlink(symlink.first, symlink.second);
                     }
 
+                    Logger.logInfo(LOG_TAG, "Relocating bootstrap prefix to \"" + TermuxConstants.TERMUX_PACKAGE_NAME + "\".");
+                    BootstrapRelocator.relocate(activity, TERMUX_STAGING_PREFIX_DIR);
+
                     Logger.logInfo(LOG_TAG, "Moving termux prefix staging to prefix directory.");
 
                     if (!TERMUX_STAGING_PREFIX_DIR.renameTo(TERMUX_PREFIX_DIR)) {

@@ -1,0 +1,205 @@
+package com.termux.app.home;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.termux.R;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Registry and settings for the switchable music providers. */
+public final class MusicProviders {
+
+    public static final String LOCAL = "local";
+    public static final String NAVIDROME = "navidrome";
+    public static final String RADIO = "radio";
+    public static final String JIOSAAVN = "jiosaavn";
+    public static final String AUDIUS = "audius";
+    public static final String MONOCHROME = "monochrome";
+    public static final String OPENVERSE = "openverse";
+
+    private static final String PREFS = "kaimux_music";
+    private static final String KEY_ACTIVE = "active_provider";
+    private static final String KEY_NAV_URL = "navidrome_url";
+    private static final String KEY_NAV_USER = "navidrome_user";
+    private static final String KEY_NAV_PASS = "navidrome_password";
+    private static final String KEY_MONO_SESSION = "monochrome_session";
+    private static final String KEY_MONO_EXPIRES = "monochrome_expires";
+
+    private static final MusicProvider LOCAL_PROVIDER = new LocalProvider();
+    private static final MusicProvider NAVIDROME_PROVIDER = new NavidromeProvider();
+    private static final MusicProvider RADIO_PROVIDER = new RadioProvider();
+    private static final MusicProvider JIOSAAVN_PROVIDER = new JioSaavnProvider();
+    private static final MusicProvider AUDIUS_PROVIDER = new AudiusProvider();
+    private static final MusicProvider MONOCHROME_PROVIDER = new MonochromeProvider();
+    private static final MusicProvider OPENVERSE_PROVIDER = new OpenverseProvider();
+
+    private MusicProviders() {}
+
+    public static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    public static List<MusicProvider> all() {
+        List<MusicProvider> providers = new ArrayList<>();
+        providers.add(LOCAL_PROVIDER);
+        providers.add(NAVIDROME_PROVIDER);
+        providers.add(JIOSAAVN_PROVIDER);
+        providers.add(AUDIUS_PROVIDER);
+        providers.add(MONOCHROME_PROVIDER);
+        providers.add(OPENVERSE_PROVIDER);
+        providers.add(RADIO_PROVIDER);
+        return providers;
+    }
+
+    public static MusicProvider get(String id) {
+        if (NAVIDROME.equals(id)) return NAVIDROME_PROVIDER;
+        if (RADIO.equals(id)) return RADIO_PROVIDER;
+        if (JIOSAAVN.equals(id)) return JIOSAAVN_PROVIDER;
+        if (AUDIUS.equals(id)) return AUDIUS_PROVIDER;
+        if (MONOCHROME.equals(id)) return MONOCHROME_PROVIDER;
+        if (OPENVERSE.equals(id)) return OPENVERSE_PROVIDER;
+        return LOCAL_PROVIDER;
+    }
+
+    public static String activeId(Context context) {
+        String id = prefs(context).getString(KEY_ACTIVE, LOCAL);
+        return id == null ? LOCAL : id;
+    }
+
+    public static void setActiveId(Context context, String id) {
+        prefs(context).edit().putString(KEY_ACTIVE, id).apply();
+    }
+
+    public static String navidromeUrl(Context context) {
+        return value(prefs(context).getString(KEY_NAV_URL, ""));
+    }
+
+    public static String navidromeUser(Context context) {
+        return value(prefs(context).getString(KEY_NAV_USER, ""));
+    }
+
+    public static String navidromePassword(Context context) {
+        return value(prefs(context).getString(KEY_NAV_PASS, ""));
+    }
+
+    public static void saveNavidrome(Context context, String url, String user, String password) {
+        prefs(context).edit()
+            .putString(KEY_NAV_URL, normalizeServer(url))
+            .putString(KEY_NAV_USER, value(user))
+            .putString(KEY_NAV_PASS, value(password))
+            .apply();
+    }
+
+    public static String monochromeSession(Context context) {
+        SharedPreferences prefs = prefs(context);
+        long expires = prefs.getLong(KEY_MONO_EXPIRES, 0L);
+        if (expires <= System.currentTimeMillis() / 1000L) return "";
+        return value(prefs.getString(KEY_MONO_SESSION, ""));
+    }
+
+    public static void saveMonochromeSession(Context context, String session, long expiresAt) {
+        prefs(context).edit()
+            .putString(KEY_MONO_SESSION, value(session))
+            .putLong(KEY_MONO_EXPIRES, expiresAt)
+            .apply();
+    }
+
+    public static void clearMonochromeSession(Context context) {
+        prefs(context).edit()
+            .remove(KEY_MONO_SESSION)
+            .remove(KEY_MONO_EXPIRES)
+            .apply();
+    }
+
+    public static String normalizeServer(String url) {
+        String value = value(url).trim();
+        if (value.isEmpty()) return "";
+        if (!value.startsWith("http://") && !value.startsWith("https://")) value = "https://" + value;
+        while (value.endsWith("/")) value = value.substring(0, value.length() - 1);
+        return value;
+    }
+
+    public static String value(String value) {
+        return value == null ? "" : value;
+    }
+
+    public static String md5(String text) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("MD5");
+            byte[] bytes = digest.digest(text.getBytes(StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder(bytes.length * 2);
+            for (byte b : bytes) out.append(String.format(Locale.US, "%02x", b));
+            return out.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Small JSON fetch helper shared by the network providers. */
+    static String readUrl(String address) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setConnectTimeout(10000);
+        connection.setReadTimeout(15000);
+        connection.setRequestProperty("User-Agent", "Kaimux/1.0 (Android)");
+        connection.setRequestProperty("Accept", "application/json");
+        try {
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+            try (InputStream in = connection.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    static String encode(String value) {
+        try {
+            return java.net.URLEncoder.encode(value == null ? "" : value, "UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static final class LocalProvider extends MusicProvider {
+        @Override public String id() { return LOCAL; }
+
+        @Override public String label(Context context) {
+            return context.getString(R.string.kaimux_music_provider_local);
+        }
+
+        @Override public String summary(Context context) {
+            return context.getString(R.string.kaimux_music_provider_local_summary);
+        }
+
+        @Override public boolean isConfigured(Context context) { return true; }
+
+        @Override public void search(Context context, String query, Result callback) {
+            List<Track> tracks = MusicLibrary.load(context.getApplicationContext());
+            String needle = value(query).trim().toLowerCase(Locale.US);
+            List<Track> result = new ArrayList<>();
+            for (Track track : tracks) {
+                if (needle.isEmpty()
+                    || track.displayTitle().toLowerCase(Locale.US).contains(needle)
+                    || track.displayArtist().toLowerCase(Locale.US).contains(needle)
+                    || track.displayAlbum().toLowerCase(Locale.US).contains(needle)) {
+                    result.add(track);
+                }
+            }
+            callback.onResult(result, null);
+        }
+    }
+}

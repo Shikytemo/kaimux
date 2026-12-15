@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="22dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="22dp"
+    android:paddingBottom="4dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/kaimux_music_navidrome_body"
+        android:textColor="@color/kaimux_music_muted"
+        android:textSize="12sp" />
+
+    <EditText
+        android:id="@+id/navidrome_url"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_music_search"
+        android:hint="@string/kaimux_music_navidrome_url"
+        android:imeOptions="actionNext"
+        android:importantForAutofill="no"
+        android:inputType="textUri"
+        android:maxLines="1"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:textColor="@color/kaimux_music_text"
+        android:textColorHint="@color/kaimux_music_muted"
+        android:textSize="14sp" />
+
+    <EditText
+        android:id="@+id/navidrome_user"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_music_search"
+        android:hint="@string/kaimux_music_navidrome_user"
+        android:imeOptions="actionNext"
+        android:importantForAutofill="no"
+        android:inputType="text"
+        android:maxLines="1"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:textColor="@color/kaimux_music_text"
+        android:textColorHint="@color/kaimux_music_muted"
+        android:textSize="14sp" />
+
+    <EditText
+        android:id="@+id/navidrome_password"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_music_search"
+        android:hint="@string/kaimux_music_navidrome_password"
+        android:imeOptions="actionDone"
+        android:importantForAutofill="no"
+        android:inputType="textPassword"
+        android:maxLines="1"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:textColor="@color/kaimux_music_text"
+        android:textColorHint="@color/kaimux_music_muted"
+        android:textSize="14sp" />
+</LinearLayout>

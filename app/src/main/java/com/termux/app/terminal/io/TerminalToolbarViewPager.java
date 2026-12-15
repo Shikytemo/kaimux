@@ -3,6 +3,7 @@ package com.termux.app.terminal.io;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 
 import androidx.annotation.NonNull;
@@ -78,6 +79,11 @@ public class TerminalToolbarViewPager {
                     }
                     return true;
                 });
+
+                View sendButton = layout.findViewById(R.id.terminal_toolbar_send_button);
+                if (sendButton != null) {
+                    sendButton.setOnClickListener(v -> editText.onEditorAction(EditorInfo.IME_ACTION_SEND));
+                }
             }
             collection.addView(layout);
             return layout;
@@ -110,6 +116,7 @@ public class TerminalToolbarViewPager {
                 final EditText editText = mTerminalToolbarViewPager.findViewById(R.id.terminal_toolbar_text_input);
                 if (editText != null) editText.requestFocus();
             }
+            mActivity.onTerminalToolbarPageSelected(position);
         }
 
     }

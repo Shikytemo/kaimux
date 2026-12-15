@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/nav_home" android:icon="@drawable/ic_kaimux_home"
+        android:title="@string/kaimux_nav_home" />
+    <item android:id="@+id/nav_files" android:icon="@drawable/ic_kaimux_folder"
+        android:title="@string/kaimux_nav_files" />
+    <item android:id="@+id/nav_music" android:icon="@drawable/ic_kaimux_music_note"
+        android:title="@string/kaimux_nav_music" />
+    <item android:id="@+id/nav_github" android:icon="@drawable/ic_kaimux_github"
+        android:title="@string/kaimux_nav_github" />
+    <item android:id="@+id/nav_terminal" android:icon="@drawable/ic_kaimux_prompt"
+        android:title="@string/kaimux_nav_terminal" />
+</menu>

@@ -4,6 +4,7 @@ import android.app.Application;
 import android.content.Context;
 
 import com.termux.BuildConfig;
+import com.google.android.material.color.DynamicColors;
 import com.termux.shared.errors.Error;
 import com.termux.shared.logger.Logger;
 import com.termux.shared.termux.TermuxBootstrap;
@@ -23,6 +24,10 @@ public class TermuxApplication extends Application {
 
     public void onCreate() {
         super.onCreate();
+
+        // Apply the device wallpaper palette to Material 3 activities on Android 12+.
+        // Devices without dynamic color keep the tonal green palette from themes.xml.
+        DynamicColors.applyToActivitiesIfAvailable(this);
 
         Context context = getApplicationContext();
 

@@ -1,0 +1,383 @@
+package com.termux.app.home;
+
+import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.navigation.NavigationBarView;
+import com.termux.R;
+import com.termux.app.TermuxActivity;
+import com.termux.app.activities.SettingsActivity;
+import com.termux.shared.activity.media.AppCompatActivityUtils;
+import com.termux.shared.termux.TermuxConstants;
+import com.termux.shared.theme.NightMode;
+
+import java.io.InputStream;
+import java.util.List;
+
+/**
+ * Kaimux home. The terminal is the product; this screen is a launcher for it and
+ * for the phone-local tools that surround it.
+ */
+public class KaimuxHomeActivity extends AppCompatActivity {
+
+    private static final String HOME_PREFS = "kaimux_home";
+    private static final String PREF_WALLPAPER = "wallpaper_uri";
+
+    private ImageView mWallpaper;
+    private View mScrim;
+    private TextView mStatusChip;
+    private TextView mGitHubChip;
+    private TextView mGitHubBody;
+    private TextView mGitHubHint;
+    private TextView mUpdateSummary;
+    private LinearLayout mStatusRows;
+    private MaterialButton mGitHubConnect;
+    private MaterialButton mGitHubRepos;
+    private MaterialButton mUpdateCheck;
+    private MaterialButton mWallpaperReset;
+    private NavigationBarView mBottomNav;
+
+    private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            refreshStatus();
+        }
+    };
+
+    private final ActivityResultLauncher<String[]> mWallpaperPicker =
+        registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+            if (uri == null) return;
+            try {
+                getContentResolver().takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {}
+            homePrefs().edit().putString(PREF_WALLPAPER, uri.toString()).apply();
+            loadWallpaper();
+        });
+
+    private SharedPreferences homePrefs() {
+        return getSharedPreferences(HOME_PREFS, MODE_PRIVATE);
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
+        setContentView(R.layout.activity_kaimux_home);
+        KaimuxSystemBars.apply(this);
+
+        mWallpaper = findViewById(R.id.home_wallpaper);
+        mScrim = findViewById(R.id.home_scrim);
+        mStatusChip = findViewById(R.id.home_status_chip);
+        mGitHubChip = findViewById(R.id.home_github_chip);
+        mGitHubBody = findViewById(R.id.home_github_body);
+        mGitHubHint = findViewById(R.id.home_github_hint);
+        mUpdateSummary = findViewById(R.id.home_update_summary);
+        mStatusRows = findViewById(R.id.home_status_rows);
+        mGitHubConnect = findViewById(R.id.home_github_connect);
+        mGitHubRepos = findViewById(R.id.home_github_repos);
+        mUpdateCheck = findViewById(R.id.home_update_check);
+        mWallpaperReset = findViewById(R.id.home_wallpaper_reset);
+        mBottomNav = findViewById(R.id.home_bottom_nav);
+
+        mStatusChip.setText(getString(R.string.kaimux_status_ready));
+
+        findViewById(R.id.home_open_terminal).setOnClickListener(v -> openTerminal());
+        findViewById(R.id.home_quick_terminal).setOnClickListener(v -> openTerminal());
+        findViewById(R.id.home_quick_files).setOnClickListener(v -> openFiles());
+        findViewById(R.id.home_quick_github).setOnClickListener(v -> openGitHub());
+        findViewById(R.id.home_files_open).setOnClickListener(v -> openFiles());
+        findViewById(R.id.home_github_connect).setOnClickListener(v -> openGitHub());
+        findViewById(R.id.home_github_repos).setOnClickListener(v -> openGitHub());
+        findViewById(R.id.home_settings).setOnClickListener(v ->
+            startActivity(new Intent(this, SettingsActivity.class)));
+        findViewById(R.id.home_status_refresh).setOnClickListener(v -> refreshStatus());
+        findViewById(R.id.home_wallpaper_pick).setOnClickListener(v ->
+            mWallpaperPicker.launch(new String[]{"image/*"}));
+        mWallpaperReset.setOnClickListener(v -> {
+            homePrefs().edit().remove(PREF_WALLPAPER).apply();
+            loadWallpaper();
+        });
+        mGitHubHint.setOnClickListener(v -> copyGitHubTokenPath());
+        mUpdateCheck.setOnClickListener(v -> checkUpdates());
+
+        mBottomNav.setOnItemSelectedListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.nav_home) return true;
+            if (id == R.id.nav_files) {
+                openFiles();
+                return false;
+            }
+            if (id == R.id.nav_music) {
+                openMusic();
+                return false;
+            }
+            if (id == R.id.nav_github) {
+                openGitHub();
+                return false;
+            }
+            if (id == R.id.nav_terminal) {
+                openTerminal();
+                return false;
+            }
+            return false;
+        });
+        mBottomNav.setSelectedItemId(R.id.nav_home);
+
+        loadWallpaper();
+        refreshUpdateSummary();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        registerReceiver(mBatteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    }
+
+    @Override
+    protected void onStop() {
+        try {
+            unregisterReceiver(mBatteryReceiver);
+        } catch (Exception ignored) {}
+        super.onStop();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (mBottomNav != null) mBottomNav.setSelectedItemId(R.id.nav_home);
+        refreshGitHub();
+        refreshStatus();
+        new Thread(() -> GitHubAuth.syncTerminalToken(getApplicationContext()),
+            "kaimux-token-sync").start();
+    }
+
+    @Override
+    public void onBackPressed() {
+        moveTaskToBack(true);
+    }
+
+    private void openTerminal() {
+        startActivity(new Intent(this, TermuxActivity.class));
+    }
+
+    private void openMusic() {
+        startActivity(new Intent(this, MusicActivity.class));
+    }
+
+    private void openFiles() {
+        Intent intent = new Intent(this, FileBrowserActivity.class);
+        intent.putExtra(FileBrowserActivity.EXTRA_START_PATH,
+            TermuxConstants.TERMUX_HOME_DIR_PATH);
+        startActivity(intent);
+    }
+
+    private void openGitHub() {
+        if (GitHubAuth.isConnected(this)) {
+            startActivity(new Intent(this, GitHubActivity.class));
+        } else {
+            startActivity(new Intent(this, GitHubConnectActivity.class));
+        }
+    }
+
+    private void refreshGitHub() {
+        boolean connected = GitHubAuth.isConnected(this);
+        mGitHubConnect.setVisibility(connected ? View.GONE : View.VISIBLE);
+        mGitHubRepos.setVisibility(connected ? View.VISIBLE : View.GONE);
+        mGitHubHint.setVisibility(connected ? View.VISIBLE : View.GONE);
+
+        if (!connected) {
+            mGitHubChip.setText(R.string.kaimux_github_not_linked);
+            mGitHubBody.setText(R.string.kaimux_github_disconnected_body);
+            mStatusChip.setText(R.string.kaimux_status_ready);
+            return;
+        }
+
+        String login = GitHubAuth.getLogin(this);
+        int repos = GitHubAuth.getPublicRepos(this);
+        int followers = GitHubAuth.getFollowers(this);
+        String summary = getString(R.string.kaimux_github_summary,
+            getResources().getQuantityString(R.plurals.kaimux_github_repo_count, repos, repos),
+            getResources().getQuantityString(R.plurals.kaimux_github_follower_count, followers, followers));
+        mGitHubChip.setText(R.string.kaimux_github_linked);
+        mGitHubBody.setText(getString(R.string.kaimux_github_connected, login) + "\n" + summary
+            + "\n" + getString(R.string.kaimux_github_terminal_ready));
+    }
+
+    private void copyGitHubTokenPath() {
+        ClipboardManager clipboard =
+            (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("Kaimux GitHub token path",
+                "~/.config/kaimux/github_token"));
+        }
+        Toast.makeText(this, R.string.kaimux_github_token_copied, Toast.LENGTH_SHORT).show();
+    }
+
+    private void refreshStatus() {
+        if (mStatusRows == null) return;
+        mStatusRows.removeAllViews();
+        List<DeviceStatus.Item> items = DeviceStatus.snapshot(this);
+        int primary = resolveThemeColor(com.google.android.material.R.attr.colorPrimary);
+        int error = resolveThemeColor(com.google.android.material.R.attr.colorError);
+
+        for (DeviceStatus.Item item : items) {
+            View row = getLayoutInflater().inflate(R.layout.view_kaimux_status_row,
+                mStatusRows, false);
+            ((TextView) row.findViewById(R.id.status_label)).setText(item.label);
+            ((TextView) row.findViewById(R.id.status_value)).setText(item.value);
+            android.widget.ProgressBar bar = row.findViewById(R.id.status_bar);
+            if (item.progress >= 0) {
+                bar.setVisibility(View.VISIBLE);
+                bar.setProgress(Math.max(0, Math.min(100, item.progress)));
+                bar.setProgressTintList(android.content.res.ColorStateList.valueOf(primary));
+            }
+            mStatusRows.addView(row);
+        }
+
+        View dot = findViewById(R.id.home_live_dot);
+        if (dot != null) {
+            Drawable background = dot.getBackground();
+            if (background != null) {
+                boolean offline = false;
+                for (DeviceStatus.Item item : items) {
+                    if ("Network".equals(item.label) && item.value.contains("offline"))
+                        offline = true;
+                }
+                background.setTint(offline ? error : primary);
+            }
+        }
+    }
+
+    private int resolveThemeColor(int attr) {
+        TypedValue value = new TypedValue();
+        if (getTheme().resolveAttribute(attr, value, true)) return value.data;
+        return Color.GRAY;
+    }
+
+    private void refreshUpdateSummary() {
+        mUpdateSummary.setText(getString(R.string.kaimux_update_summary,
+            UpdateChecker.installedVersion(this)));
+    }
+
+    private void checkUpdates() {
+        mUpdateCheck.setEnabled(false);
+        mUpdateCheck.setText(R.string.kaimux_checking);
+        mUpdateSummary.setText(R.string.kaimux_checking);
+        UpdateChecker.check(this, new UpdateChecker.Callback() {
+            @Override
+            public void onResult(String latestTag, String releaseUrl, boolean newer) {
+                mUpdateCheck.setEnabled(true);
+                mUpdateCheck.setText(R.string.kaimux_check_update);
+                if (newer) {
+                    mUpdateSummary.setText(getString(R.string.kaimux_update_upstream, latestTag));
+                    MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(KaimuxHomeActivity.this)
+                        .setTitle(R.string.kaimux_update_title)
+                        .setMessage(getString(R.string.kaimux_update_available, latestTag))
+                        .setNegativeButton(android.R.string.cancel, null);
+                    if (releaseUrl != null && !releaseUrl.isEmpty()) {
+                        builder.setPositiveButton(R.string.kaimux_update_open,
+                            (dialog, which) -> openUrl(releaseUrl));
+                    }
+                    builder.show();
+                } else {
+                    mUpdateSummary.setText(R.string.kaimux_update_none);
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                mUpdateCheck.setEnabled(true);
+                mUpdateCheck.setText(R.string.kaimux_check_update);
+                mUpdateSummary.setText(getString(R.string.kaimux_update_error, message));
+            }
+        });
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, url, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void loadWallpaper() {
+        String value = homePrefs().getString(PREF_WALLPAPER, null);
+        if (value == null || value.isEmpty()) {
+            mWallpaper.setImageDrawable(null);
+            mWallpaper.setVisibility(View.INVISIBLE);
+            mScrim.setAlpha(0f);
+            mWallpaperReset.setEnabled(false);
+            return;
+        }
+
+        final String requested = value;
+        mWallpaperReset.setEnabled(true);
+        new Thread(() -> {
+            Bitmap bitmap = decodeWallpaper(Uri.parse(requested));
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!requested.equals(homePrefs().getString(PREF_WALLPAPER, null))) return;
+                if (bitmap == null) {
+                    homePrefs().edit().remove(PREF_WALLPAPER).apply();
+                    mWallpaper.setImageDrawable(null);
+                    mWallpaper.setVisibility(View.INVISIBLE);
+                    mScrim.setAlpha(0f);
+                    Toast.makeText(this, R.string.kaimux_wallpaper_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                mWallpaper.setImageBitmap(bitmap);
+                mWallpaper.setVisibility(View.VISIBLE);
+                mScrim.setAlpha(1f);
+            });
+        }, "kaimux-wallpaper").start();
+    }
+
+    private Bitmap decodeWallpaper(Uri uri) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                BitmapFactory.decodeStream(in, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+            int sample = 1;
+            while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600)
+                sample *= 2;
+
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                return BitmapFactory.decodeStream(in, null, options);
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

@@ -1,0 +1,618 @@
+package com.termux.app.home;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Bitmap;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.MediaPlayer;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.net.Uri;
+import android.os.Binder;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.text.TextUtils;
+
+import com.termux.R;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Random;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * Foreground playback service. It intentionally uses the platform MediaPlayer and
+ * MediaSession so Kaimux does not need a second media stack next to Termux.
+ */
+public class MusicPlayerService extends Service {
+
+    public static final String ACTION_PLAY_QUEUE = "com.termux.kaimux.music.PLAY_QUEUE";
+    public static final String ACTION_TOGGLE = "com.termux.kaimux.music.TOGGLE";
+    public static final String ACTION_PLAY = "com.termux.kaimux.music.PLAY";
+    public static final String ACTION_PAUSE = "com.termux.kaimux.music.PAUSE";
+    public static final String ACTION_NEXT = "com.termux.kaimux.music.NEXT";
+    public static final String ACTION_PREVIOUS = "com.termux.kaimux.music.PREVIOUS";
+    public static final String ACTION_SEEK = "com.termux.kaimux.music.SEEK";
+    public static final String ACTION_STOP = "com.termux.kaimux.music.STOP";
+
+    public static final String EXTRA_TRACKS = "tracks";
+    public static final String EXTRA_INDEX = "index";
+    public static final String EXTRA_SEEK_MS = "seek_ms";
+
+    public static final int REPEAT_OFF = 0;
+    public static final int REPEAT_ALL = 1;
+    public static final int REPEAT_ONE = 2;
+
+    private static final String CHANNEL_ID = "kaimux_music";
+    private static final int NOTIFICATION_ID = 0x4b4d;
+    private static final int REQUEST_CONTENT = 10;
+    private static final int REQUEST_PREV = 11;
+    private static final int REQUEST_TOGGLE = 12;
+    private static final int REQUEST_NEXT = 13;
+    private static final int REQUEST_STOP = 14;
+
+    public interface Listener {
+        void onMusicStateChanged();
+    }
+
+    public class LocalBinder extends Binder {
+        public MusicPlayerService getService() {
+            return MusicPlayerService.this;
+        }
+    }
+
+    private final IBinder mBinder = new LocalBinder();
+    private final List<Listener> mListeners = new CopyOnWriteArrayList<>();
+    private final List<Track> mTracks = new ArrayList<>();
+    private final Random mRandom = new Random();
+    private final Handler mHandler = new Handler(Looper.getMainLooper());
+
+    private MediaPlayer mPlayer;
+    private MediaSession mSession;
+    private AudioManager mAudioManager;
+    private NotificationManager mNotificationManager;
+    private boolean mPrepared;
+    private boolean mPlayWhenReady;
+    private int mKnownDurationMs;
+    private boolean mDurationResolved;
+    private int mIndex = -1;
+    private int mRepeat = REPEAT_OFF;
+    private boolean mShuffle;
+    private boolean mForeground;
+    private String mArtworkKey = "";
+    private boolean mPausedByFocus;
+
+    private final AudioManager.OnAudioFocusChangeListener mFocusListener = change -> {
+        if (change == AudioManager.AUDIOFOCUS_LOSS) {
+            mPausedByFocus = isPlaying();
+            pause();
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            mPausedByFocus = isPlaying();
+            pause();
+        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            if (mPausedByFocus) {
+                mPausedByFocus = false;
+                start();
+            }
+        }
+    };
+
+    private final BroadcastReceiver mNoisyReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) pause();
+        }
+    };
+
+    private final Runnable mTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (isPlaying()) {
+                updateSession();
+                mHandler.postDelayed(this, 1000);
+            }
+        }
+    };
+
+    public static void playQueue(Context context, List<Track> tracks, int index) {
+        if (tracks == null || tracks.isEmpty()) return;
+        Intent intent = new Intent(context, MusicPlayerService.class)
+            .setAction(ACTION_PLAY_QUEUE)
+            .putExtra(EXTRA_TRACKS, new ArrayList<>(tracks))
+            .putExtra(EXTRA_INDEX, index);
+        context.startService(intent);
+    }
+
+    public static void command(Context context, String action) {
+        context.startService(new Intent(context, MusicPlayerService.class).setAction(action));
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        mAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        mNotificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        createChannel();
+        createMediaSession();
+        try {
+            registerReceiver(mNoisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null || intent.getAction() == null) return START_STICKY;
+        String action = intent.getAction();
+        switch (action) {
+            case ACTION_PLAY_QUEUE: {
+                List<Track> incoming = null;
+                try {
+                    incoming = (List<Track>) intent.getSerializableExtra(EXTRA_TRACKS);
+                } catch (Exception ignored) {}
+                if (incoming != null && !incoming.isEmpty()) {
+                    mTracks.clear();
+                    mTracks.addAll(incoming);
+                    int index = intent.getIntExtra(EXTRA_INDEX, 0);
+                    mPlayWhenReady = true;
+                    playIndex(index);
+                }
+                break;
+            }
+            case ACTION_TOGGLE:
+                toggle();
+                break;
+            case ACTION_PLAY:
+                start();
+                break;
+            case ACTION_PAUSE:
+                pause();
+                break;
+            case ACTION_NEXT:
+                playNext(true);
+                break;
+            case ACTION_PREVIOUS:
+                playPrevious();
+                break;
+            case ACTION_SEEK:
+                seekTo(intent.getIntExtra(EXTRA_SEEK_MS, 0));
+                break;
+            case ACTION_STOP:
+                stopPlayback();
+                break;
+            default:
+                break;
+        }
+        return START_STICKY;
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return mBinder;
+    }
+
+    @Override
+    public void onDestroy() {
+        stopTicker();
+        releasePlayer();
+        if (mSession != null) {
+            mSession.setActive(false);
+            mSession.release();
+            mSession = null;
+        }
+        try {
+            unregisterReceiver(mNoisyReceiver);
+        } catch (Exception ignored) {}
+        if (mAudioManager != null)
+            mAudioManager.abandonAudioFocus(mFocusListener);
+        stopForeground(true);
+        super.onDestroy();
+    }
+
+    public void addListener(Listener listener) {
+        if (listener != null && !mListeners.contains(listener)) mListeners.add(listener);
+    }
+
+    public void removeListener(Listener listener) {
+        mListeners.remove(listener);
+    }
+
+    public List<Track> getTracks() {
+        return new ArrayList<>(mTracks);
+    }
+
+    public Track getCurrentTrack() {
+        return mIndex >= 0 && mIndex < mTracks.size() ? mTracks.get(mIndex) : null;
+    }
+
+    public int getCurrentIndex() {
+        return mIndex;
+    }
+
+    public boolean isPlaying() {
+        try {
+            return mPlayer != null && mPrepared && mPlayer.isPlaying();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public boolean isPrepared() {
+        return mPrepared;
+    }
+
+    public int getPosition() {
+        try {
+            return mPrepared ? mPlayer.getCurrentPosition() : 0;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public int getDuration() {
+        if (mKnownDurationMs > 0) return mKnownDurationMs;
+        if (mPlayer != null && mPrepared && !mDurationResolved) {
+            mDurationResolved = true;
+            try {
+                int duration = mPlayer.getDuration();
+                if (duration > 0) mKnownDurationMs = duration;
+            } catch (Exception ignored) {}
+        }
+        if (mKnownDurationMs > 0) return mKnownDurationMs;
+        Track track = getCurrentTrack();
+        return track == null || track.durationMs <= 0
+            ? 0 : (int) Math.min(Integer.MAX_VALUE, track.durationMs);
+    }
+
+    public int getRepeat() {
+        return mRepeat;
+    }
+
+    public boolean isShuffle() {
+        return mShuffle;
+    }
+
+    public void toggle() {
+        if (isPlaying()) pause();
+        else start();
+    }
+
+    public void start() {
+        if (mTracks.isEmpty()) return;
+        if (mPrepared) {
+            requestFocus();
+            try {
+                mPlayer.start();
+            } catch (Exception e) {
+                return;
+            }
+            mPlayWhenReady = true;
+            startTicker();
+            updateSession();
+            updateNotification();
+            notifyListeners();
+        } else if (mIndex >= 0) {
+            playIndex(mIndex);
+        } else {
+            playIndex(0);
+        }
+    }
+
+    public void pause() {
+        mPlayWhenReady = false;
+        try {
+            if (mPlayer != null && mPrepared && mPlayer.isPlaying()) mPlayer.pause();
+        } catch (Exception ignored) {}
+        stopTicker();
+        updateSession();
+        updateNotification();
+        notifyListeners();
+    }
+
+    public void playIndex(int index) {
+        if (mTracks.isEmpty()) return;
+        mIndex = Math.max(0, Math.min(index, mTracks.size() - 1));
+        mPrepared = false;
+        mKnownDurationMs = 0;
+        mDurationResolved = false;
+        mPlayWhenReady = true;
+        Track track = mTracks.get(mIndex);
+        ensurePlayer();
+        try {
+            mPlayer.reset();
+            mPlayer.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build());
+            mPlayer.setDataSource(this, Uri.parse(track.uri));
+            mPlayer.prepareAsync();
+        } catch (Exception e) {
+            mPrepared = false;
+            mPlayWhenReady = false;
+        }
+        updateSession();
+        updateNotification();
+        notifyListeners();
+    }
+
+    public void playNext(boolean fromUser) {
+        if (mTracks.isEmpty()) return;
+        if (mRepeat == REPEAT_ONE && !fromUser) {
+            seekTo(0);
+            start();
+            return;
+        }
+        int next;
+        if (mShuffle && mTracks.size() > 1) {
+            do {
+                next = mRandom.nextInt(mTracks.size());
+            } while (next == mIndex);
+        } else {
+            next = mIndex + 1;
+            if (next >= mTracks.size()) {
+                if (mRepeat == REPEAT_ALL) next = 0;
+                else {
+                    pause();
+                    seekTo(0);
+                    return;
+                }
+            }
+        }
+        playIndex(next);
+    }
+
+    public void playPrevious() {
+        if (mTracks.isEmpty()) return;
+        if (getPosition() > 3000) {
+            seekTo(0);
+            return;
+        }
+        int previous = mIndex - 1;
+        if (previous < 0) previous = mRepeat == REPEAT_ALL ? mTracks.size() - 1 : 0;
+        playIndex(previous);
+    }
+
+    public void seekTo(int ms) {
+        try {
+            if (mPlayer != null && mPrepared) mPlayer.seekTo(Math.max(0, ms));
+            updateSession();
+            notifyListeners();
+        } catch (Exception ignored) {}
+    }
+
+    public void toggleShuffle() {
+        mShuffle = !mShuffle;
+        notifyListeners();
+        updateSession();
+    }
+
+    public void cycleRepeat() {
+        mRepeat = (mRepeat + 1) % 3;
+        notifyListeners();
+        updateSession();
+    }
+
+    public void stopPlayback() {
+        mPlayWhenReady = false;
+        mTracks.clear();
+        mIndex = -1;
+        mPrepared = false;
+        releasePlayer();
+        stopTicker();
+        if (mSession != null) mSession.setActive(false);
+        if (mNotificationManager != null) mNotificationManager.cancel(NOTIFICATION_ID);
+        stopForeground(true);
+        stopSelf();
+        notifyListeners();
+    }
+
+    private void ensurePlayer() {
+        if (mPlayer != null) return;
+        mPlayer = new MediaPlayer();
+        mPlayer.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
+        mPlayer.setOnPreparedListener(player -> {
+            mPrepared = true;
+            mDurationResolved = true;
+            try {
+                int duration = player.getDuration();
+                if (duration > 0) mKnownDurationMs = duration;
+            } catch (Exception ignored) {}
+            if (mPlayWhenReady) {
+                requestFocus();
+                try {
+                    player.start();
+                    startTicker();
+                } catch (Exception ignored) {}
+            }
+            updateSession();
+            updateNotification();
+            notifyListeners();
+        });
+        mPlayer.setOnCompletionListener(player -> playNext(false));
+        mPlayer.setOnErrorListener((player, what, extra) -> {
+            mPrepared = false;
+            mPlayWhenReady = false;
+            updateSession();
+            updateNotification();
+            notifyListeners();
+            return true;
+        });
+    }
+
+    private void releasePlayer() {
+        try {
+            if (mPlayer != null) {
+                mPlayer.reset();
+                mPlayer.release();
+            }
+        } catch (Exception ignored) {}
+        mPlayer = null;
+        mPrepared = false;
+    }
+
+    private void requestFocus() {
+        if (mAudioManager == null) return;
+        try {
+            mAudioManager.requestAudioFocus(mFocusListener, AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN);
+        } catch (Exception ignored) {}
+    }
+
+    private void startTicker() {
+        mHandler.removeCallbacks(mTicker);
+        mHandler.post(mTicker);
+    }
+
+    private void stopTicker() {
+        mHandler.removeCallbacks(mTicker);
+    }
+
+    private void notifyListeners() {
+        for (Listener listener : mListeners) {
+            try {
+                listener.onMusicStateChanged();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    private void createChannel() {
+        if (Build.VERSION.SDK_INT < 26 || mNotificationManager == null) return;
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
+            getString(R.string.kaimux_music_channel_name), NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription(getString(R.string.kaimux_music_channel_desc));
+        channel.setShowBadge(false);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        mNotificationManager.createNotificationChannel(channel);
+    }
+
+    private void createMediaSession() {
+        mSession = new MediaSession(this, "KaimuxMusic");
+        mSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
+            | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        mSession.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { start(); }
+            @Override public void onPause() { pause(); }
+            @Override public void onSkipToNext() { playNext(true); }
+            @Override public void onSkipToPrevious() { playPrevious(); }
+            @Override public void onSeekTo(long pos) { seekTo((int) pos); }
+            @Override public void onStop() { stopPlayback(); }
+        });
+        mSession.setActive(true);
+    }
+
+    private void updateSession() {
+        if (mSession == null) return;
+        Track track = getCurrentTrack();
+        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
+            | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT
+            | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO
+            | PlaybackState.ACTION_STOP;
+        PlaybackState.Builder state = new PlaybackState.Builder()
+            .setActions(actions)
+            .setState(isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                getPosition(), isPlaying() ? 1f : 0f);
+        mSession.setPlaybackState(state.build());
+        if (track != null) {
+            MediaMetadata.Builder metadata = new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, track.displayTitle())
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, track.displayArtist())
+                .putString(MediaMetadata.METADATA_KEY_ALBUM, track.displayAlbum())
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, getDuration());
+            Bitmap art = ArtworkLoader.getCached(track);
+            if (art != null) metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+            mSession.setMetadata(metadata.build());
+        }
+    }
+
+    private void updateNotification() {
+        Track track = getCurrentTrack();
+        if (track == null || mNotificationManager == null) return;
+
+        Bitmap art = ArtworkLoader.getCached(track);
+        if (art == null && !track.stableKey().equals(mArtworkKey)) {
+            mArtworkKey = track.stableKey();
+            final String expected = mArtworkKey;
+            ArtworkLoader.load(this, track, bitmap -> {
+                if (bitmap != null && expected.equals(mArtworkKey)) updateNotification();
+            });
+        }
+
+        Notification.Builder builder;
+        if (Build.VERSION.SDK_INT >= 26)
+            builder = new Notification.Builder(this, CHANNEL_ID);
+        else
+            builder = new Notification.Builder(this);
+
+        builder.setSmallIcon(R.drawable.ic_kaimux_music_note)
+            .setContentTitle(track.displayTitle())
+            .setContentText(TextUtils.isEmpty(track.displayArtist())
+                ? getString(R.string.kaimux_music_unknown_artist) : track.displayArtist())
+            .setSubText(track.displayAlbum())
+            .setContentIntent(contentIntent())
+            .setDeleteIntent(serviceIntent(ACTION_STOP, REQUEST_STOP))
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setOngoing(isPlaying())
+            .setColor(0xFF070708)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_TRANSPORT);
+
+        if (art != null) builder.setLargeIcon(art);
+
+        builder.addAction(new Notification.Action.Builder(R.drawable.ic_kaimux_prev,
+            getString(R.string.kaimux_music_previous), serviceIntent(ACTION_PREVIOUS, REQUEST_PREV)).build());
+        builder.addAction(new Notification.Action.Builder(
+            isPlaying() ? R.drawable.ic_kaimux_pause : R.drawable.ic_kaimux_play,
+            getString(isPlaying() ? R.string.kaimux_music_pause : R.string.kaimux_music_play),
+            serviceIntent(ACTION_TOGGLE, REQUEST_TOGGLE)).build());
+        builder.addAction(new Notification.Action.Builder(R.drawable.ic_kaimux_next,
+            getString(R.string.kaimux_music_next), serviceIntent(ACTION_NEXT, REQUEST_NEXT)).build());
+
+        if (Build.VERSION.SDK_INT >= 21) {
+            builder.setStyle(new Notification.MediaStyle()
+                .setMediaSession(mSession.getSessionToken())
+                .setShowActionsInCompactView(0, 1, 2));
+        }
+
+        Notification notification = builder.build();
+        try {
+            if (isPlaying()) {
+                startForeground(NOTIFICATION_ID, notification);
+                mForeground = true;
+            } else {
+                if (mForeground) {
+                    stopForeground(false);
+                    mForeground = false;
+                }
+                mNotificationManager.notify(NOTIFICATION_ID, notification);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private PendingIntent contentIntent() {
+        Intent intent = new Intent(this, MusicPlayerActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getActivity(this, REQUEST_CONTENT, intent, flags);
+    }
+
+    private PendingIntent serviceIntent(String action, int requestCode) {
+        Intent intent = new Intent(this, MusicPlayerService.class).setAction(action);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getService(this, requestCode, intent, flags);
+    }
+}

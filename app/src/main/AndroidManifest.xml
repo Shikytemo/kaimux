@@ -47,7 +47,27 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="false"
         android:theme="@style/Theme.TermuxApp.DayNight.DarkActionBar"
+        android:usesCleartextTraffic="true"
         tools:targetApi="m">
+
+        <activity
+            android:name=".app.home.KaimuxHomeActivity"
+            android:exported="true"
+            android:label="@string/application_name"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".app.TermuxActivity"
@@ -58,21 +78,63 @@
             android:resizeableActivity="true"
             android:theme="@style/Theme.TermuxActivity.DayNight.NoActionBar"
             tools:targetApi="n">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-            </intent-filter>
-
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <activity
+            android:name=".app.home.FileBrowserActivity"
+            android:exported="false"
+            android:label="@string/title_files"
+            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
+
+        <activity
+            android:name=".app.home.TextEditorActivity"
+            android:exported="false"
+            android:label="@string/title_editor"
+            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
+
+        <activity
+            android:name=".app.home.MusicActivity"
+            android:exported="false"
+            android:label="@string/kaimux_music_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Kaimux.Music" />
+
+        <activity
+            android:name=".app.home.MonochromeCheckActivity"
+            android:exported="false"
+            android:label="@string/kaimux_music_monochrome_check_title"
+            android:theme="@style/Theme.Kaimux.Music" />
+
+        <activity
+            android:name=".app.home.MusicPlayerActivity"
+            android:exported="false"
+            android:label="@string/kaimux_music_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Kaimux.Music" />
+
+        <activity
+            android:name=".app.home.GitHubActivity"
+            android:exported="false"
+            android:label="@string/kaimux_github_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
+
+        <activity
+            android:name=".app.home.GitHubConnectActivity"
+            android:exported="false"
+            android:label="@string/kaimux_github_connect"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".app.home.MusicPlayerService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="false" />
 
         <activity-alias
             android:name=".HomeActivity"
@@ -166,6 +228,16 @@
             <intent-filter>
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
+        </provider>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${TERMUX_PACKAGE_NAME}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
         </provider>
 
         <provider

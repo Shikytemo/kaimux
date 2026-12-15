@@ -1,0 +1,323 @@
+package com.termux.app.home;
+
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ListView;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.imageview.ShapeableImageView;
+import com.termux.R;
+import com.termux.shared.activity.media.AppCompatActivityUtils;
+import com.termux.shared.theme.NightMode;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+
+public class GitHubActivity extends AppCompatActivity {
+
+    private ListView mList;
+    private ProgressBar mProgress;
+    private View mEmpty;
+    private TextView mEmptyText;
+    private TextView mName;
+    private TextView mLogin;
+    private TextView mStats;
+    private ShapeableImageView mAvatar;
+    private EditText mSearch;
+
+    private final List<JSONObject> mAllRepos = new ArrayList<>();
+    private final List<JSONObject> mVisibleRepos = new ArrayList<>();
+    private RepoAdapter mAdapter;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
+        setContentView(R.layout.activity_kaimux_github);
+        KaimuxSystemBars.apply(this);
+
+        if (!GitHubAuth.isConnected(this)) {
+            startActivity(new Intent(this, GitHubConnectActivity.class));
+            finish();
+            return;
+        }
+
+        MaterialToolbar toolbar = findViewById(R.id.github_toolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
+        toolbar.inflateMenu(R.menu.menu_kaimux_github);
+        toolbar.setOnMenuItemClickListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.action_github_refresh) {
+                loadRepos();
+                return true;
+            }
+            if (id == R.id.action_github_profile) {
+                openUrl(GitHubAuth.getHtmlUrl(this));
+                return true;
+            }
+            if (id == R.id.action_github_disconnect) {
+                confirmDisconnect();
+                return true;
+            }
+            return false;
+        });
+
+        mList = findViewById(R.id.github_list);
+        mProgress = findViewById(R.id.github_progress);
+        mEmpty = findViewById(R.id.github_empty);
+        mEmptyText = findViewById(R.id.github_empty_text);
+        mName = findViewById(R.id.github_name);
+        mLogin = findViewById(R.id.github_login);
+        mStats = findViewById(R.id.github_stats);
+        mAvatar = findViewById(R.id.github_avatar);
+        mSearch = findViewById(R.id.github_search);
+
+        mAdapter = new RepoAdapter();
+        mList.setAdapter(mAdapter);
+        mList.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= mVisibleRepos.size()) return;
+            JSONObject repo = mVisibleRepos.get(position);
+            openUrl(repo.optString("html_url", "https://github.com/" + repo.optString("full_name")));
+        });
+        mList.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= mVisibleRepos.size()) return true;
+            showRepoActions(mVisibleRepos.get(position));
+            return true;
+        });
+
+        mSearch.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                filter(s == null ? "" : s.toString());
+            }
+        });
+
+        bindProfile();
+        loadRepos();
+    }
+
+    private void bindProfile() {
+        String login = GitHubAuth.getLogin(this);
+        mName.setText(GitHubAuth.getName(this));
+        mLogin.setText("@" + login);
+        int repos = GitHubAuth.getPublicRepos(this);
+        int followers = GitHubAuth.getFollowers(this);
+        mStats.setText(getString(R.string.kaimux_github_summary,
+            getResources().getQuantityString(R.plurals.kaimux_github_repo_count, repos, repos),
+            getResources().getQuantityString(R.plurals.kaimux_github_follower_count, followers, followers)));
+
+        String avatarUrl = GitHubAuth.getAvatarUrl(this);
+        if (!TextUtils.isEmpty(avatarUrl)) loadAvatar(avatarUrl);
+    }
+
+    private void loadAvatar(String url) {
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(20000);
+                connection.setRequestProperty("User-Agent", "Kaimux");
+                try (InputStream in = connection.getInputStream()) {
+                    Bitmap bitmap = BitmapFactory.decodeStream(in);
+                    if (bitmap != null) {
+                        runOnUiThread(() -> {
+                            mAvatar.setPadding(0, 0, 0, 0);
+                            mAvatar.setImageBitmap(bitmap);
+                        });
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }, "kaimux-avatar").start();
+    }
+
+    private void loadRepos() {
+        mProgress.setVisibility(View.VISIBLE);
+        mEmpty.setVisibility(View.GONE);
+        mList.setVisibility(View.INVISIBLE);
+        GitHubClient.getRepos(GitHubAuth.getToken(this), new GitHubClient.Callback() {
+            @Override
+            public void onSuccess(Object result) {
+                mProgress.setVisibility(View.GONE);
+                mList.setVisibility(View.VISIBLE);
+                mAllRepos.clear();
+                if (result instanceof JSONArray) {
+                    JSONArray array = (JSONArray) result;
+                    for (int i = 0; i < array.length(); i++) {
+                        JSONObject repo = array.optJSONObject(i);
+                        if (repo != null) mAllRepos.add(repo);
+                    }
+                }
+                filter(mSearch.getText() == null ? "" : mSearch.getText().toString());
+            }
+
+            @Override
+            public void onError(String message) {
+                mProgress.setVisibility(View.GONE);
+                mList.setVisibility(View.INVISIBLE);
+                showEmpty(getString(R.string.kaimux_github_load_error, message));
+            }
+        });
+    }
+
+    private void filter(String query) {
+        String needle = query == null ? "" : query.trim().toLowerCase();
+        mVisibleRepos.clear();
+        for (JSONObject repo : mAllRepos) {
+            if (needle.isEmpty()) {
+                mVisibleRepos.add(repo);
+                continue;
+            }
+            String name = repo.optString("name", "").toLowerCase();
+            String description = repo.optString("description", "").toLowerCase();
+            String language = repo.optString("language", "").toLowerCase();
+            if (name.contains(needle) || description.contains(needle) || language.contains(needle))
+                mVisibleRepos.add(repo);
+        }
+        mAdapter.notifyDataSetChanged();
+
+        if (mVisibleRepos.isEmpty()) {
+            if (mAllRepos.isEmpty())
+                showEmpty(getString(R.string.kaimux_github_no_repos));
+            else
+                showEmpty(getString(R.string.kaimux_github_no_repos));
+        } else {
+            mEmpty.setVisibility(View.GONE);
+            mList.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void showEmpty(String message) {
+        mEmptyText.setText(message);
+        mEmpty.setVisibility(View.VISIBLE);
+        mList.setVisibility(View.INVISIBLE);
+    }
+
+    private void showRepoActions(JSONObject repo) {
+        String name = repo.optString("name", "");
+        String fullName = repo.optString("full_name", name);
+        String cloneUrl = "https://github.com/" + fullName + ".git";
+        String[] actions = {
+            getString(R.string.kaimux_github_open_browser),
+            getString(R.string.kaimux_github_copy_clone),
+            getString(R.string.kaimux_github_copy_name)
+        };
+        new MaterialAlertDialogBuilder(this)
+            .setTitle(name)
+            .setItems(actions, (dialog, which) -> {
+                if (which == 0) {
+                    openUrl(repo.optString("html_url", "https://github.com/" + fullName));
+                } else if (which == 1) {
+                    copy(cloneUrl);
+                } else {
+                    copy(fullName);
+                }
+            })
+            .show();
+    }
+
+    private void copy(String value) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard != null)
+            clipboard.setPrimaryClip(ClipData.newPlainText("GitHub", value));
+        Toast.makeText(this, R.string.kaimux_github_copied, Toast.LENGTH_SHORT).show();
+    }
+
+    private void confirmDisconnect() {
+        new MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.kaimux_github_disconnect)
+            .setMessage(R.string.kaimux_github_disconnect_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.kaimux_github_disconnect, (dialog, which) -> {
+                GitHubAuth.disconnect(this);
+                Toast.makeText(this, R.string.kaimux_github_disconnected, Toast.LENGTH_SHORT).show();
+                finish();
+            })
+            .show();
+    }
+
+    private void openUrl(String url) {
+        if (TextUtils.isEmpty(url)) return;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, url, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private class RepoAdapter extends BaseAdapter {
+        private final LayoutInflater mInflater = LayoutInflater.from(GitHubActivity.this);
+
+        @Override public int getCount() { return mVisibleRepos.size(); }
+        @Override public Object getItem(int position) { return mVisibleRepos.get(position); }
+        @Override public long getItemId(int position) { return position; }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            View view = convertView;
+            if (view == null)
+                view = mInflater.inflate(R.layout.item_kaimux_github_repo, parent, false);
+
+            JSONObject repo = mVisibleRepos.get(position);
+            TextView name = view.findViewById(R.id.repo_name);
+            TextView description = view.findViewById(R.id.repo_description);
+            TextView meta = view.findViewById(R.id.repo_meta);
+            TextView stars = view.findViewById(R.id.repo_stars);
+            TextView privateBadge = view.findViewById(R.id.repo_private);
+
+            name.setText(repo.optString("name", ""));
+            privateBadge.setVisibility(repo.optBoolean("private", false) ? View.VISIBLE : View.GONE);
+
+            String summary = repo.optString("description", "");
+            if (TextUtils.isEmpty(summary) || "null".equals(summary)) {
+                description.setVisibility(View.GONE);
+            } else {
+                description.setVisibility(View.VISIBLE);
+                description.setText(summary);
+            }
+
+            int starCount = repo.optInt("stargazers_count", 0);
+            stars.setText(getString(R.string.kaimux_github_stars, starCount));
+
+            String language = repo.optString("language", "");
+            if ("null".equals(language)) language = "";
+            if (language.isEmpty()) language = "code";
+            String updated = repo.optString("updated_at", "");
+            if (updated.length() > 10) updated = updated.substring(0, 10);
+            meta.setText(getString(R.string.kaimux_github_meta, language, updated));
+
+            return view;
+        }
+    }
+}

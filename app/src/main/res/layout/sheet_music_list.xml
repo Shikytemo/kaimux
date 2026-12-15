@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_music_sheet"
+    android:orientation="vertical"
+    android:paddingTop="18dp">
+
+    <View
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:background="@drawable/bg_music_pill" />
+
+    <TextView
+        android:id="@+id/music_sheet_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="20dp"
+        android:layout_marginTop="14dp"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="10dp"
+        android:fontFamily="sans-serif-medium"
+        android:textColor="@color/kaimux_music_text"
+        android:textSize="17sp" />
+
+    <ListView
+        android:id="@+id/music_sheet_list"
+        android:layout_width="match_parent"
+        android:layout_height="380dp"
+        android:divider="@null"
+        android:dividerHeight="0dp"
+        android:paddingBottom="16dp"
+        android:scrollbars="none" />
+</LinearLayout>

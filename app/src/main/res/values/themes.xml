@@ -10,17 +10,21 @@
     <style name="Theme.TermuxApp.Light.NoActionBar" parent="Theme.BaseActivity.Light.NoActionBar"/>
 
     <!-- TermuxApp DayNight DarkActionBar theme. -->
-    <style name="Theme.TermuxApp.DayNight.DarkActionBar" parent="Theme.BaseActivity.DayNight.DarkActionBar"/>
+    <style name="Theme.TermuxApp.DayNight.DarkActionBar" parent="Theme.BaseActivity.DayNight.DarkActionBar">
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+        <!-- Settings and other chrome screens sit on the Material surface, not the terminal. -->
+        <item name="android:statusBarColor">?attr/colorSurface</item>
+        <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <item name="android:windowLightStatusBar">@bool/termux_light_system_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/termux_light_system_bars</item>
+    </style>
     <!-- TermuxApp DayNight NoActionBar theme. -->
     <style name="Theme.TermuxApp.DayNight.NoActionBar" parent="Theme.BaseActivity.DayNight.NoActionBar"/>
 
 
     <!-- TermuxActivity DayNight NoActionBar theme. -->
     <style name="Theme.TermuxActivity.DayNight.NoActionBar" parent="Theme.TermuxApp.DayNight.NoActionBar">
-        <!-- Primary brand color. -->
-        <item name="colorPrimary">@color/black</item>
-        <item name="colorPrimaryVariant">@color/black</item>
-
+        <!-- The terminal owns the window background. Chrome floats above it on glass panels. -->
         <item name="android:windowBackground">@color/black</item>
 
         <!-- Avoid action mode toolbar pushing down terminal content when
@@ -29,21 +33,51 @@
 
         <item name="android:windowTranslucentStatus">true</item>
         <item name="android:windowTranslucentNavigation">true</item>
+        <!-- The terminal owns the background, which is dark by default. Keep bar icons light. -->
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
 
         <!-- https://developer.android.com/training/tv/start/start.html#transition-color -->
         <item name="android:windowAllowReturnTransitionOverlap">true</item>
         <item name="android:windowAllowEnterTransitionOverlap">true</item>
 
         <!-- Left drawer. -->
-        <item name="buttonBarButtonStyle">@style/TermuxActivity.Drawer.ButtonBarStyle.Light</item>
-        <item name="termuxActivityDrawerBackground">@color/white</item>
-        <item name="termuxActivityDrawerImageTint">@color/black</item>
+        <item name="buttonBarButtonStyle">@style/Widget.Termux.Button.Text</item>
+        <item name="termuxActivityDrawerBackground">@drawable/bg_glass_drawer</item>
+        <item name="termuxActivityDrawerImageTint">?attr/colorOnSurfaceVariant</item>
 
         <!-- Extra keys colors. -->
-        <item name="extraKeysButtonTextColor">@color/white</item>
-        <item name="extraKeysButtonActiveTextColor">@color/red_400</item>
-        <item name="extraKeysButtonBackgroundColor">@color/black</item>
-        <item name="extraKeysButtonActiveBackgroundColor">@color/grey_500</item>
+        <item name="extraKeysButtonTextColor">?attr/colorOnSurface</item>
+        <item name="extraKeysButtonActiveTextColor">?attr/colorOnSecondaryContainer</item>
+        <item name="extraKeysButtonBackgroundColor">@color/termux_glass_key</item>
+        <item name="extraKeysButtonActiveBackgroundColor">?attr/colorSecondaryContainer</item>
+    </style>
+
+    <!-- Music screens force the dark, monochrome Mochy language. -->
+    <style name="Theme.Kaimux.Music" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/kaimux_music_text</item>
+        <item name="colorOnPrimary">#000000</item>
+        <item name="colorPrimaryContainer">@color/kaimux_music_surface_high</item>
+        <item name="colorOnPrimaryContainer">@color/kaimux_music_text</item>
+        <item name="colorSecondary">@color/kaimux_music_muted</item>
+        <item name="colorOnSecondary">#000000</item>
+        <item name="colorSecondaryContainer">@color/kaimux_music_surface_high</item>
+        <item name="colorOnSecondaryContainer">@color/kaimux_music_text</item>
+        <item name="colorSurface">@color/kaimux_music_surface</item>
+        <item name="colorOnSurface">@color/kaimux_music_text</item>
+        <item name="colorSurfaceVariant">@color/kaimux_music_surface_high</item>
+        <item name="colorOnSurfaceVariant">@color/kaimux_music_muted</item>
+        <item name="colorOutline">@color/kaimux_music_muted</item>
+        <item name="colorOutlineVariant">@color/kaimux_music_line</item>
+        <item name="colorSurfaceContainerHigh">@color/kaimux_music_surface_high</item>
+        <item name="colorSurfaceContainerHighest">#222226</item>
+        <item name="colorSurfaceContainer">@color/kaimux_music_surface</item>
+        <item name="colorSurfaceContainerLow">@color/kaimux_music_bg</item>
+        <item name="android:windowBackground">@color/kaimux_music_bg</item>
+        <item name="android:statusBarColor">@color/kaimux_music_bg</item>
+        <item name="android:navigationBarColor">@color/kaimux_music_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 
 </resources>

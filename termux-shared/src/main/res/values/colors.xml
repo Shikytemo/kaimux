@@ -20,4 +20,65 @@
 
     <color name="blue_link_light">#0969DA</color>
     <color name="blue_link_dark">#58A6FF</color>
+
+    <!--
+     Fallback Material 3 palette. Dynamic color replaces these on Android 12+.
+     These are the light values; values-night holds the dark counterparts.
+    -->
+    <color name="m3_primary">#2E6B4F</color>
+    <color name="m3_on_primary">#FFFFFF</color>
+    <color name="m3_primary_container">#B2F2CE</color>
+    <color name="m3_on_primary_container">#002113</color>
+
+    <color name="m3_secondary">#4E6355</color>
+    <color name="m3_on_secondary">#FFFFFF</color>
+    <color name="m3_secondary_container">#D1E8D8</color>
+    <color name="m3_on_secondary_container">#0B1F14</color>
+
+    <color name="m3_tertiary">#3B6470</color>
+    <color name="m3_on_tertiary">#FFFFFF</color>
+    <color name="m3_tertiary_container">#BFE9F6</color>
+    <color name="m3_on_tertiary_container">#001F26</color>
+
+    <color name="m3_error">#BA1A1A</color>
+    <color name="m3_on_error">#FFFFFF</color>
+    <color name="m3_error_container">#FFDAD6</color>
+    <color name="m3_on_error_container">#410002</color>
+
+    <color name="m3_background">#F7FBF5</color>
+    <color name="m3_on_background">#191D19</color>
+    <color name="m3_surface">#F7FBF5</color>
+    <color name="m3_on_surface">#191D19</color>
+    <color name="m3_surface_variant">#DCE5DB</color>
+    <color name="m3_on_surface_variant">#404943</color>
+
+    <color name="m3_outline">#707972</color>
+    <color name="m3_outline_variant">#C0C9C0</color>
+
+    <color name="m3_inverse_surface">#2E322E</color>
+    <color name="m3_inverse_on_surface">#EFF2EC</color>
+    <color name="m3_inverse_primary">#96D5AF</color>
+
+    <color name="m3_surface_dim">#D7DBD5</color>
+    <color name="m3_surface_bright">#F7FBF5</color>
+    <color name="m3_surface_container_lowest">#FFFFFF</color>
+    <color name="m3_surface_container_low">#F1F5EF</color>
+    <color name="m3_surface_container">#ECF1EA</color>
+    <color name="m3_surface_container_high">#E6EBE4</color>
+    <color name="m3_surface_container_highest">#E0E5DF</color>
+
+    <color name="m3_scrim">#000000</color>
+    <color name="m3_link">#0969DA</color>
+
+    <!--
+     Frosted chrome surfaces. Neutral so they sit on top of any dynamic Material 3
+     palette. See DESIGN.md for the R-10 owner override.
+    -->
+    <color name="termux_glass_surface">#DEFFFFFF</color>
+    <color name="termux_glass_surface_strong">#F2FFFFFF</color>
+    <color name="termux_glass_key">#FFFFFFFF</color>
+    <color name="termux_glass_input">#F7FFFFFF</color>
+    <color name="termux_glass_border">#24000000</color>
+    <color name="termux_glass_highlight">#80FFFFFF</color>
+    <color name="termux_glass_scrim">#66000000</color>
 </resources>

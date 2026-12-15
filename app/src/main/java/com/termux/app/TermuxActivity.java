@@ -9,9 +9,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.ServiceConnection;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.text.TextUtils;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.Gravity;
@@ -20,10 +23,13 @@ import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.widget.ImageButton;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.RelativeLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.termux.R;
@@ -35,6 +41,7 @@ import com.termux.shared.activities.ReportActivity;
 import com.termux.shared.activity.ActivityUtils;
 import com.termux.shared.activity.media.AppCompatActivityUtils;
 import com.termux.shared.data.IntentUtils;
+import com.termux.app.home.KaimuxHomeActivity;
 import com.termux.shared.android.PermissionUtils;
 import com.termux.shared.data.DataUtils;
 import com.termux.shared.termux.TermuxConstants;
@@ -46,11 +53,14 @@ import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences;
 import com.termux.app.terminal.TermuxSessionsListViewController;
 import com.termux.app.terminal.io.TerminalToolbarViewPager;
 import com.termux.app.terminal.TermuxTerminalViewClient;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.color.MaterialColors;
 import com.termux.shared.termux.extrakeys.ExtraKeysView;
 import com.termux.shared.termux.interact.TextInputDialogUtils;
 import com.termux.shared.logger.Logger;
 import com.termux.shared.termux.TermuxUtils;
 import com.termux.shared.termux.settings.properties.TermuxAppSharedProperties;
+import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
 import com.termux.shared.termux.theme.TermuxThemeUtils;
 import com.termux.shared.theme.NightMode;
 import com.termux.shared.view.ViewUtils;
@@ -66,6 +76,7 @@ import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.viewpager.widget.ViewPager;
 
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * A terminal emulator activity.
@@ -139,6 +150,17 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     TermuxSessionsListViewController mTermuxSessionListViewController;
 
     /**
+     * The horizontal session rail shown above the terminal.
+     */
+    private HorizontalScrollView mSessionRailScroll;
+    private LinearLayout mSessionRailList;
+    private LinearLayout mSessionRailMessage;
+    private TextView mSessionRailStatus;
+    private View mSessionRailProgress;
+    private TextView mSessionCountView;
+    private boolean mHasSeenTermuxSession;
+
+    /**
      * The {@link TermuxActivity} broadcast receiver for various things like terminal style configuration changes.
      */
     private final BroadcastReceiver mTermuxActivityBroadcastReceiver = new TermuxActivityBroadcastReceiver();
@@ -174,6 +196,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     private int mNavBarHeight;
 
     private float mTerminalToolbarDefaultHeight;
+
+    private float mTerminalToolbarTextInputHeight;
 
 
     private static final int CONTEXT_MENU_SELECT_URL_ID = 0;
@@ -244,6 +268,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         setTermuxTerminalViewAndClients();
 
         setTerminalToolbarView(savedInstanceState);
+
+        setSessionRailView();
+
+        setToolbarTabs();
 
         setSettingsButtonView();
 
@@ -503,6 +531,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         termuxSessionsListView.setAdapter(mTermuxSessionListViewController);
         termuxSessionsListView.setOnItemClickListener(mTermuxSessionListViewController);
         termuxSessionsListView.setOnItemLongClickListener(mTermuxSessionListViewController);
+        termuxSessionsListView.setEmptyView(findViewById(R.id.terminal_sessions_list_empty));
+        refreshSessionRail();
     }
 
 
@@ -512,10 +542,15 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             mTermuxTerminalViewClient, mTermuxTerminalSessionActivityClient);
 
         final ViewPager terminalToolbarViewPager = getTerminalToolbarViewPager();
+        View toolbarContainer = findViewById(R.id.terminal_toolbar_container);
+        if (toolbarContainer != null) {
+            toolbarContainer.setVisibility(mPreferences.shouldShowTerminalToolbar() ? View.VISIBLE : View.GONE);
+        }
         if (mPreferences.shouldShowTerminalToolbar()) terminalToolbarViewPager.setVisibility(View.VISIBLE);
 
         ViewGroup.LayoutParams layoutParams = terminalToolbarViewPager.getLayoutParams();
         mTerminalToolbarDefaultHeight = layoutParams.height;
+        mTerminalToolbarTextInputHeight = 56 * getResources().getDisplayMetrics().density;
 
         setTerminalToolbarHeight();
 
@@ -531,10 +566,21 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         final ViewPager terminalToolbarViewPager = getTerminalToolbarViewPager();
         if (terminalToolbarViewPager == null) return;
 
+        setTerminalToolbarHeight(terminalToolbarViewPager.getCurrentItem());
+    }
+
+    private void setTerminalToolbarHeight(int pagePosition) {
+        final ViewPager terminalToolbarViewPager = getTerminalToolbarViewPager();
+        if (terminalToolbarViewPager == null) return;
+
         ViewGroup.LayoutParams layoutParams = terminalToolbarViewPager.getLayoutParams();
-        layoutParams.height = Math.round(mTerminalToolbarDefaultHeight *
-            (mTermuxTerminalExtraKeys.getExtraKeysInfo() == null ? 0 : mTermuxTerminalExtraKeys.getExtraKeysInfo().getMatrix().length) *
-            mProperties.getTerminalToolbarHeightScaleFactor());
+        if (pagePosition == 1) {
+            layoutParams.height = Math.round(mTerminalToolbarTextInputHeight);
+        } else {
+            layoutParams.height = Math.round(mTerminalToolbarDefaultHeight *
+                (mTermuxTerminalExtraKeys.getExtraKeysInfo() == null ? 0 : mTermuxTerminalExtraKeys.getExtraKeysInfo().getMatrix().length) *
+                mProperties.getTerminalToolbarHeightScaleFactor());
+        }
         terminalToolbarViewPager.setLayoutParams(layoutParams);
     }
 
@@ -544,7 +590,12 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         final boolean showNow = mPreferences.toogleShowTerminalToolbar();
         Logger.showToast(this, (showNow ? getString(R.string.msg_enabling_terminal_toolbar) : getString(R.string.msg_disabling_terminal_toolbar)), true);
+
+        View toolbarView = findViewById(R.id.terminal_toolbar_container);
+        if (toolbarView == null) toolbarView = terminalToolbarViewPager;
+        toolbarView.setVisibility(showNow ? View.VISIBLE : View.GONE);
         terminalToolbarViewPager.setVisibility(showNow ? View.VISIBLE : View.GONE);
+
         if (showNow && isTerminalToolbarTextInputViewSelected()) {
             // Focus the text input view if just revealed.
             findViewById(R.id.terminal_toolbar_text_input).requestFocus();
@@ -564,7 +615,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
 
     private void setSettingsButtonView() {
-        ImageButton settingsButton = findViewById(R.id.settings_button);
+        View homeButton = findViewById(R.id.home_button);
+        if (homeButton != null) homeButton.setOnClickListener(v -> goHome());
+        View settingsButton = findViewById(R.id.settings_button);
         settingsButton.setOnClickListener(v -> {
             ActivityUtils.startActivity(this, new Intent(this, SettingsActivity.class));
         });
@@ -574,12 +627,16 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         View newSessionButton = findViewById(R.id.new_session_button);
         newSessionButton.setOnClickListener(v -> mTermuxTerminalSessionActivityClient.addNewSession(false, null));
         newSessionButton.setOnLongClickListener(v -> {
-            TextInputDialogUtils.textInput(TermuxActivity.this, R.string.title_create_named_session, null,
-                R.string.action_create_named_session_confirm, text -> mTermuxTerminalSessionActivityClient.addNewSession(false, text),
-                R.string.action_new_session_failsafe, text -> mTermuxTerminalSessionActivityClient.addNewSession(true, text),
-                -1, null, null);
+            showNewNamedSessionDialog();
             return true;
         });
+    }
+
+    private void showNewNamedSessionDialog() {
+        TextInputDialogUtils.textInput(TermuxActivity.this, R.string.title_create_named_session, null,
+            R.string.action_create_named_session_confirm, text -> mTermuxTerminalSessionActivityClient.addNewSession(false, text),
+            R.string.action_new_session_failsafe, text -> mTermuxTerminalSessionActivityClient.addNewSession(true, text),
+            -1, null, null);
     }
 
     private void setToggleKeyboardView() {
@@ -596,6 +653,198 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
 
 
+    private void hideKeyboardForDrawer() {
+        // with the IME up the window shrinks and the drawer is squeezed under the terminal toolbar
+        View focused = getCurrentFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null && focused != null)
+            imm.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+    }
+
+    private void setSessionRailView() {
+        getDrawer().addDrawerListener(new DrawerLayout.DrawerListener() {
+            @Override public void onDrawerSlide(View drawerView, float slideOffset) {}
+            @Override public void onDrawerOpened(View drawerView) { hideKeyboardForDrawer(); }
+            @Override public void onDrawerClosed(View drawerView) {}
+            @Override public void onDrawerStateChanged(int newState) {}
+        });
+        mSessionRailScroll = findViewById(R.id.session_rail_scroll);
+        mSessionRailList = findViewById(R.id.session_rail_list);
+        mSessionRailMessage = findViewById(R.id.session_rail_message);
+        mSessionRailStatus = findViewById(R.id.session_rail_status);
+        mSessionRailProgress = findViewById(R.id.session_rail_progress);
+        mSessionCountView = findViewById(R.id.session_count);
+
+        findViewById(R.id.session_rail_home_button).setOnClickListener(v -> goHome());
+        findViewById(R.id.session_rail_menu_button).setOnClickListener(v -> getDrawer().openDrawer(Gravity.LEFT));
+
+        View newSessionButton = findViewById(R.id.session_rail_new_button);
+        newSessionButton.setOnClickListener(v -> mTermuxTerminalSessionActivityClient.addNewSession(false, null));
+        newSessionButton.setOnLongClickListener(v -> {
+            showNewNamedSessionDialog();
+            return true;
+        });
+    }
+
+    /**
+     * Rebuild the session rail when the session set changes, and refresh labels and selection
+     * in place when only a title changed.
+     */
+    public void refreshSessionRail() {
+        if (mSessionRailList == null) return;
+
+        TermuxService service = mTermuxService;
+        if (service == null) {
+            showSessionRailMessage(getString(R.string.session_rail_starting), true);
+            if (mSessionCountView != null) mSessionCountView.setText(null);
+            return;
+        }
+
+        List<TermuxSession> sessions = service.getTermuxSessions();
+        int sessionCount = sessions.size();
+
+        if (mSessionCountView != null) {
+            if (sessionCount == 0) {
+                mSessionCountView.setText(getResources().getQuantityString(R.plurals.session_count, 0, 0));
+            } else {
+                mSessionCountView.setText(getResources().getQuantityString(R.plurals.session_count, sessionCount, sessionCount));
+            }
+        }
+
+        if (sessionCount == 0) {
+            mSessionRailList.removeAllViews();
+            if (mHasSeenTermuxSession) {
+                showSessionRailMessage(getString(R.string.no_sessions), false);
+            } else {
+                showSessionRailMessage(getString(R.string.session_rail_starting), true);
+            }
+            return;
+        }
+
+        mHasSeenTermuxSession = true;
+        mSessionRailMessage.setVisibility(View.GONE);
+        mSessionRailScroll.setVisibility(View.VISIBLE);
+
+        boolean rebuild = mSessionRailList.getChildCount() != sessionCount;
+        if (!rebuild) {
+            for (int i = 0; i < sessionCount; i++) {
+                TerminalSession session = sessions.get(i).getTerminalSession();
+                if (mSessionRailList.getChildAt(i).getTag() != session) {
+                    rebuild = true;
+                    break;
+                }
+            }
+        }
+
+        if (rebuild) {
+            mSessionRailList.removeAllViews();
+            for (int i = 0; i < sessionCount; i++) {
+                TerminalSession session = sessions.get(i).getTerminalSession();
+                TextView chip = (TextView) getLayoutInflater().inflate(R.layout.item_session_chip, mSessionRailList, false);
+                chip.setTag(session);
+                chip.setOnClickListener(v -> {
+                    if (mTermuxTerminalSessionActivityClient != null)
+                        mTermuxTerminalSessionActivityClient.setCurrentSession(session);
+                });
+                chip.setOnLongClickListener(v -> {
+                    if (mTermuxTerminalSessionActivityClient != null) {
+                        mTermuxTerminalSessionActivityClient.renameSession(session);
+                        return true;
+                    }
+                    return false;
+                });
+                mSessionRailList.addView(chip);
+            }
+        }
+
+        for (int i = 0; i < sessionCount; i++) {
+            TerminalSession session = sessions.get(i).getTerminalSession();
+            View child = mSessionRailList.getChildAt(i);
+            if (child instanceof TextView) {
+                String label = getSessionChipLabel(session, i);
+                TextView chip = (TextView) child;
+                chip.setText(label);
+                chip.setContentDescription(getString(R.string.session_chip_description, label, i + 1));
+            }
+        }
+
+        refreshSessionRailSelection();
+    }
+
+    private void showSessionRailMessage(String message, boolean loading) {
+        if (mSessionRailMessage == null) return;
+        mSessionRailScroll.setVisibility(View.GONE);
+        mSessionRailMessage.setVisibility(View.VISIBLE);
+        mSessionRailStatus.setText(message);
+        mSessionRailProgress.setVisibility(loading ? View.VISIBLE : View.GONE);
+    }
+
+    private String getSessionChipLabel(TerminalSession session, int index) {
+        String label = session.mSessionName;
+        if (TextUtils.isEmpty(label)) label = session.getTitle();
+        if (TextUtils.isEmpty(label)) label = getString(R.string.session_default_name, index + 1);
+        label = label.replace('\n', ' ').trim();
+        return "[" + (index + 1) + "] " + label;
+    }
+
+    /** Update selected-state styling without rebuilding the rail. */
+    public void refreshSessionRailSelection() {
+        if (mSessionRailList == null) return;
+
+        TerminalSession currentSession = getCurrentSession();
+        View activeChip = null;
+        for (int i = 0; i < mSessionRailList.getChildCount(); i++) {
+            View chip = mSessionRailList.getChildAt(i);
+            boolean selected = currentSession != null && chip.getTag() == currentSession;
+            chip.setActivated(selected);
+            if (selected) activeChip = chip;
+        }
+
+        if (activeChip != null && mSessionRailScroll.getVisibility() == View.VISIBLE) {
+            final View target = activeChip;
+            mSessionRailScroll.post(() -> {
+                int scrollX = target.getLeft() - (mSessionRailScroll.getWidth() - target.getWidth()) / 2;
+                mSessionRailScroll.smoothScrollTo(Math.max(scrollX, 0), 0);
+            });
+        }
+    }
+
+
+
+    private void setToolbarTabs() {
+        MaterialButton keysTab = findViewById(R.id.terminal_toolbar_keys_tab);
+        MaterialButton typeTab = findViewById(R.id.terminal_toolbar_type_tab);
+
+        keysTab.setOnClickListener(v -> getTerminalToolbarViewPager().setCurrentItem(0, true));
+        typeTab.setOnClickListener(v -> getTerminalToolbarViewPager().setCurrentItem(1, true));
+
+        onTerminalToolbarPageSelected(getTerminalToolbarViewPager().getCurrentItem());
+    }
+
+    /** Update tab styling and page height whenever the toolbar page changes. */
+    public void onTerminalToolbarPageSelected(int position) {
+        MaterialButton keysTab = findViewById(R.id.terminal_toolbar_keys_tab);
+        MaterialButton typeTab = findViewById(R.id.terminal_toolbar_type_tab);
+        if (keysTab == null || typeTab == null) return;
+
+        applyToolbarTabState(keysTab, position == 0);
+        applyToolbarTabState(typeTab, position == 1);
+        setTerminalToolbarHeight(position);
+    }
+
+    private void applyToolbarTabState(MaterialButton tab, boolean selected) {
+        tab.setSelected(selected);
+        int backgroundColor = selected
+            ? MaterialColors.getColor(tab, com.google.android.material.R.attr.colorSecondaryContainer)
+            : Color.TRANSPARENT;
+        int textColor = selected
+            ? MaterialColors.getColor(tab, com.google.android.material.R.attr.colorOnSecondaryContainer)
+            : MaterialColors.getColor(tab, com.google.android.material.R.attr.colorOnSurfaceVariant);
+        tab.setBackgroundTintList(ColorStateList.valueOf(backgroundColor));
+        tab.setTextColor(textColor);
+    }
+
+
 
 
     @SuppressLint("RtlHardcoded")
@@ -606,6 +855,14 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         } else {
             finishActivityIfNotFinishing();
         }
+    }
+
+    /** Return to the Kaimux home dashboard, wherever this terminal was opened from. */
+    public void goHome() {
+        Intent intent = new Intent(this, KaimuxHomeActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(intent);
+        finishActivityIfNotFinishing();
     }
 
     public void finishActivityIfNotFinishing() {
@@ -856,7 +1113,16 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
 
     public void termuxSessionListNotifyUpdated() {
-        mTermuxSessionListViewController.notifyDataSetChanged();
+        if (mTermuxSessionListViewController != null)
+            mTermuxSessionListViewController.notifyDataSetChanged();
+        refreshSessionRail();
+    }
+
+    /** Called after the visible terminal session changes. */
+    public void onSessionChanged() {
+        if (mTermuxSessionListViewController != null)
+            mTermuxSessionListViewController.notifyDataSetChanged();
+        refreshSessionRail();
     }
 
     public boolean isVisible() {

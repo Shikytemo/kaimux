@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:height="108dp"
     android:width="108dp"
@@ -6,7 +7,7 @@
 
     <!-- Keep in sync with non-adaptive ic_launcher.xml -->
     <path
-        android:fillColor="#FFFFFF"
+        android:fillColor="#B2F2CE"
         android:pathData="M34,38
                           h6
                           l12,16
@@ -17,7 +18,7 @@
         />
 
     <path
-        android:fillColor="#FFFFFF"
+        android:fillColor="#B2F2CE"
         android:pathData="M56,66
                           h18
                           v4

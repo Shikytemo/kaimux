@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:gravity="center_vertical"
+    android:minHeight="64dp"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingTop="7dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="7dp">
+
+    <com.google.android.material.imageview.ShapeableImageView
+        android:id="@+id/music_track_art"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:background="@drawable/bg_music_cover_fallback"
+        android:contentDescription="@string/kaimux_music_artwork"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_kaimux_music_placeholder"
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Kaimux.Cover" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/music_track_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:maxLines="1"
+            android:textColor="@color/kaimux_music_text"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/music_track_meta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:textColor="@color/kaimux_music_muted"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/music_track_state"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:contentDescription="@null"
+        android:src="@drawable/ic_kaimux_equalizer"
+        android:tint="@color/kaimux_music_text"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/music_track_duration"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:fontFamily="monospace"
+        android:textColor="@color/kaimux_music_muted"
+        android:textSize="11sp" />
+</LinearLayout>

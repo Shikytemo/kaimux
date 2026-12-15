@@ -1,3 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Kaimux Music is intentionally dark-only, like the Mochy player it borrows its language from. -->
+    <color name="kaimux_music_bg">#070708</color>
+    <color name="kaimux_music_surface">#111113</color>
+    <color name="kaimux_music_surface_high">#1A1A1D</color>
+    <color name="kaimux_music_text">#F4F4F5</color>
+    <color name="kaimux_music_muted">#A1A1AA</color>
+    <color name="kaimux_music_line">#2A2A2E</color>
+    <color name="kaimux_music_scrim">#CC070708</color>
+
 </resources>

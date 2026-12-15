@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+     Fallback Material 3 palette for night mode. Dynamic color replaces these on
+     Android 12+. See DESIGN.md for the palette rationale.
+    -->
+    <color name="m3_primary">#96D5AF</color>
+    <color name="m3_on_primary">#003823</color>
+    <color name="m3_primary_container">#145138</color>
+    <color name="m3_on_primary_container">#B2F2CE</color>
+
+    <color name="m3_secondary">#B5CCBA</color>
+    <color name="m3_on_secondary">#213529</color>
+    <color name="m3_secondary_container">#374B3E</color>
+    <color name="m3_on_secondary_container">#D1E8D8</color>
+
+    <color name="m3_tertiary">#A3CDDB</color>
+    <color name="m3_on_tertiary">#00363F</color>
+    <color name="m3_tertiary_container">#214B56</color>
+    <color name="m3_on_tertiary_container">#BFE9F6</color>
+
+    <color name="m3_error">#FFB4AB</color>
+    <color name="m3_on_error">#690005</color>
+    <color name="m3_error_container">#93000A</color>
+    <color name="m3_on_error_container">#FFDAD6</color>
+
+    <color name="m3_background">#101410</color>
+    <color name="m3_on_background">#E1E4DE</color>
+    <color name="m3_surface">#101410</color>
+    <color name="m3_on_surface">#E1E4DE</color>
+    <color name="m3_surface_variant">#404943</color>
+    <color name="m3_on_surface_variant">#C0C9C0</color>
+
+    <color name="m3_outline">#8A938C</color>
+    <color name="m3_outline_variant">#404943</color>
+
+    <color name="m3_inverse_surface">#E1E4DE</color>
+    <color name="m3_inverse_on_surface">#2E322E</color>
+    <color name="m3_inverse_primary">#2E6B4F</color>
+
+    <color name="m3_surface_dim">#101410</color>
+    <color name="m3_surface_bright">#363A35</color>
+    <color name="m3_surface_container_lowest">#0B0F0B</color>
+    <color name="m3_surface_container_low">#191D19</color>
+    <color name="m3_surface_container">#1D211D</color>
+    <color name="m3_surface_container_high">#272B27</color>
+    <color name="m3_surface_container_highest">#323632</color>
+
+    <color name="m3_scrim">#000000</color>
+    <color name="m3_link">#58A6FF</color>
+
+    <!-- Frosted chrome surfaces. See values/colors.xml. -->
+    <color name="termux_glass_surface">#DE121316</color>
+    <color name="termux_glass_surface_strong">#F21C1D21</color>
+    <color name="termux_glass_key">#FF303138</color>
+    <color name="termux_glass_input">#FF232429</color>
+    <color name="termux_glass_border">#33FFFFFF</color>
+    <color name="termux_glass_highlight">#1AFFFFFF</color>
+    <color name="termux_glass_scrim">#99000000</color>
+</resources>
