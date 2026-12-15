@@ -24,7 +24,8 @@ sources, and GitHub access.
   anything over 2 MB.
 - **Music**: local library, Navidrome/Subsonic, JioSaavn, Audius, Monochrome,
   Openverse, and Radio Browser sources, queue, background playback with notification
-  controls, and synced lyrics from local `.lrc` files or LRCLIB. Visual language inspired by
+  controls, and synced lyrics from local `.lrc` files or LRCLIB. The music UI is
+  Jetpack Compose following Mochy Music's flagship player/home design. Visual language inspired by
   [Mochy Music](https://github.com/realidkroo/Mochy-Music) (GPL-3.0).
 - **GitHub**: connect a personal access token, browse repositories, and reuse the same token
   from the terminal through `~/.config/kaimux/github_token` and `kaimux-github`.
@@ -44,8 +45,8 @@ Current build artifacts (debug, v0.118.0):
 | File | Size | SHA-256 |
 | --- | --- | --- |
 | Monochrome | Default source. Full-length FLAC; browsing is free, playback asks a one-time Cloudflare check per session |
-| `Kaimux-arm64-v8a.apk` | 40,813,810 B | `827f786f00cc535a669ad7224cbd328c03249c02b916939d6cc7c1f9f2f17721` |
-| `Kaimux-universal.apk` | 127,367,669 B | `13f410247a817e9d174c7c8df8b6d852638bc8756d348953e614e4f1327fa32e` |
+| `Kaimux-arm64-v8a.apk` | 69,351,657 B | `34be4bd3eb76170245ff73d4b72ce81040e9c0f09d4b0e74eee31956e263fe27` |
+| `Kaimux-universal.apk` | 155,784,460 B | `e3840087168789a559596b887265205da7851c16c08e7c7e5022c9813bfdeb81` |
 2. Launch Kaimux and let the first-run screen download the official bootstrap. It is a large
    download; keep the screen open until the shell prompt appears.
 3. Run `termux-setup-storage` if you want access to shared storage.

@@ -1,0 +1,937 @@
+package com.termux.app.home
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import android.text.TextUtils
+import android.widget.Toast
+import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.palette.graphics.Palette
+import com.termux.R
+import java.io.File
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Full now-playing surface in Jetpack Compose, following Mochy Music's flagship
+ * player language: ambient color from the artwork, blurred cover backdrop with
+ * a controls shade, adaptive square cover, Material3 slider, and lyrics shown
+ * inline in place of the cover. Playback itself stays in MusicPlayerService.
+ * Mochy Music is GPL-3.0 (https://github.com/realidkroo/Mochy-Music).
+ */
+class MusicPlayerActivity : AppCompatActivity() {
+
+    private val mHandler = Handler(Looper.getMainLooper())
+    private var mService: MusicPlayerService? = null
+    private var mBound = false
+    private var mUserSeeking = false
+    private var mFinishedForEmpty = false
+    private var mArtworkKey = ""
+
+    // compose state (written from service callbacks / ticker, read by the UI)
+    private var mTitle by mutableStateOf("")
+    private var mArtistLine by mutableStateOf("")
+    private var mCover by mutableStateOf<Bitmap?>(null)
+    private var mAmbient by mutableStateOf(Color(0xFF2A2A2E))
+    private var mPlaying by mutableStateOf(false)
+    private var mShuffle by mutableStateOf(false)
+    private var mRepeat by mutableStateOf(MusicPlayerService.REPEAT_OFF)
+    private var mDurationMs by mutableStateOf(0)
+    private var mPositionMs by mutableStateOf(0)
+    private var mSeekValue by mutableStateOf(0f)
+    private var mLyricsOpen by mutableStateOf(false)
+    private var mShowQueue by mutableStateOf(false)
+    private var mQueueTracks by mutableStateOf<List<Track>>(emptyList())
+    private var mQueueCurrent by mutableStateOf(-1)
+
+    // lyrics state
+    private var mLyricsLines by mutableStateOf<List<LyricsParser.Line>>(emptyList())
+    private var mLyricsSynced by mutableStateOf(false)
+    private var mLyricsStatus by mutableStateOf<String?>(null)
+    private var mLyricsRetry by mutableStateOf(false)
+    private var mLyricsSource by mutableStateOf<String?>(null)
+    private var mActiveLine by mutableStateOf(-1)
+    private var mLyricsKey = ""
+    private var mLyricsGen = 0
+    private var mLyricsHoldUntil = 0L
+    private var mLyricsResult: LyricsLoader.Result? = null
+
+    // the queue arrives over startService, so a bind that lands first must not close the player
+    private val mFinishIfEmpty = Runnable {
+        if (mFinishedForEmpty || isFinishing) return@Runnable
+        if (mService?.currentTrack != null) return@Runnable
+        mFinishedForEmpty = true
+        Toast.makeText(this, R.string.kaimux_music_no_track, Toast.LENGTH_SHORT).show()
+        finish()
+    }
+
+    private val mListener = MusicPlayerService.Listener { render() }
+
+    private val mTicker: Runnable = object : Runnable {
+        override fun run() {
+            updateProgress()
+            if (mLyricsOpen) updateLyricsLine()
+            mHandler.postDelayed(this, if (mLyricsOpen) 250L else 500L)
+        }
+    }
+
+    private val mConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            mService = (binder as MusicPlayerService.LocalBinder).service
+            mService?.addListener(mListener)
+            render()
+        }
+
+        override fun onServiceDisconnected(name: ComponentName) {
+            mService = null
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { PlayerScreen() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        bindService(Intent(this, MusicPlayerService::class.java), mConnection, Context.BIND_AUTO_CREATE)
+        mBound = true
+        mHandler.removeCallbacks(mTicker)
+        mHandler.post(mTicker)
+    }
+
+    override fun onStop() {
+        mHandler.removeCallbacks(mTicker)
+        mLyricsGen++
+        if (mBound) {
+            try {
+                mService?.removeListener(mListener)
+                unbindService(mConnection)
+            } catch (ignored: Exception) {
+            }
+            mBound = false
+            mService = null
+        }
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        mHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
+    private fun render() {
+        val service = mService ?: return
+        val track = service.currentTrack
+        if (track == null) {
+            if (!mFinishedForEmpty && !isFinishing) {
+                mHandler.removeCallbacks(mFinishIfEmpty)
+                mHandler.postDelayed(mFinishIfEmpty, 1500L)
+            }
+            return
+        }
+        mHandler.removeCallbacks(mFinishIfEmpty)
+
+        mTitle = track.displayTitle()
+        val artist = track.displayArtist()
+        val album = track.displayAlbum()
+        var artistLine = if (TextUtils.isEmpty(artist)) {
+            getString(R.string.kaimux_music_unknown_artist)
+        } else {
+            artist
+        }
+        if (!TextUtils.isEmpty(album)) artistLine += " \u00B7 " + album
+        mArtistLine = artistLine
+
+        mPlaying = service.isPlaying
+        mShuffle = service.isShuffle
+        mRepeat = service.repeat
+        mDurationMs = service.getDuration()
+        updateProgress()
+
+        if (track.stableKey() != mArtworkKey) {
+            mArtworkKey = track.stableKey()
+            mCover = null
+            mAmbient = Color(0xFF2A2A2E)
+            val expected = mArtworkKey
+            ArtworkLoader.load(this, track) { bitmap ->
+                if (bitmap == null || expected != mArtworkKey) return@load
+                mCover = bitmap
+                extractAmbient(bitmap)
+            }
+        }
+
+        if (mLyricsOpen && track.stableKey() != mLyricsKey) {
+            mActiveLine = -1
+            mLyricsLines = emptyList()
+            loadLyrics(track, false)
+        }
+    }
+
+    private fun extractAmbient(bitmap: Bitmap) {
+        Thread {
+            try {
+                val palette = Palette.from(bitmap).maximumColorCount(16).generate()
+                val rgb = palette.dominantSwatch?.rgb ?: return@Thread
+                val softened = softenedForPlayer(rgb)
+                runOnUiThread { if (mCover == bitmap) mAmbient = softened }
+            } catch (ignored: Exception) {
+            }
+        }.start()
+    }
+
+    // Mochy's softening: saturation halved and clamped, value clamped to a mid-dark band
+    private fun softenedForPlayer(rgb: Int): Color {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(rgb, hsv)
+        hsv[1] = (hsv[1] * 0.52f).coerceIn(0.04f, 0.42f)
+        hsv[2] = hsv[2].coerceIn(0.52f, 0.70f)
+        return Color(android.graphics.Color.HSVToColor(hsv))
+    }
+
+    private fun updateProgress() {
+        val service = mService ?: return
+        val duration = service.getDuration()
+        mDurationMs = duration
+        mPositionMs = service.position
+        if (duration > 0 && !mUserSeeking) {
+            mSeekValue = min(duration, mPositionMs).toFloat()
+        }
+        if (duration <= 0) {
+            mSeekValue = mPositionMs.toFloat()
+        }
+    }
+
+    private fun toggleLyrics() {
+        setLyricsOpen(!mLyricsOpen)
+    }
+
+    private fun setLyricsOpen(open: Boolean) {
+        mLyricsOpen = open
+        if (!open) return
+        val track = mService?.currentTrack ?: return
+        if (track.stableKey() == mLyricsKey && mLyricsResult != null) {
+            applyLyricsResult(mLyricsResult!!)
+        } else {
+            loadLyrics(track, false)
+        }
+        mActiveLine = -1
+        updateLyricsLine()
+    }
+
+    private fun loadLyrics(track: Track, clearNegativeCache: Boolean) {
+        val key = track.stableKey()
+        mLyricsKey = key
+        val generation = ++mLyricsGen
+        mLyricsResult = null
+        mActiveLine = -1
+        mLyricsLines = emptyList()
+        mLyricsSynced = false
+        mLyricsStatus = getString(R.string.kaimux_music_lyrics_loading)
+        mLyricsRetry = false
+        mLyricsSource = null
+        if (clearNegativeCache) LyricsLoader.clearNegativeCache(this, track)
+        val hint = mService?.getDuration() ?: 0
+        LyricsLoader.load(this, track, hint) { result ->
+            if (generation != mLyricsGen || isFinishing || isDestroyed) return@load
+            val current = mService?.currentTrack ?: return@load
+            if (!key.equals(current.stableKey())) return@load
+            mLyricsResult = result
+            if (mLyricsOpen) applyLyricsResult(result)
+        }
+    }
+
+    private fun applyLyricsResult(result: LyricsLoader.Result) {
+        when (result.kind) {
+            LyricsLoader.Kind.SYNCED, LyricsLoader.Kind.PLAIN -> {
+                mActiveLine = -1
+                mLyricsLines = result.lines
+                mLyricsSynced = result.kind == LyricsLoader.Kind.SYNCED
+                mLyricsStatus = null
+                mLyricsRetry = false
+                mLyricsSource = when {
+                    result.source == "lrclib" -> getString(R.string.kaimux_music_lyrics_source_online)
+                    result.kind == LyricsLoader.Kind.PLAIN ->
+                        getString(R.string.kaimux_music_lyrics_unsynced)
+                    else -> null
+                }
+                updateLyricsLine()
+            }
+            LyricsLoader.Kind.INSTRUMENTAL -> {
+                mLyricsStatus = getString(R.string.kaimux_music_lyrics_instrumental)
+                mLyricsRetry = false
+                mLyricsSource = null
+            }
+            LyricsLoader.Kind.ERROR -> {
+                mLyricsStatus = getString(R.string.kaimux_music_lyrics_error)
+                mLyricsRetry = true
+                mLyricsSource = null
+            }
+            else -> {
+                mLyricsStatus = getString(R.string.kaimux_music_lyrics_none)
+                mLyricsRetry = true
+                mLyricsSource = null
+            }
+        }
+    }
+
+    private fun updateLyricsLine() {
+        val service = mService ?: return
+        if (!mLyricsOpen || !mLyricsSynced || mLyricsLines.isEmpty()) return
+        val active = findActive(service.position)
+        if (active == mActiveLine) return
+        mActiveLine = active
+    }
+
+    private fun findActive(positionMs: Int): Int {
+        if (!mLyricsSynced || mLyricsLines.isEmpty()) return -1
+        var low = 0
+        var high = mLyricsLines.size - 1
+        var found = -1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val time = mLyricsLines[mid].timeMs
+            if (time < 0) return -1
+            if (time <= positionMs) {
+                found = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return found
+    }
+
+    private fun showQueue() {
+        val service = mService ?: return
+        val tracks = service.tracks
+        if (tracks.isEmpty()) {
+            Toast.makeText(this, R.string.kaimux_music_no_track, Toast.LENGTH_SHORT).show()
+            return
+        }
+        mQueueTracks = ArrayList(tracks)
+        mQueueCurrent = service.currentIndex
+        mShowQueue = true
+    }
+
+    private fun shareTrack() {
+        val track = mService?.currentTrack
+        if (track == null) {
+            Toast.makeText(this, R.string.kaimux_music_no_track, Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val uri: Uri = if (track.uri != null && track.uri.startsWith("content:")) {
+                Uri.parse(track.uri)
+            } else {
+                FileProvider.getUriForFile(this, packageName + ".fileprovider", File(track.path))
+            }
+            val intent = Intent(Intent.ACTION_SEND)
+            intent.type = "audio/*"
+            intent.putExtra(Intent.EXTRA_STREAM, uri)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            intent.putExtra(Intent.EXTRA_TITLE, track.displayTitle())
+            startActivity(Intent.createChooser(intent, getString(R.string.kaimux_music_share)))
+        } catch (e: Exception) {
+            Toast.makeText(this, R.string.kaimux_music_share_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // ------------------------------------------------------------------ UI
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun PlayerScreen() {
+        MaterialTheme {
+            Box(Modifier.fillMaxSize().background(Color(0xFF070708))) {
+                // ambient backdrop: the artwork itself, blurred where the platform allows
+                val bitmap = mCover
+                if (bitmap != null) {
+                    var backdropModifier = Modifier.fillMaxSize()
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        backdropModifier = backdropModifier.blur(28.dp)
+                    }
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = backdropModifier.fillMaxSize()
+                    )
+                }
+                // controls shade: ambient-tinted veil into the near-black base
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            listOf(
+                                mAmbient.copy(alpha = 0.45f),
+                                Color.Black.copy(alpha = 0.62f),
+                                Color(0xFF070708)
+                            )
+                        )
+                    )
+                )
+
+                Column(
+                    Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().height(44.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { finish() }) {
+                            Icon(
+                                painterResource(R.drawable.ic_kaimux_arrow_back),
+                                contentDescription = getString(R.string.kaimux_back),
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Text(
+                            text = getString(R.string.kaimux_music_now_playing_label).uppercase(),
+                            color = Color(0xFFA1A1AA),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 1.8.sp,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center
+                        )
+                        IconButton(onClick = { showQueue() }) {
+                            Icon(
+                                painterResource(R.drawable.ic_kaimux_queue),
+                                contentDescription = getString(R.string.kaimux_music_queue),
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    // stage: adaptive square cover, or the inline lyrics panel in its place
+                    Box(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp)) {
+                        if (mLyricsOpen) {
+                            LyricsPanel()
+                        } else {
+                            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                val side = minOf(maxWidth, maxHeight, 340.dp)
+                                CoverArt(side)
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = mTitle,
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 27.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
+                    )
+                    Text(
+                        text = mArtistLine,
+                        color = Color(0xFFA1A1AA),
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp)
+                    )
+
+                    val live = mDurationMs <= 0
+                    if (!live) {
+                        Slider(
+                            value = mSeekValue,
+                            onValueChange = { value ->
+                                mUserSeeking = true
+                                mSeekValue = value
+                            },
+                            onValueChangeFinished = {
+                                mUserSeeking = false
+                                mService?.seekTo(mSeekValue.roundToInt())
+                            },
+                            valueRange = 0f..mDurationMs.toFloat().coerceAtLeast(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = mAmbient,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.4f)
+                            ),
+                            thumb = {
+                                Box(
+                                    Modifier.size(18.dp).clip(CircleShape)
+                                        .background(Color.White)
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(
+                            text = MusicLibrary.formatDuration(
+                                (if (mUserSeeking) mSeekValue.roundToInt() else mPositionMs).toLong()
+                            ),
+                            color = Color(0xFFA1A1AA),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (live) getString(R.string.kaimux_music_live)
+                            else MusicLibrary.formatDuration(mDurationMs.toLong()),
+                            color = Color(0xFFA1A1AA),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+
+                    TransportRow()
+
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircleAction(
+                            icon = R.drawable.ic_kaimux_lyrics_lines,
+                            description = getString(
+                                if (mLyricsOpen) R.string.kaimux_music_hide_lyrics
+                                else R.string.kaimux_music_lyrics
+                            ),
+                            active = mLyricsOpen,
+                            onClick = { toggleLyrics() }
+                        )
+                        Spacer(Modifier.size(16.dp))
+                        CircleAction(
+                            icon = R.drawable.ic_kaimux_share,
+                            description = getString(R.string.kaimux_music_share),
+                            active = false,
+                            onClick = { shareTrack() }
+                        )
+                    }
+                }
+            }
+
+            if (mShowQueue) {
+                QueueSheet()
+            }
+        }
+    }
+
+    @Composable
+    private fun CoverArt(side: androidx.compose.ui.unit.Dp) {
+        val bitmap = mCover
+        Box(
+            Modifier.size(side).clip(RoundedCornerShape(22.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF3A3A40), Color(0xFF121214)))),
+            contentAlignment = Alignment.Center
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = getString(R.string.kaimux_music_artwork),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    painterResource(R.drawable.ic_kaimux_art_note),
+                    contentDescription = null,
+                    tint = Color(0xFF77777F),
+                    modifier = Modifier.size(64.dp)
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun CircleAction(icon: Int, description: String, active: Boolean, onClick: () -> Unit) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape)
+                .background(if (active) Color.White else Color.White.copy(alpha = 0.08f))
+                .border(
+                    1.dp,
+                    if (active) Color.Transparent else Color(0xFF2A2A2E),
+                    CircleShape
+                )
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painterResource(icon),
+                contentDescription = description,
+                tint = if (active) Color(0xFF070708) else Color(0xFFA1A1AA),
+                modifier = Modifier.size(24.dp).padding(1.dp)
+            )
+        }
+    }
+
+    @Composable
+    private fun TransportRow() {
+        val muted = Color(0xFFA1A1AA)
+        val activeTint = Color.White
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = { mService?.toggleShuffle() },
+                modifier = Modifier.weight(1f).height(48.dp)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_kaimux_shuffle),
+                    contentDescription = getString(R.string.kaimux_music_shuffle),
+                    tint = if (mShuffle) activeTint else muted,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            IconButton(
+                onClick = { mService?.playPrevious() },
+                modifier = Modifier.weight(1f).height(56.dp)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_kaimux_prev),
+                    contentDescription = getString(R.string.kaimux_music_previous),
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+            Box(
+                Modifier.padding(horizontal = 4.dp).size(68.dp).clip(CircleShape)
+                    .background(Color.White)
+                    .clickable { mService?.toggle() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(
+                        if (mPlaying) R.drawable.ic_kaimux_pause else R.drawable.ic_kaimux_play
+                    ),
+                    contentDescription = getString(
+                        if (mPlaying) R.string.kaimux_music_pause else R.string.kaimux_music_play
+                    ),
+                    tint = Color(0xFF070708),
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            IconButton(
+                onClick = { mService?.playNext(true) },
+                modifier = Modifier.weight(1f).height(56.dp)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_kaimux_next),
+                    contentDescription = getString(R.string.kaimux_music_next),
+                    tint = Color.White,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+            IconButton(
+                onClick = { mService?.cycleRepeat() },
+                modifier = Modifier.weight(1f).height(48.dp)
+            ) {
+                Icon(
+                    painterResource(
+                        if (mRepeat == MusicPlayerService.REPEAT_ONE) {
+                            R.drawable.ic_kaimux_repeat_one
+                        } else {
+                            R.drawable.ic_kaimux_repeat
+                        }
+                    ),
+                    contentDescription = getString(
+                        when (mRepeat) {
+                            MusicPlayerService.REPEAT_ONE -> R.string.kaimux_music_repeat_one
+                            MusicPlayerService.REPEAT_ALL -> R.string.kaimux_music_repeat_all
+                            else -> R.string.kaimux_music_repeat_off
+                        }
+                    ),
+                    tint = if (mRepeat == MusicPlayerService.REPEAT_OFF) muted else activeTint,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun LyricsPanel() {
+        Column(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp))
+                .background(Color.Black.copy(alpha = 0.82f))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .padding(top = 14.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = getString(R.string.kaimux_music_lyrics_title),
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                val source = mLyricsSource
+                if (source != null) {
+                    Text(
+                        text = source,
+                        color = Color(0xFFA1A1AA),
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+
+            val status = mLyricsStatus
+            if (status != null || mLyricsLines.isEmpty()) {
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).padding(horizontal = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = status ?: getString(R.string.kaimux_music_lyrics_loading),
+                        color = Color(0xFFA1A1AA),
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    if (mLyricsRetry) {
+                        Button(
+                            onClick = {
+                                val track = mService?.currentTrack
+                                if (track != null) loadLyrics(track, true)
+                            },
+                            modifier = Modifier.padding(top = 16.dp)
+                        ) {
+                            Text(getString(R.string.kaimux_music_retry))
+                        }
+                    }
+                }
+            } else {
+                val listState = rememberLazyListState()
+                val active = mActiveLine
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    val halfPadding = maxHeight / 2
+                    val halfPaddingPx = with(LocalDensity.current) { halfPadding.roundToPx() }
+                LaunchedEffect(active, mLyricsOpen, mLyricsLines) {
+                    if (!mLyricsOpen || active < 0) return@LaunchedEffect
+                    if (SystemClock.uptimeMillis() < mLyricsHoldUntil) return@LaunchedEffect
+                    // item.offset excludes the content padding while the viewport span
+                    // includes it, so center against (span - both paddings), measured
+                    // from the laid-out row in a second pass after bringing it on screen
+                    if (listState.layoutInfo.visibleItemsInfo.none { it.index == active }) {
+                        listState.scrollToItem(active, 0)
+                    }
+                    delay(48)
+                    if (!mLyricsOpen || SystemClock.uptimeMillis() < mLyricsHoldUntil) {
+                        return@LaunchedEffect
+                    }
+                    // scrollOffset: positive scrolls the item further upward from its
+                    // padded start, so center it at viewportSize/2 - itemHalf
+                    val info = listState.layoutInfo
+                    val item = info.visibleItemsInfo.firstOrNull { it.index == active }
+                        ?: return@LaunchedEffect
+                    val scrollOffset = info.beforeContentPadding -
+                        info.viewportSize.height / 2 + item.size / 2
+                    listState.animateScrollToItem(active, scrollOffset)
+                }
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(top = halfPadding, bottom = halfPadding),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        itemsIndexed(mLyricsLines) { index, line ->
+                            val isActive = index == active
+                            val near = active >= 0 && kotlin.math.abs(index - active) == 1
+                            val empty = line.text.isNullOrEmpty()
+                            val lineColor = when {
+                                isActive -> Color.White
+                                near -> Color(0xFFA1A1AA).copy(alpha = 0.85f)
+                                else -> Color(0xFFA1A1AA).copy(alpha = 0.5f)
+                            }
+                            Text(
+                                text = if (empty) " " else line.text,
+                                color = lineColor,
+                                fontSize = if (empty) 6.sp else if (isActive) 18.sp else 15.sp,
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                lineHeight = if (isActive) 24.sp else 21.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                                    .defaultMinSize(minHeight = 42.dp)
+                                    .clickable {
+                                        if (line.timeMs >= 0) {
+                                            mLyricsHoldUntil = 0L
+                                            mActiveLine = -1
+                                            mService?.seekTo(line.timeMs.toInt())
+                                        }
+                                    }
+                                    .padding(horizontal = 28.dp, vertical = 9.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun QueueSheet() {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { mShowQueue = false },
+            sheetState = sheetState,
+            containerColor = Color(0xFF111113)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+                Text(
+                    text = resources.getQuantityString(
+                        R.plurals.kaimux_music_queue_title, mQueueTracks.size, mQueueTracks.size
+                    ),
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
+                )
+                LazyColumn(Modifier.fillMaxWidth().height(380.dp)) {
+                    itemsIndexed(mQueueTracks) { index, track ->
+                        val isCurrent = index == mQueueCurrent
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                mService?.playIndex(index)
+                                mShowQueue = false
+                            }.padding(horizontal = 16.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val cached = remember(track.stableKey()) { ArtworkLoader.getCached(track) }
+                            Box(
+                                Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF1A1A1D)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (cached != null) {
+                                    Image(
+                                        bitmap = cached.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(
+                                        painterResource(R.drawable.ic_kaimux_art_note),
+                                        contentDescription = null,
+                                        tint = Color(0xFF77777F),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(
+                                    text = track.displayTitle(),
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val artist = track.displayArtist()
+                                Text(
+                                    text = if (TextUtils.isEmpty(artist)) {
+                                        MusicLibrary.formatDuration(track.durationMs)
+                                    } else {
+                                        artist
+                                    },
+                                    color = Color(0xFFA1A1AA),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (isCurrent) {
+                                Icon(
+                                    painterResource(R.drawable.ic_kaimux_equalizer),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Text(
+                                text = MusicLibrary.formatDuration(track.durationMs),
+                                color = Color(0xFFA1A1AA),
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
