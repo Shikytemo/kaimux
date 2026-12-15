@@ -13,13 +13,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Monochrome: full-length FLAC from monochrome.st. Search is public; playback
- * carries the short-lived session from the Cloudflare check in the stream URL.
+ * Monochrome: full-length FLAC from tracks.monochrome.st (a redirect alias of
+ * apiv2.monochrome.st/default). Search and browse are public; only playback
+ * needs the short-lived session from the Cloudflare check in the stream URL.
  */
 public class MonochromeProvider extends MusicProvider {
 
-    private static final String SEARCH = "https://apiv2.monochrome.st/default/search/tracks";
-    private static final String STREAM = "https://apiv2.monochrome.st/default/track/";
+    private static final String SEARCH = "https://tracks.monochrome.st/search/tracks";
+    private static final String STREAM = "https://tracks.monochrome.st/track/";
 
     @Override public String id() { return MusicProviders.MONOCHROME; }
 
@@ -41,12 +42,8 @@ public class MonochromeProvider extends MusicProvider {
     @Override
     public void search(Context context, String query, Result callback) {
         String needle = MusicProviders.value(query).trim();
+        // search/browse are public; the session only gates playback (see parse)
         String session = MusicProviders.monochromeSession(context);
-        if (session.isEmpty()) {
-            callback.onResult(null, context.getString(
-                R.string.kaimux_music_monochrome_error, "session required"));
-            return;
-        }
         try {
             List<Track> tracks = new ArrayList<>();
             if (needle.isEmpty()) {
@@ -107,7 +104,8 @@ public class MonochromeProvider extends MusicProvider {
         String album = item.optString("albumTitle").trim();
         if (album.isEmpty()) album = item.optString("releaseTitle").trim();
         track.album = album;
-        track.uri = STREAM + id + "?s=" + MusicProviders.encode(session);
+        track.uri = session.isEmpty() ? STREAM + id
+            : STREAM + id + "?s=" + MusicProviders.encode(session);
         // both APIs report duration in seconds; Track stores milliseconds
         long rawDuration = item.optLong("duration");
         track.durationMs = rawDuration > 0 && rawDuration < 10000 ? rawDuration * 1000L : rawDuration;

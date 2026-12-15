@@ -230,7 +230,7 @@ The music section is a Mochy-inspired dark stage with seven switchable sources:
   without an account.
 - **Audius** searches the public `audius.co` catalog and streams free tracks without an
   account.
-- **Monochrome** searches the public `monochrome.st` catalog and streams full-length
+- **Monochrome** searches the public `tracks.monochrome.st` catalog and streams full-length
   FLAC after a one-time Cloudflare Turnstile check in a WebView; the session it returns
   is cached on the device and the check runs again when it expires.
 - **Openverse** searches Creative Commons audio and streams full tracks from the
@@ -243,7 +243,12 @@ server host, `jiosaavn.com`, `audius.co`, `monochrome.st`,
 `openverse.org`, or `radio-browser.info`. Empty and error states keep a source chip visible
 so the user can switch sources without leaving the state screen. Openverse opens on its featured tracks and Monochrome on a Suggested list merged from
 broad popular searches; both switch to search as you type. Before its first session
-exists Monochrome shows a verify gate that opens the check screen instead of the list.
+Browsing and search need no session (tracks.monochrome.st search is
+public); pressing play without a session opens the check screen, and
+playback resumes with the fresh session once the check passes. The
+check itself runs invisibly first in a detached WebView (the activity
+window stays transparent) and only shows its screen when Cloudflare
+wants a tap; sessions renew silently 30 minutes before expiry.
 Search is a sticky bar outside the scrolling list: clear button, inline loading
 indicator, IME search commit, a 2-character minimum for remote queries, and a
 sequence guard that drops stale replies. Recent searches are stored per source;

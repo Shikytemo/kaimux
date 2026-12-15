@@ -43,8 +43,9 @@ Current build artifacts (debug, v0.118.0):
 
 | File | Size | SHA-256 |
 | --- | --- | --- |
-| `Kaimux-arm64-v8a.apk` | 40,813,666 B | `4695b5717dca2dfcb235c8af6c080d0a8a3f80f95671c0128e5f0bd999fee71b` |
-| `Kaimux-universal.apk` | 127,367,525 B | `1d78c6a3af70169d3aa7fd76fe6a55750f2cf75fceefaa1e3cab63124e5ddf2c` |
+| Monochrome | Default source. Full-length FLAC; browsing is free, playback asks a one-time Cloudflare check per session |
+| `Kaimux-arm64-v8a.apk` | 40,813,810 B | `827f786f00cc535a669ad7224cbd328c03249c02b916939d6cc7c1f9f2f17721` |
+| `Kaimux-universal.apk` | 127,367,669 B | `13f410247a817e9d174c7c8df8b6d852638bc8756d348953e614e4f1327fa32e` |
 2. Launch Kaimux and let the first-run screen download the official bootstrap. It is a large
    download; keep the screen open until the shell prompt appears.
 3. Run `termux-setup-storage` if you want access to shared storage.
@@ -84,14 +85,13 @@ Open Music, tap the source pill under the greeting, and pick one:
 | Navidrome / Subsonic | Server URL, user, and password; works over HTTP on a LAN or HTTPS elsewhere |
 | JioSaavn | Internet access; searches the public JioSaavn catalog, no account |
 | Audius | Internet access; searches the public Audius catalog, no account |
-| Monochrome | Internet access; full-length FLAC after a one-time Cloudflare check, no account |
 | Openverse | Internet access; Creative Commons audio, full tracks, no account |
 | Radio Browser | Internet access; stations come from `radio-browser.info` |
 
 JioSaavn and Audius open with a browse list (trending or charts) and switch to search as
 soon as you type. Browse cards are quick picks; the list below continues after them
-(local songs are listed A-Z under Recently added). Monochrome opens with a Suggested list (merged popular searches) once
-its one-time Cloudflare check is done, and Openverse with featured Creative Commons
+(local songs are listed A-Z under Recently added). Monochrome opens with a Suggested list (merged popular searches); its
+Cloudflare check only appears when you press play without a session, and Openverse with featured Creative Commons
 tracks; both switch to search as soon as you type. Streams are AAC,
 MP3, or FLAC and play in the same player, queue, and notification.
 

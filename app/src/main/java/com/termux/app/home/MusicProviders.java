@@ -50,13 +50,13 @@ public final class MusicProviders {
 
     public static List<MusicProvider> all() {
         List<MusicProvider> providers = new ArrayList<>();
+        providers.add(MONOCHROME_PROVIDER);
         providers.add(LOCAL_PROVIDER);
-        providers.add(NAVIDROME_PROVIDER);
         providers.add(JIOSAAVN_PROVIDER);
         providers.add(AUDIUS_PROVIDER);
-        providers.add(MONOCHROME_PROVIDER);
         providers.add(OPENVERSE_PROVIDER);
         providers.add(RADIO_PROVIDER);
+        providers.add(NAVIDROME_PROVIDER);
         return providers;
     }
 
@@ -71,8 +71,8 @@ public final class MusicProviders {
     }
 
     public static String activeId(Context context) {
-        String id = prefs(context).getString(KEY_ACTIVE, LOCAL);
-        return id == null ? LOCAL : id;
+        String id = prefs(context).getString(KEY_ACTIVE, MONOCHROME);
+        return id == null ? MONOCHROME : id;
     }
 
     public static void setActiveId(Context context, String id) {
@@ -104,6 +104,10 @@ public final class MusicProviders {
         long expires = prefs.getLong(KEY_MONO_EXPIRES, 0L);
         if (expires <= System.currentTimeMillis() / 1000L) return "";
         return value(prefs.getString(KEY_MONO_SESSION, ""));
+    }
+
+    public static long monochromeSessionExpiresAt(Context context) {
+        return prefs(context).getLong(KEY_MONO_EXPIRES, 0L);
     }
 
     public static void saveMonochromeSession(Context context, String session, long expiresAt) {

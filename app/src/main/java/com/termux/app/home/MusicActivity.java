@@ -89,6 +89,9 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
     private LinearLayout mChipsRow;
     private final List<Track> mCardTracks = new ArrayList<>();
     private int mSearchSeq;
+    private List<Track> mPendingQueue;
+    private int mPendingIndex;
+    private boolean mPrewarmed;
 
     private static final int ACTION_PERMISSION = 0;
     private static final int ACTION_RESCAN = 1;
@@ -121,7 +124,21 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             if (result.getResultCode() == RESULT_OK) {
                 mLoaded = false;
                 mLoading = false;
-                loadRemote(mSearch.getText() == null ? "" : mSearch.getText().toString());
+                String session = MusicProviders.monochromeSession(MusicActivity.this);
+                if (mPendingQueue != null && !session.isEmpty()) {
+                    for (Track track : mPendingQueue) {
+                        String base = track.uri == null ? "" : track.uri.split("\\?")[0];
+                        track.uri = base + "?s=" + MusicProviders.encode(session);
+                    }
+                    int index = Math.max(0, Math.min(mPendingIndex, mPendingQueue.size() - 1));
+                    List<Track> pending = mPendingQueue;
+                    mPendingQueue = null;
+                    MusicPlayerService.playQueue(MusicActivity.this, pending, index);
+                    openPlayer();
+                }
+                loadRemote(currentQuery());
+            } else {
+                mPendingQueue = null;
             }
         });
 
@@ -254,6 +271,13 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
         super.onStart();
         bindService(new Intent(this, MusicPlayerService.class), mConnection, Context.BIND_AUTO_CREATE);
         mBound = true;
+        if (!mPrewarmed) {
+            mPrewarmed = true;
+            if (MusicProviders.MONOCHROME.equals(MusicProviders.activeId(this))
+                && MusicProviders.monochromeSession(this).isEmpty()) {
+                launchMonochromeCheck(true);
+            }
+        }
     }
 
     @Override
@@ -333,25 +357,6 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             return;
         }
         MusicProvider provider = MusicProviders.get(providerId);
-        if (MusicProviders.MONOCHROME.equals(providerId)
-            && MusicProviders.monochromeSession(this).isEmpty()) {
-            mLoaded = true;
-            mLoading = false;
-            setSearchLoading(false);
-            mAll.clear();
-            mShown.clear();
-            mCardTracks.clear();
-            mAdapter.notifyDataSetChanged();
-            buildRecent();
-            mSongCount.setText(getResources().getQuantityString(
-                R.plurals.kaimux_music_song_count, 0, 0));
-            showState(getString(R.string.kaimux_music_monochrome_check_title),
-                getString(R.string.kaimux_music_monochrome_check_body), true);
-            mStateAction.setText(R.string.kaimux_music_monochrome_check_action);
-            mStateActionMode = ACTION_MONOCHROME;
-            mList.setVisibility(View.INVISIBLE);
-            return;
-        }
         if (!provider.isConfigured(this)) {
             mLoaded = true;
             mLoading = false;
@@ -504,7 +509,7 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             return;
         }
         if (mStateActionMode == ACTION_MONOCHROME) {
-            mMonochromeCheck.launch(new Intent(this, MonochromeCheckActivity.class));
+            launchMonochromeCheck(false);
             return;
         }
         boolean granted = mPermissionGranted();
@@ -658,8 +663,32 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
 
     private void play(List<Track> queue, int index) {
         if (queue.isEmpty()) return;
+        if (MusicProviders.MONOCHROME.equals(queue.get(0).provider)) {
+            // browsing is public, but Monochrome streams need a session: the check
+            // runs invisibly first and only shows its screen if Cloudflare wants a tap
+            String session = MusicProviders.monochromeSession(this);
+            if (session.isEmpty()) {
+                mPendingQueue = new ArrayList<>(queue);
+                mPendingIndex = index;
+                launchMonochromeCheck(false);
+                return;
+            }
+            long expiresAt = MusicProviders.monochromeSessionExpiresAt(this);
+            long now = System.currentTimeMillis() / 1000L;
+            if (expiresAt > now && expiresAt - now < 30L * 60L) {
+                // renew quietly in the background while this song starts on the held session
+                launchMonochromeCheck(true);
+            }
+        }
         MusicPlayerService.playQueue(this, queue, index);
         openPlayer();
+    }
+
+    private void launchMonochromeCheck(boolean silent) {
+        if (MonochromeCheckActivity.isRunning()) return;
+        Intent intent = new Intent(this, MonochromeCheckActivity.class);
+        intent.putExtra(MonochromeCheckActivity.EXTRA_SILENT, silent);
+        mMonochromeCheck.launch(intent);
     }
 
     private void openPlayer() {

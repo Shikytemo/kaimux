@@ -106,7 +106,7 @@
             android:name=".app.home.MonochromeCheckActivity"
             android:exported="false"
             android:label="@string/kaimux_music_monochrome_check_title"
-            android:theme="@style/Theme.Kaimux.Music" />
+            android:theme="@style/Theme.Kaimux.MusicCheck" />
 
         <activity
             android:name=".app.home.MusicPlayerActivity"

@@ -568,7 +568,7 @@ Readable: %4$s · Writable: %5$s</string>
     <string name="kaimux_music_subtitle_radio">radio-browser.info</string>
     <string name="kaimux_music_subtitle_saavn">jiosaavn.com</string>
     <string name="kaimux_music_subtitle_audius">audius.co</string>
-    <string name="kaimux_music_subtitle_monochrome">monochrome.st</string>
+    <string name="kaimux_music_subtitle_monochrome">tracks.monochrome.st</string>
     <string name="kaimux_music_subtitle_openverse">openverse.org</string>
     <string name="kaimux_music_monochrome_check_title">Verify with Monochrome</string>
     <string name="kaimux_music_monochrome_check_action">Verify</string>
