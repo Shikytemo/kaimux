@@ -20,10 +20,10 @@
         android:id="@+id/music_mini_art"
         android:layout_width="46dp"
         android:layout_height="46dp"
-        android:background="@drawable/bg_music_cover_fallback"
+        android:background="@drawable/bg_music_art_placeholder_small"
         android:contentDescription="@string/kaimux_music_artwork"
         android:scaleType="centerCrop"
-        android:src="@drawable/ic_kaimux_music_placeholder"
+        android:src="@null"
         app:shapeAppearanceOverlay="@style/ShapeAppearance.Kaimux.CoverSmall" />
 
     <LinearLayout

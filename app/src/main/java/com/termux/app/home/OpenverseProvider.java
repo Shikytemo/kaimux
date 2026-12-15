@@ -65,7 +65,9 @@ public class OpenverseProvider extends MusicProvider {
         String source = item.optString("provider").trim();
         track.album = source.isEmpty() ? "Openverse" : source;
         track.uri = url;
-        track.durationMs = item.optLong("duration");
+        // both APIs report duration in seconds; Track stores milliseconds
+        long rawDuration = item.optLong("duration");
+        track.durationMs = rawDuration > 0 && rawDuration < 10000 ? rawDuration * 1000L : rawDuration;
         track.artUrl = item.optString("thumbnail");
         track.provider = MusicProviders.OPENVERSE;
         return track;

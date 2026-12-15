@@ -244,12 +244,21 @@ server host, `jiosaavn.com`, `audius.co`, `monochrome.st`,
 so the user can switch sources without leaving the state screen. Openverse opens on its featured tracks and Monochrome on a Suggested list merged from
 broad popular searches; both switch to search as you type. Before its first session
 exists Monochrome shows a verify gate that opens the check screen instead of the list.
+Search is a sticky bar outside the scrolling list: clear button, inline loading
+indicator, IME search commit, a 2-character minimum for remote queries, and a
+sequence guard that drops stale replies. Recent searches are stored per source;
+suggestion chips come from the most frequent artists in the current list with
+per-source fallbacks. Browse keeps the first items as quick-pick cards and the list
+continues after them ("More from ..."); local songs list A-Z below Recently added.
 
 The player uses MediaPlayer behind a foreground service with MediaSession and notification
-controls. It shows artwork, transport, queue, and `.lrc` lyrics. Live radio streams hide the
-seek bar and show a LIVE label; the duration of remote tracks is cached once known so the
-seek bar stops jumping to zero. Attribution to Mochy Music (GPL-3.0) is kept in the music
-footer string.
+controls. Layout is fixed (no scroll): adaptive cover, title/artist line, Material3
+slider, evenly weighted transport, and circular icon actions for lyrics and share.
+Lyrics open inline in place of the cover: sidecar `.lrc` first, then an on-device
+cache, then LRCLIB (`/api/get`, then scored `/api/search`), with a negative cache for
+misses; the active line stays centered and tapping a line seeks. Live radio streams
+hide the slider and show a LIVE label. Attribution to Mochy Music (GPL-3.0) is kept
+in the README and the home footer.
 
 ### GitHub
 
@@ -293,7 +302,8 @@ launcher icons are viewed at 48dp on a busy home screen.
 - **GitHub disconnected**: tab routes to Connect; token errors show the server message on
   the connect screen and nothing is stored.
 - **Music permission / empty / search / error**: each has a dedicated state screen with the
-  source chip; live streams show LIVE and no seek bar; local-only lyrics show the `.lrc` hint.
+  source chip; live streams show LIVE and no slider; lyrics fall back from sidecar to
+cache to LRCLIB with inline loading, empty, and retry states.
 
 ## Accessibility
 

@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/music_lyric_line"
+    android:minHeight="42dp"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:fontFamily="sans-serif"
     android:gravity="center"
     android:lineSpacingExtra="3dp"
     android:paddingStart="28dp"
-    android:paddingTop="11dp"
+    android:paddingTop="9dp"
     android:paddingEnd="28dp"
-    android:paddingBottom="11dp"
+    android:paddingBottom="9dp"
     android:textColor="@color/kaimux_music_muted"
-    android:textSize="14sp" />
+    android:textSize="15sp" />

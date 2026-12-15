@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="116dp"
+    android:layout_width="132dp"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="10dp"
+    android:layout_marginEnd="12dp"
     android:clickable="true"
     android:focusable="true"
     app:cardBackgroundColor="@color/kaimux_music_surface_high"
@@ -18,15 +18,37 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <com.google.android.material.imageview.ShapeableImageView
-            android:id="@+id/music_recent_art"
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="116dp"
-            android:background="@drawable/bg_music_cover_fallback"
-            android:contentDescription="@string/kaimux_music_artwork"
-            android:scaleType="centerCrop"
-            android:src="@drawable/ic_kaimux_music_placeholder"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.Kaimux.CoverTop" />
+            android:layout_height="132dp">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/music_recent_art"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_music_art_placeholder_large"
+                android:contentDescription="@string/kaimux_music_artwork"
+                android:scaleType="centerCrop"
+                android:src="@null"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Kaimux.CoverTop" />
+
+            <TextView
+                android:id="@+id/music_recent_duration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/bg_music_duration_badge"
+                android:fontFamily="monospace"
+                android:paddingStart="7dp"
+                android:paddingTop="3dp"
+                android:paddingEnd="7dp"
+                android:paddingBottom="3dp"
+                android:textColor="@color/kaimux_music_text"
+                android:textSize="9sp"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/music_recent_title"
@@ -35,24 +57,24 @@
             android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
             android:maxLines="1"
-            android:paddingStart="10dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="12dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="12dp"
             android:textColor="@color/kaimux_music_text"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
 
         <TextView
             android:id="@+id/music_recent_meta"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
-            android:fontFamily="monospace"
+            android:fontFamily="sans-serif"
             android:maxLines="1"
-            android:paddingStart="10dp"
+            android:paddingStart="12dp"
             android:paddingTop="1dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="10dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="12dp"
             android:textColor="@color/kaimux_music_muted"
-            android:textSize="9sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

@@ -24,7 +24,7 @@ sources, and GitHub access.
   anything over 2 MB.
 - **Music**: local library, Navidrome/Subsonic, JioSaavn, Audius, Monochrome,
   Openverse, and Radio Browser sources, queue, background playback with notification
-  controls, and synced `.lrc` lyrics. Visual language inspired by
+  controls, and synced lyrics from local `.lrc` files or LRCLIB. Visual language inspired by
   [Mochy Music](https://github.com/realidkroo/Mochy-Music) (GPL-3.0).
 - **GitHub**: connect a personal access token, browse repositories, and reuse the same token
   from the terminal through `~/.config/kaimux/github_token` and `kaimux-github`.
@@ -43,8 +43,8 @@ Current build artifacts (debug, v0.118.0):
 
 | File | Size | SHA-256 |
 | --- | --- | --- |
-| `Kaimux-arm64-v8a.apk` | 40,803,161 B | `116b311278e076804a205ba46baa851c66e919682fd309592ccba96a6da091c1` |
-| `Kaimux-universal.apk` | 127,357,020 B | `e202b27af0c4485af6562b800fc44da062e11c0c2ca728a327869ba95781f192` |
+| `Kaimux-arm64-v8a.apk` | 40,813,666 B | `4695b5717dca2dfcb235c8af6c080d0a8a3f80f95671c0128e5f0bd999fee71b` |
+| `Kaimux-universal.apk` | 127,367,525 B | `1d78c6a3af70169d3aa7fd76fe6a55750f2cf75fceefaa1e3cab63124e5ddf2c` |
 2. Launch Kaimux and let the first-run screen download the official bootstrap. It is a large
    download; keep the screen open until the shell prompt appears.
 3. Run `termux-setup-storage` if you want access to shared storage.
@@ -89,13 +89,16 @@ Open Music, tap the source pill under the greeting, and pick one:
 | Radio Browser | Internet access; stations come from `radio-browser.info` |
 
 JioSaavn and Audius open with a browse list (trending or charts) and switch to search as
-soon as you type. Monochrome opens with a Suggested list (merged popular searches) once
+soon as you type. Browse cards are quick picks; the list below continues after them
+(local songs are listed A-Z under Recently added). Monochrome opens with a Suggested list (merged popular searches) once
 its one-time Cloudflare check is done, and Openverse with featured Creative Commons
 tracks; both switch to search as soon as you type. Streams are AAC,
 MP3, or FLAC and play in the same player, queue, and notification.
 
-The player shows a LIVE label and hides seeking for live streams. For local and server
-tracks, put a `.lrc` file with the same name next to the audio file to get synced lyrics.
+The player shows a LIVE label and hides seeking for live streams. Lyrics come from a
+`.lrc` file next to the audio file when present, otherwise from LRCLIB (cached on
+device), and open inline in place of the cover with tap-to-seek. Search stays pinned
+at the top with a clear button, recent searches, and per-source suggestions.
 
 ## GitHub
 

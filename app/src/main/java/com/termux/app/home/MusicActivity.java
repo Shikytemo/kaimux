@@ -17,6 +17,9 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.view.KeyEvent;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,7 +28,9 @@ import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ListView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -36,7 +41,13 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.termux.R;
 
+import org.json.JSONArray;
+
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
@@ -71,6 +82,13 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
     private ImageView mProviderIcon;
     private TextView mSubtitle;
     private TextView mStateSource;
+    private TextView mSongsHeading;
+    private ImageButton mSearchClear;
+    private ProgressBar mSearchLoading;
+    private HorizontalScrollView mChipsScroll;
+    private LinearLayout mChipsRow;
+    private final List<Track> mCardTracks = new ArrayList<>();
+    private int mSearchSeq;
 
     private static final int ACTION_PERMISSION = 0;
     private static final int ACTION_RESCAN = 1;
@@ -140,13 +158,18 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
         mMiniTitle = findViewById(R.id.music_mini_title);
         mMiniArtist = findViewById(R.id.music_mini_artist);
         mMiniToggle = findViewById(R.id.music_mini_toggle);
+        mSearch = findViewById(R.id.music_search);
+        mSearchClear = findViewById(R.id.music_search_clear);
+        mSearchLoading = findViewById(R.id.music_search_loading);
+        mChipsScroll = findViewById(R.id.music_chips_scroll);
+        mChipsRow = findViewById(R.id.music_chips_row);
 
         View header = LayoutInflater.from(this)
             .inflate(R.layout.view_music_header, mList, false);
         mList.addHeaderView(header, null, false);
         mGreeting = header.findViewById(R.id.music_greeting);
-        mSearch = header.findViewById(R.id.music_search);
         mSongCount = header.findViewById(R.id.music_song_count);
+        mSongsHeading = header.findViewById(R.id.music_songs_heading);
         mRecentSection = header.findViewById(R.id.music_recent_section);
         mRecentHeading = header.findViewById(R.id.music_recent_heading);
         mEmptyHint = header.findViewById(R.id.music_empty_hint);
@@ -156,10 +179,20 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
         mSubtitle = header.findViewById(R.id.music_subtitle);
         header.findViewById(R.id.music_provider).setOnClickListener(v -> showSources());
 
-        header.findViewById(R.id.music_back).setOnClickListener(v -> finish());
-        header.findViewById(R.id.music_rescan_top).setOnClickListener(v -> rescan());
+        findViewById(R.id.music_back).setOnClickListener(v -> finish());
+        findViewById(R.id.music_rescan_top).setOnClickListener(v -> rescan());
         header.findViewById(R.id.music_play_all).setOnClickListener(v -> {
-            if (!mShown.isEmpty()) play(mShown, 0);
+            if (currentQuery().trim().isEmpty() && !mCardTracks.isEmpty()) play(mCardTracks, 0);
+            else if (!mShown.isEmpty()) play(mShown, 0);
+        });
+        mSearchClear.setOnClickListener(v -> clearSearch());
+        mSearch.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE
+                || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                commitSearch();
+                return true;
+            }
+            return false;
         });
 
         mGreeting.setText(greetingForHour());
@@ -175,10 +208,29 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
                 String query = s == null ? "" : s.toString();
-                filter(query);
-                if (!MusicProviders.LOCAL.equals(MusicProviders.activeId(MusicActivity.this))) {
+                String trimmed = query.trim();
+                if (mSearchClear != null) {
+                    mSearchClear.setVisibility(trimmed.isEmpty() ? View.GONE : View.VISIBLE);
+                }
+                updateChipsVisibility();
+                if (MusicProviders.LOCAL.equals(MusicProviders.activeId(MusicActivity.this))) {
+                    filter(query);
+                } else {
+                    // keep previous results while typing; sequence drops stale replies
+                    mSearchSeq++;
                     mMain.removeCallbacks(mRemoteSearch);
-                    mMain.postDelayed(mRemoteSearch, 600);
+                    if (trimmed.isEmpty()) {
+                        loadRemote("");
+                    } else if (trimmed.length() >= 2) {
+                        setSearchLoading(true);
+                        mMain.postDelayed(mRemoteSearch, 400);
+                    } else {
+                        setSearchLoading(false);
+                        if (mEmptyHint != null) {
+                            mEmptyHint.setText(R.string.kaimux_music_search_min_chars);
+                            mEmptyHint.setVisibility(View.VISIBLE);
+                        }
+                    }
                 }
             }
         });
@@ -274,8 +326,10 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
 
     private void loadRemote(String query) {
         final String providerId = MusicProviders.activeId(this);
+        final int seq = ++mSearchSeq;
+        final String requestQuery = query == null ? "" : query.trim();
         if (MusicProviders.LOCAL.equals(providerId)) {
-            filter(query);
+            filter(requestQuery);
             return;
         }
         MusicProvider provider = MusicProviders.get(providerId);
@@ -283,8 +337,10 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             && MusicProviders.monochromeSession(this).isEmpty()) {
             mLoaded = true;
             mLoading = false;
+            setSearchLoading(false);
             mAll.clear();
             mShown.clear();
+            mCardTracks.clear();
             mAdapter.notifyDataSetChanged();
             buildRecent();
             mSongCount.setText(getResources().getQuantityString(
@@ -299,8 +355,10 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
         if (!provider.isConfigured(this)) {
             mLoaded = true;
             mLoading = false;
+            setSearchLoading(false);
             mAll.clear();
             mShown.clear();
+            mCardTracks.clear();
             mAdapter.notifyDataSetChanged();
             buildRecent();
             mSongCount.setText(getResources().getQuantityString(
@@ -312,11 +370,13 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             mList.setVisibility(View.INVISIBLE);
             return;
         }
-        if (MusicProviders.value(query).trim().isEmpty() && !provider.supportsBrowse()) {
+        if (requestQuery.isEmpty() && !provider.supportsBrowse()) {
             mLoaded = true;
             mLoading = false;
+            setSearchLoading(false);
             mAll.clear();
             mShown.clear();
+            mCardTracks.clear();
             mAdapter.notifyDataSetChanged();
             buildRecent();
             mSongCount.setText(getResources().getQuantityString(
@@ -330,29 +390,56 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             mList.setVisibility(View.VISIBLE);
             return;
         }
+        if (!requestQuery.isEmpty() && requestQuery.length() < 2) {
+            setSearchLoading(false);
+            if (mEmptyHint != null) {
+                mEmptyHint.setText(R.string.kaimux_music_search_min_chars);
+                mEmptyHint.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
         mLoading = true;
-        showState(getString(R.string.kaimux_music_loading_remote), "", false);
-        mList.setVisibility(View.INVISIBLE);
-        mExecutor.execute(() -> provider.search(getApplicationContext(), query, (tracks, error) -> {
-            if (!providerId.equals(MusicProviders.activeId(MusicActivity.this))) return;
+        setSearchLoading(true);
+        boolean keepPrevious = !mAll.isEmpty() && !requestQuery.isEmpty();
+        if (!keepPrevious) {
+            showState(getString(R.string.kaimux_music_loading_remote), "", false);
+            mList.setVisibility(View.INVISIBLE);
+        } else if (mSongsHeading != null) {
+            mSongsHeading.setText(getString(R.string.kaimux_music_searching_provider,
+                provider.label(this)));
+        }
+        mExecutor.execute(() -> provider.search(getApplicationContext(), requestQuery, (tracks, error) -> {
+            if (!providerId.equals(MusicProviders.activeId(MusicActivity.this))
+                || seq != mSearchSeq
+                || !requestQuery.equals(currentQuery().trim())) return;
             mMain.post(() -> {
                 mLoading = false;
+                setSearchLoading(false);
                 if (error != null) {
+                    if (!mAll.isEmpty() && !requestQuery.isEmpty()) {
+                        // keep the previous results; show the error above them
+                        if (mEmptyHint != null) {
+                            mEmptyHint.setText(error);
+                            mEmptyHint.setVisibility(View.VISIBLE);
+                        }
+                        mState.setVisibility(View.GONE);
+                        mList.setVisibility(View.VISIBLE);
+                        return;
+                    }
                     mLoaded = true;
                     mAll.clear();
                     mShown.clear();
+                    mCardTracks.clear();
                     mAdapter.notifyDataSetChanged();
                     buildRecent();
                     mSongCount.setText(getResources().getQuantityString(
-                R.plurals.kaimux_music_song_count, 0, 0));
+                        R.plurals.kaimux_music_song_count, 0, 0));
                     showState(provider.label(this), error, true);
                     boolean navidrome = MusicProviders.NAVIDROME.equals(providerId);
-                    boolean local = MusicProviders.LOCAL.equals(providerId);
                     mStateAction.setText(navidrome
                         ? R.string.kaimux_music_provider_open_settings
-                        : local ? R.string.kaimux_music_rescan : R.string.kaimux_music_retry);
-                    mStateActionMode = navidrome
-                        ? ACTION_NAVIDROME : local ? ACTION_RESCAN : ACTION_RETRY;
+                        : R.string.kaimux_music_retry);
+                    mStateActionMode = navidrome ? ACTION_NAVIDROME : ACTION_RETRY;
                     mList.setVisibility(View.INVISIBLE);
                 } else {
                     applyLibrary(tracks == null ? new ArrayList<>() : tracks);
@@ -364,11 +451,18 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
     private void applyLibrary(List<Track> tracks) {
         mLoading = false;
         mLoaded = true;
+        setSearchLoading(false);
         if (mEmptyHint != null) mEmptyHint.setVisibility(View.GONE);
         mAll.clear();
         mAll.addAll(tracks);
-        applyFilter(mSearch.getText() == null ? "" : mSearch.getText().toString());
+        mCardTracks.clear();
+        mCardTracks.addAll(mAll.subList(0, Math.min(10, mAll.size())));
+        applyFilter(currentQuery());
         if (mAll.isEmpty()) {
+            if (mSongCount != null) {
+                mSongCount.setText(getResources().getQuantityString(
+                    R.plurals.kaimux_music_song_count, 0, 0));
+            }
             if (MusicProviders.LOCAL.equals(MusicProviders.activeId(this)) && !mPermissionGranted()) {
                 showState(getString(R.string.kaimux_music_permission_title),
                     getString(R.string.kaimux_music_permission_body), true);
@@ -388,8 +482,6 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             mState.setVisibility(View.GONE);
             mList.setVisibility(View.VISIBLE);
         }
-        mSongCount.setText(getResources().getQuantityString(
-                    R.plurals.kaimux_music_song_count, mAll.size(), mAll.size()));
         buildRecent();
     }
 
@@ -446,55 +538,122 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
     }
 
     private void applyFilter(String query) {
-        String needle = query.trim().toLowerCase(Locale.US);
+        String rawQuery = query == null ? "" : query;
+        String needle = rawQuery.trim().toLowerCase(Locale.US);
+        boolean local = MusicProviders.LOCAL.equals(MusicProviders.activeId(this));
         mShown.clear();
         if (needle.isEmpty()) {
-            mShown.addAll(mAll);
-        } else {
-            for (Track track : mAll) {
-                if (track.displayTitle().toLowerCase(Locale.US).contains(needle)
-                    || track.displayArtist().toLowerCase(Locale.US).contains(needle)
-                    || track.displayAlbum().toLowerCase(Locale.US).contains(needle)) {
-                    mShown.add(track);
-                }
+            if (local) {
+                List<Track> sorted = new ArrayList<>(mAll);
+                Collections.sort(sorted, (a, b) -> {
+                    int byTitle = a.displayTitle().compareToIgnoreCase(b.displayTitle());
+                    return byTitle != 0 ? byTitle
+                        : a.displayArtist().compareToIgnoreCase(b.displayArtist());
+                });
+                mShown.addAll(sorted);
+            } else if (mAll.size() >= 12) {
+                mShown.addAll(mAll.subList(10, mAll.size()));
+            } else {
+                mShown.addAll(mAll);
             }
+        } else {
+            String[] tokens = needle.split("\\s+");
+            List<Track> titleMatches = new ArrayList<>();
+            List<Track> otherMatches = new ArrayList<>();
+            for (Track track : mAll) {
+                String title = track.displayTitle().toLowerCase(Locale.US);
+                String artist = track.displayArtist().toLowerCase(Locale.US);
+                String album = track.displayAlbum().toLowerCase(Locale.US);
+                boolean titleHit = true;
+                boolean anyHit = true;
+                for (String token : tokens) {
+                    if (!title.contains(token)) titleHit = false;
+                    if (!title.contains(token) && !artist.contains(token) && !album.contains(token)) {
+                        anyHit = false;
+                    }
+                }
+                if (titleHit) titleMatches.add(track);
+                else if (anyHit) otherMatches.add(track);
+            }
+            mShown.addAll(titleMatches);
+            mShown.addAll(otherMatches);
         }
         if (mAdapter != null) mAdapter.notifyDataSetChanged();
-        mRecentSection.setVisibility(needle.isEmpty() && !mAll.isEmpty() ? View.VISIBLE : View.GONE);
+        boolean searching = !needle.isEmpty();
+        if (mRecentSection != null) {
+            boolean showCards = !searching && !mCardTracks.isEmpty()
+                && (local || mAll.size() >= 12);
+            mRecentSection.setVisibility(showCards ? View.VISIBLE : View.GONE);
+        }
+        if (mSongsHeading != null) {
+            if (searching) {
+                mSongsHeading.setText(getString(R.string.kaimux_music_results_for, rawQuery.trim()));
+            } else if (MusicProviders.RADIO.equals(MusicProviders.activeId(this))) {
+                mSongsHeading.setText(R.string.kaimux_music_stations);
+            } else if (local) {
+                mSongsHeading.setText(R.string.kaimux_music_all_songs);
+            } else if (mAll.size() >= 12) {
+                mSongsHeading.setText(getString(R.string.kaimux_music_more_from,
+                    MusicProviders.get(MusicProviders.activeId(this)).label(this)));
+            } else {
+                mSongsHeading.setText(R.string.kaimux_music_songs);
+            }
+        }
+        if (mSongCount != null) {
+            mSongCount.setText(getResources().getQuantityString(
+                R.plurals.kaimux_music_song_count, mShown.size(), mShown.size()));
+        }
+        if (searching && !mShown.isEmpty() && mEmptyHint != null) {
+            mEmptyHint.setVisibility(View.GONE);
+        }
         if (mLoaded && mAll.isEmpty()) return;
-        if (mShown.isEmpty() && mLoaded && !mAll.isEmpty()) {
-            showState(getString(R.string.kaimux_music_songs),
-                getString(R.string.kaimux_music_no_matches), false);
-            mList.setVisibility(View.INVISIBLE);
+        if (searching && mShown.isEmpty() && !mAll.isEmpty()) {
+            mState.setVisibility(View.GONE);
+            mList.setVisibility(View.VISIBLE);
+            if (mEmptyHint != null) {
+                mEmptyHint.setText(R.string.kaimux_music_no_results_body);
+                mEmptyHint.setVisibility(View.VISIBLE);
+            }
         } else if (!mAll.isEmpty()) {
+            if (mEmptyHint != null && !searching) mEmptyHint.setVisibility(View.GONE);
             mState.setVisibility(View.GONE);
             mList.setVisibility(View.VISIBLE);
         }
-        mSongCount.setText(getResources().getQuantityString(
-                    R.plurals.kaimux_music_song_count, mAll.size(), mAll.size()));
     }
 
     private void buildRecent() {
+        if (mRecentRow == null) return;
         mRecentRow.removeAllViews();
-        int count = Math.min(10, mAll.size());
+        boolean local = MusicProviders.LOCAL.equals(MusicProviders.activeId(this));
+        boolean showCards = currentQuery().trim().isEmpty() && !mCardTracks.isEmpty()
+            && (local || mAll.size() >= 12);
+        if (mRecentSection != null) {
+            mRecentSection.setVisibility(showCards ? View.VISIBLE : View.GONE);
+        }
+        if (!showCards) return;
         LayoutInflater inflater = LayoutInflater.from(this);
-        for (int i = 0; i < count; i++) {
-            final Track track = mAll.get(i);
+        for (int i = 0; i < mCardTracks.size(); i++) {
+            final Track track = mCardTracks.get(i);
             View card = inflater.inflate(R.layout.item_music_recent, mRecentRow, false);
             ImageView art = card.findViewById(R.id.music_recent_art);
             TextView title = card.findViewById(R.id.music_recent_title);
             TextView meta = card.findViewById(R.id.music_recent_meta);
+            TextView duration = card.findViewById(R.id.music_recent_duration);
             title.setText(track.displayTitle());
             String artist = track.displayArtist();
             meta.setText(TextUtils.isEmpty(artist)
-                ? MusicLibrary.formatDuration(track.durationMs)
-                : artist);
+                ? getString(R.string.kaimux_music_unknown_artist) : artist);
+            if (track.durationMs > 0) {
+                duration.setText(MusicLibrary.formatDuration(track.durationMs));
+                duration.setVisibility(View.VISIBLE);
+            } else {
+                duration.setVisibility(View.GONE);
+            }
             loadArt(art, track);
             final int index = i;
-            card.setOnClickListener(v -> play(mAll, index));
+            card.setOnClickListener(v -> play(mCardTracks, index));
             mRecentRow.addView(card);
         }
-        mRecentSection.setVisibility(mAll.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void play(List<Track> queue, int index) {
@@ -563,6 +722,12 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
                 mSubtitle.setText(R.string.kaimux_music_subtitle_radio);
             }
         }
+        if (mSearch != null) {
+            mSearch.setHint(MusicProviders.LOCAL.equals(providerId)
+                ? getString(R.string.kaimux_music_search)
+                : getString(R.string.kaimux_music_search_on, provider.label(this)));
+        }
+        buildChips();
         if (mStateSource != null) {
             mStateSource.setText(getString(R.string.kaimux_music_source_chip,
                 provider.label(this)));
@@ -612,6 +777,7 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             mSearch.setText("");
             mAll.clear();
             mShown.clear();
+            mCardTracks.clear();
             mAdapter.notifyDataSetChanged();
             mLoaded = false;
             showState(getString(R.string.kaimux_music_loading), "", false);
@@ -646,6 +812,188 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             .show();
     }
 
+    private String currentQuery() {
+        return mSearch == null || mSearch.getText() == null ? "" : mSearch.getText().toString();
+    }
+
+    private void setSearchLoading(boolean loading) {
+        if (mSearchLoading != null) {
+            mSearchLoading.setVisibility(loading ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void clearSearch() {
+        mMain.removeCallbacks(mRemoteSearch);
+        mSearchSeq++;
+        if (mSearch != null) {
+            mSearch.setText("");
+            mSearch.requestFocus();
+        }
+        // the text watcher reloads browse (local filter or remote browse) for the empty query
+        updateChipsVisibility();
+    }
+
+    private void commitSearch() {
+        String query = currentQuery().trim();
+        boolean local = MusicProviders.LOCAL.equals(MusicProviders.activeId(this));
+        if (!local && query.length() == 1) {
+            if (mEmptyHint != null) {
+                mEmptyHint.setText(R.string.kaimux_music_search_min_chars);
+                mEmptyHint.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
+        mMain.removeCallbacks(mRemoteSearch);
+        if (!query.isEmpty()) saveRecentSearch(query);
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null && mSearch != null) {
+            imm.hideSoftInputFromWindow(mSearch.getWindowToken(), 0);
+        }
+        if (local) filter(query);
+        else loadRemote(query);
+        if (mList != null) mList.setSelection(0);
+        updateChipsVisibility();
+    }
+
+    private List<String> loadRecentSearches() {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(MusicProviders.prefs(this)
+                .getString("search_history_" + MusicProviders.activeId(this), "[]"));
+            for (int i = 0; i < array.length(); i++) out.add(array.optString(i));
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    private void saveRecentSearch(String query) {
+        String value = query.trim();
+        if (value.length() < 2) return;
+        List<String> recent = new ArrayList<>();
+        for (String item : loadRecentSearches()) {
+            if (!item.equalsIgnoreCase(value)) recent.add(item);
+        }
+        recent.add(0, value);
+        while (recent.size() > 8) recent.remove(recent.size() - 1);
+        try {
+            MusicProviders.prefs(this).edit()
+                .putString("search_history_" + MusicProviders.activeId(this),
+                    new JSONArray(recent).toString())
+                .apply();
+        } catch (Exception ignored) {}
+        buildChips();
+    }
+
+    private List<String> popularSuggestions() {
+        Map<String, Integer> counts = new HashMap<>();
+        for (Track track : mAll) {
+            String artist = track.displayArtist();
+            if (TextUtils.isEmpty(artist)) continue;
+            Integer count = counts.get(artist);
+            counts.put(artist, count == null ? 1 : count + 1);
+        }
+        List<Map.Entry<String, Integer>> entries = new ArrayList<>(counts.entrySet());
+        Collections.sort(entries, (a, b) -> {
+            int byCount = Integer.compare(b.getValue(), a.getValue());
+            return byCount != 0 ? byCount : String.CASE_INSENSITIVE_ORDER.compare(a.getKey(), b.getKey());
+        });
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : entries) {
+            if (out.size() >= 5) break;
+            out.add(entry.getKey());
+        }
+        if (out.size() >= 3) return out;
+        String providerId = MusicProviders.activeId(this);
+        List<String> fallback;
+        if (MusicProviders.JIOSAAVN.equals(providerId)) {
+            fallback = Arrays.asList("Arijit Singh", "Shreya Ghoshal", "Atif Aslam", "Romantic");
+        } else if (MusicProviders.AUDIUS.equals(providerId)) {
+            fallback = Arrays.asList("Electronic", "Lo-fi", "Hip-hop", "Rock");
+        } else if (MusicProviders.MONOCHROME.equals(providerId)) {
+            fallback = Arrays.asList("Rock", "Electronic", "Jazz", "Pop");
+        } else if (MusicProviders.OPENVERSE.equals(providerId)) {
+            fallback = Arrays.asList("Jazz", "Classical", "Ambient", "Folk");
+        } else if (MusicProviders.RADIO.equals(providerId)) {
+            fallback = Arrays.asList("Jazz", "Chill", "News", "Talk");
+        } else {
+            fallback = Collections.emptyList();
+        }
+        for (String item : fallback) {
+            if (out.size() >= 5) break;
+            if (!containsIgnoreCase(out, item)) out.add(item);
+        }
+        return out;
+    }
+
+    private boolean containsIgnoreCase(List<String> items, String value) {
+        for (String item : items) {
+            if (item.equalsIgnoreCase(value)) return true;
+        }
+        return false;
+    }
+
+    private void buildChips() {
+        if (mChipsRow == null || mChipsScroll == null) return;
+        mChipsRow.removeAllViews();
+        List<String> recents = loadRecentSearches();
+        List<String> popular = popularSuggestions();
+        if (!recents.isEmpty()) {
+            mChipsRow.addView(makeChipLabel(getString(R.string.kaimux_music_recent_searches)));
+            for (String term : recents) mChipsRow.addView(makeChip(term));
+        }
+        if (!popular.isEmpty()) {
+            mChipsRow.addView(makeChipLabel(getString(R.string.kaimux_music_popular_searches)));
+            for (String term : popular) {
+                if (!containsIgnoreCase(recents, term)) mChipsRow.addView(makeChip(term));
+            }
+        }
+        updateChipsVisibility();
+    }
+
+    private TextView makeChipLabel(String text) {
+        TextView label = new TextView(this);
+        label.setText(text);
+        label.setTextSize(10);
+        label.setTypeface(android.graphics.Typeface.MONOSPACE);
+        label.setAllCaps(true);
+        label.setTextColor(getResources().getColor(R.color.kaimux_music_muted));
+        label.setPadding(dp(4), dp(10), dp(8), dp(10));
+        return label;
+    }
+
+    private TextView makeChip(String term) {
+        TextView chip = new TextView(this);
+        chip.setText(term);
+        chip.setTextSize(13);
+        chip.setSingleLine(true);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setTextColor(getResources().getColor(R.color.kaimux_music_text));
+        chip.setBackgroundResource(R.drawable.bg_music_pill);
+        chip.setGravity(android.view.Gravity.CENTER);
+        int side = dp(16);
+        chip.setPadding(side, dp(10), side, dp(10));
+        chip.setMinimumHeight(dp(40));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.setMargins(0, 0, dp(8), 0);
+        chip.setLayoutParams(params);
+        chip.setOnClickListener(v -> {
+            mSearch.setText(term);
+            mSearch.setSelection(term.length());
+            commitSearch();
+        });
+        return chip;
+    }
+
+    private void updateChipsVisibility() {
+        if (mChipsScroll == null || mChipsRow == null) return;
+        boolean show = currentQuery().trim().isEmpty() && mChipsRow.getChildCount() > 0;
+        mChipsScroll.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
     private void refreshMini() {
         Track track = mService == null ? null : mService.getCurrentTrack();
         if (track == null) {
@@ -674,7 +1022,7 @@ public class MusicActivity extends AppCompatActivity implements MusicPlayerServi
             view.setImageBitmap(cached);
             return;
         }
-        view.setImageResource(R.drawable.ic_kaimux_music_placeholder);
+        view.setImageDrawable(null);
         ArtworkLoader.load(this, track, bitmap -> {
             if (bitmap == null) return;
             Object tag = view.getTag();

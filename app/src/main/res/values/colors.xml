@@ -8,5 +8,7 @@
     <color name="kaimux_music_muted">#A1A1AA</color>
     <color name="kaimux_music_line">#2A2A2E</color>
     <color name="kaimux_music_scrim">#CC070708</color>
+    <color name="kaimux_music_seek_track">#33FFFFFF</color>
+    <color name="kaimux_music_cover_stroke">#26FFFFFF</color>
 
 </resources>

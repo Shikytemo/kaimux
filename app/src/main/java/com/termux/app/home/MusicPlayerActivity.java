@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -19,7 +20,7 @@ import android.widget.BaseAdapter;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.ListView;
-import android.widget.SeekBar;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -27,10 +28,13 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
 
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.slider.Slider;
 import com.termux.R;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /** Full now-playing surface: cover, transport, queue, and .lrc lyrics. */
@@ -40,15 +44,26 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
     private ImageView mCover;
     private TextView mTitle;
     private TextView mArtist;
-    private TextView mAlbum;
-    private SeekBar mSeek;
+    private Slider mSeek;
     private TextView mTimeCurrent;
     private TextView mTimeTotal;
     private ImageButton mToggle;
     private ImageButton mShuffle;
     private ImageButton mRepeat;
-    private TextView mLyricsButton;
-    private TextView mShareButton;
+    private ImageButton mLyricsButton;
+    private ImageButton mShareButton;
+    private FrameLayout mCoverArea;
+    private View mLyricsPanel;
+    private ListView mLyricsList;
+    private View mLyricsEmptyState;
+    private TextView mLyricsEmptyText;
+    private MaterialButton mLyricsRetry;
+    private TextView mLyricsSource;
+    private boolean mLyricsOpen;
+    private String mLyricsKey = "";
+    private int mLyricsGen;
+    private long mLyricsHoldUntil;
+    private LyricsLoader.Result mLyricsResult;
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private MusicPlayerService mService;
@@ -65,7 +80,6 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
         finish();
     };
     private String mArtworkKey = "";
-    private BottomSheetDialog mLyricsDialog;
     private LyricsAdapter mLyricsAdapter;
     private int mActiveLine = -1;
 
@@ -73,8 +87,8 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
         @Override
         public void run() {
             updateProgress();
-            if (mLyricsDialog != null) updateLyricsLine();
-            mHandler.postDelayed(this, 500);
+            if (mLyricsOpen) updateLyricsLine();
+            mHandler.postDelayed(this, mLyricsOpen ? 250 : 500);
         }
     };
 
@@ -101,7 +115,6 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
         mCover = findViewById(R.id.music_cover);
         mTitle = findViewById(R.id.music_title);
         mArtist = findViewById(R.id.music_artist);
-        mAlbum = findViewById(R.id.music_album);
         mSeek = findViewById(R.id.music_seek);
         mTimeCurrent = findViewById(R.id.music_time_current);
         mTimeTotal = findViewById(R.id.music_time_total);
@@ -110,6 +123,38 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
         mRepeat = findViewById(R.id.music_repeat);
         mLyricsButton = findViewById(R.id.music_lyrics_button);
         mShareButton = findViewById(R.id.music_share_button);
+        mCoverArea = findViewById(R.id.music_cover_area);
+        mLyricsPanel = findViewById(R.id.music_lyrics_panel);
+        mLyricsList = findViewById(R.id.music_lyrics_list);
+        mLyricsEmptyState = findViewById(R.id.music_lyrics_empty_state);
+        mLyricsEmptyText = findViewById(R.id.music_lyrics_empty_text);
+        mLyricsRetry = findViewById(R.id.music_lyrics_retry);
+        mLyricsSource = findViewById(R.id.music_lyrics_source);
+        mLyricsAdapter = new LyricsAdapter();
+        mLyricsList.setAdapter(mLyricsAdapter);
+        mLyricsList.setOnItemClickListener((parent, row, position, id) -> {
+            LyricsParser.Line line = mLyricsAdapter.getItem(position);
+            if (line != null && line.timeMs >= 0 && mService != null) {
+                mLyricsHoldUntil = 0;
+                mService.seekTo((int) line.timeMs);
+                mActiveLine = -1;
+            }
+        });
+        mLyricsList.setOnTouchListener((view, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN
+                || event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                mLyricsHoldUntil = SystemClock.uptimeMillis() + 4000L;
+            }
+            return false;
+        });
+        mLyricsRetry.setOnClickListener(v -> {
+            Track track = mService == null ? null : mService.getCurrentTrack();
+            if (track != null) loadLyrics(track, true);
+        });
+        if (mCoverArea != null) {
+            mCoverArea.post(this::fitCover);
+            mCoverArea.getViewTreeObserver().addOnGlobalLayoutListener(this::fitCover);
+        }
 
         findViewById(R.id.music_collapse).setOnClickListener(v -> finish());
         findViewById(R.id.music_queue_button).setOnClickListener(v -> showQueue());
@@ -128,24 +173,28 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
         mRepeat.setOnClickListener(v -> {
             if (mService != null) mService.cycleRepeat();
         });
-        mLyricsButton.setOnClickListener(v -> showLyrics());
+        mLyricsButton.setOnClickListener(v -> toggleLyrics());
         mShareButton.setOnClickListener(v -> shareTrack());
 
-        mSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (fromUser) mTimeCurrent.setText(MusicLibrary.formatDuration(progress));
+        mSeek.setValueFrom(0f);
+        mSeek.setValueTo(1f);
+        mSeek.setValue(0f);
+        mSeek.addOnChangeListener((slider, value, fromUser) -> {
+            if (fromUser) {
+                mUserSeeking = true;
+                mTimeCurrent.setText(MusicLibrary.formatDuration((int) value));
             }
-
+        });
+        mSeek.addOnSliderTouchListener(new Slider.OnSliderTouchListener() {
             @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
+            public void onStartTrackingTouch(Slider slider) {
                 mUserSeeking = true;
             }
 
             @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
+            public void onStopTrackingTouch(Slider slider) {
                 mUserSeeking = false;
-                if (mService != null) mService.seekTo(seekBar.getProgress());
+                if (mService != null) mService.seekTo((int) slider.getValue());
             }
         });
     }
@@ -161,7 +210,7 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
     @Override
     protected void onStop() {
         mHandler.removeCallbacks(mTicker);
-        dismissLyrics();
+        mLyricsGen++;
         if (mBound) {
             try {
                 if (mService != null) mService.removeListener(this);
@@ -192,11 +241,11 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
 
         mTitle.setText(track.displayTitle());
         String artist = track.displayArtist();
-        mArtist.setText(TextUtils.isEmpty(artist)
-            ? getString(R.string.kaimux_music_unknown_artist) : artist);
         String album = track.displayAlbum();
-        mAlbum.setText(TextUtils.isEmpty(album) ? "" : album);
-        mAlbum.setVisibility(TextUtils.isEmpty(album) ? View.GONE : View.VISIBLE);
+        String artistLine = TextUtils.isEmpty(artist)
+            ? getString(R.string.kaimux_music_unknown_artist) : artist;
+        if (!TextUtils.isEmpty(album)) artistLine += " \u00B7 " + album;
+        mArtist.setText(artistLine);
 
         boolean playing = mService.isPlaying();
         mToggle.setImageResource(playing ? R.drawable.ic_kaimux_pause : R.drawable.ic_kaimux_play);
@@ -220,7 +269,9 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
                 ? R.color.kaimux_music_muted : R.color.kaimux_music_text)));
 
         int duration = mService.getDuration();
-        mSeek.setMax(Math.max(1, duration));
+        if (mSeek.getValueTo() != Math.max(1, duration)) {
+            mSeek.setValueTo(Math.max(1, duration));
+        }
         boolean live = duration <= 0;
         mSeek.setVisibility(live ? View.GONE : View.VISIBLE);
         mTimeTotal.setText(live ? getString(R.string.kaimux_music_live)
@@ -229,7 +280,7 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
 
         if (!track.stableKey().equals(mArtworkKey)) {
             mArtworkKey = track.stableKey();
-            mCover.setImageResource(R.drawable.ic_kaimux_music_placeholder);
+            mCover.setImageResource(R.drawable.bg_music_art_placeholder_player);
             mBackdrop.setImageDrawable(null);
             final String expected = mArtworkKey;
             ArtworkLoader.load(this, track, bitmap -> {
@@ -237,6 +288,14 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
                 mCover.setImageBitmap(bitmap);
                 mBackdrop.setImageBitmap(bitmap);
             });
+        }
+
+        if (mLyricsOpen && !track.stableKey().equals(mLyricsKey)) {
+            mActiveLine = -1;
+            if (mLyricsAdapter != null) {
+                mLyricsAdapter.setLines(Collections.emptyList(), false);
+            }
+            loadLyrics(track, false);
         }
     }
 
@@ -251,9 +310,9 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
             return;
         }
         if (mSeek.getVisibility() != View.VISIBLE) mSeek.setVisibility(View.VISIBLE);
-        if (mSeek.getMax() != duration) mSeek.setMax(duration);
+        if (mSeek.getValueTo() != duration) mSeek.setValueTo(duration);
         if (!mUserSeeking) {
-            mSeek.setProgress(Math.min(duration, mService.getPosition()));
+            mSeek.setValue(Math.min(duration, mService.getPosition()));
             mTimeCurrent.setText(MusicLibrary.formatDuration(mService.getPosition()));
         }
     }
@@ -283,50 +342,150 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
         dialog.show();
     }
 
-    private void showLyrics() {
+    private void toggleLyrics() {
         if (mService == null) return;
-        final Track track = mService.getCurrentTrack();
-        if (track == null) return;
-
-        List<LyricsParser.Line> lines = LyricsParser.load(track);
-        if (lines.isEmpty()) {
-            Toast.makeText(this, R.string.kaimux_music_lyrics_none, Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        mLyricsDialog = new BottomSheetDialog(this);
-        View view = LayoutInflater.from(this).inflate(R.layout.sheet_music_list, null);
-        TextView title = view.findViewById(R.id.music_sheet_title);
-        title.setText(getString(R.string.kaimux_music_lyrics_title));
-        ListView list = view.findViewById(R.id.music_sheet_list);
-        list.setLayoutParams(new ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(380)));
-        mLyricsAdapter = new LyricsAdapter(lines);
-        list.setAdapter(mLyricsAdapter);
-        mLyricsDialog.setContentView(view);
-        mLyricsDialog.setOnDismissListener(d -> {
-            mLyricsDialog = null;
-            mLyricsAdapter = null;
-            mActiveLine = -1;
-        });
-        mLyricsDialog.show();
-        updateLyricsLine();
+        setLyricsOpen(!mLyricsOpen);
     }
 
-    private void dismissLyrics() {
-        if (mLyricsDialog != null) {
-            mLyricsDialog.dismiss();
-            mLyricsDialog = null;
+    private void setLyricsOpen(boolean open) {
+        mLyricsOpen = open;
+        mLyricsButton.setBackgroundResource(open
+            ? R.drawable.bg_music_action_active : R.drawable.bg_music_action_button);
+        mLyricsButton.setImageTintList(ColorStateList.valueOf(getResources().getColor(open
+            ? R.color.kaimux_music_bg : R.color.kaimux_music_muted)));
+        mLyricsButton.setContentDescription(getString(open
+            ? R.string.kaimux_music_hide_lyrics : R.string.kaimux_music_lyrics));
+        if (open) {
+            Track track = mService == null ? null : mService.getCurrentTrack();
+            mCover.animate().cancel();
+            mCover.setVisibility(View.GONE);
+            mLyricsPanel.setVisibility(View.VISIBLE);
+            mLyricsPanel.setAlpha(0f);
+            mLyricsPanel.animate().alpha(1f).setDuration(180).start();
+            mLyricsList.post(() -> {
+                int h = mLyricsList.getHeight();
+                if (h > 0) mLyricsList.setPadding(0, h / 2, 0, h / 2);
+            });
+            if (track != null) {
+                if (track.stableKey().equals(mLyricsKey) && mLyricsResult != null) {
+                    applyLyricsResult(mLyricsResult);
+                } else {
+                    loadLyrics(track, false);
+                }
+            }
+            mActiveLine = -1;
+            updateLyricsLine();
+        } else {
+            mLyricsPanel.animate().cancel();
+            mLyricsPanel.setVisibility(View.GONE);
+            mCover.setVisibility(View.VISIBLE);
+            mCover.setAlpha(1f);
+            mCover.setScaleX(1f);
+            mCover.setScaleY(1f);
         }
+    }
+
+    private void loadLyrics(Track track, boolean clearNegativeCache) {
+        if (track == null || mLyricsList == null) return;
+        final String key = track.stableKey();
+        mLyricsKey = key;
+        final int generation = ++mLyricsGen;
+        mLyricsResult = null;
+        mActiveLine = -1;
+        if (mLyricsAdapter != null) mLyricsAdapter.setLines(Collections.emptyList(), false);
+        showLyricsStatus(getString(R.string.kaimux_music_lyrics_loading), false);
+        if (clearNegativeCache) LyricsLoader.clearNegativeCache(this, track);
+        int hint = mService == null ? 0 : mService.getDuration();
+        LyricsLoader.load(this, track, hint, result -> {
+            if (generation != mLyricsGen || isFinishing() || isDestroyed()) return;
+            Track current = mService == null ? null : mService.getCurrentTrack();
+            if (current == null || !key.equals(current.stableKey())) return;
+            mLyricsResult = result;
+            if (mLyricsOpen) applyLyricsResult(result);
+        });
+    }
+
+    private void showLyricsStatus(String text, boolean retryVisible) {
+        if (mLyricsList != null) mLyricsList.setVisibility(View.GONE);
+        if (mLyricsEmptyState != null) mLyricsEmptyState.setVisibility(View.VISIBLE);
+        if (mLyricsEmptyText != null) mLyricsEmptyText.setText(text);
+        if (mLyricsRetry != null) {
+            mLyricsRetry.setVisibility(retryVisible ? View.VISIBLE : View.GONE);
+        }
+        if (mLyricsSource != null) mLyricsSource.setVisibility(View.GONE);
+    }
+
+    private void applyLyricsResult(LyricsLoader.Result result) {
+        if (result == null || !mLyricsOpen) return;
+        switch (result.kind) {
+            case SYNCED:
+            case PLAIN:
+                mActiveLine = -1;
+                mLyricsAdapter.setLines(result.lines, result.kind == LyricsLoader.Kind.SYNCED);
+                if (mLyricsEmptyState != null) mLyricsEmptyState.setVisibility(View.GONE);
+                mLyricsList.setVisibility(View.VISIBLE);
+                if ("lrclib".equals(result.source)) {
+                    mLyricsSource.setText(R.string.kaimux_music_lyrics_source_online);
+                    mLyricsSource.setVisibility(View.VISIBLE);
+                } else if (result.kind == LyricsLoader.Kind.PLAIN) {
+                    mLyricsSource.setText(R.string.kaimux_music_lyrics_unsynced);
+                    mLyricsSource.setVisibility(View.VISIBLE);
+                } else {
+                    mLyricsSource.setVisibility(View.GONE);
+                }
+                updateLyricsLine();
+                break;
+            case INSTRUMENTAL:
+                showLyricsStatus(getString(R.string.kaimux_music_lyrics_instrumental), false);
+                break;
+            case ERROR:
+                showLyricsStatus(getString(R.string.kaimux_music_lyrics_error), true);
+                break;
+            case NONE:
+            default:
+                showLyricsStatus(getString(R.string.kaimux_music_lyrics_none), true);
+                break;
+        }
+    }
+
+    private void fitCover() {
+        if (mCoverArea == null || mCover == null) return;
+        int width = mCoverArea.getWidth();
+        int height = mCoverArea.getHeight();
+        if (width <= 0 || height <= 0) return;
+        int side = Math.min(Math.min(width, height), dp(340));
+        side = Math.max(side, dp(150));
+        ViewGroup.LayoutParams params = mCover.getLayoutParams();
+        if (params != null && params.width == side && params.height == side) return;
+        FrameLayout.LayoutParams layoutParams = new FrameLayout.LayoutParams(side, side);
+        layoutParams.gravity = android.view.Gravity.CENTER;
+        mCover.setLayoutParams(layoutParams);
     }
 
     private void updateLyricsLine() {
-        if (mService == null || mLyricsAdapter == null) return;
-        int position = mService.getPosition();
-        int active = mLyricsAdapter.findActive(position);
+        if (mService == null || mLyricsAdapter == null || !mLyricsOpen) return;
+        int active = mLyricsAdapter.findActive(mService.getPosition());
         if (active == mActiveLine) return;
         mActiveLine = active;
         mLyricsAdapter.setActive(active);
+    }
+
+    private void centerLyricsLine(int target) {
+        if (!mLyricsOpen || mLyricsList == null || mLyricsAdapter == null) return;
+        if (target < 0 || target >= mLyricsAdapter.getCount()) return;
+        int height = mLyricsList.getHeight();
+        if (height <= 0) {
+            mLyricsList.post(() -> centerLyricsLine(target));
+            return;
+        }
+        View child = mLyricsList.getChildAt(target - mLyricsList.getFirstVisiblePosition());
+        if (child != null) {
+            int dy = (child.getTop() + child.getHeight() / 2) - height / 2;
+            if (dy != 0) mLyricsList.smoothScrollBy(dy, 250);
+        } else {
+            mLyricsList.setSelectionFromTop(target, Math.max(0, height / 2 - dp(42)));
+            mLyricsList.post(() -> centerLyricsLine(target));
+        }
     }
 
     private void shareTrack() {
@@ -392,17 +551,21 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
             ImageView art = view.findViewById(R.id.music_track_art);
             Bitmap cached = ArtworkLoader.getCached(track);
             if (cached != null) art.setImageBitmap(cached);
-            else art.setImageResource(R.drawable.ic_kaimux_music_placeholder);
+            else art.setImageDrawable(null);
             return view;
         }
     }
 
     private class LyricsAdapter extends BaseAdapter {
-        private final List<LyricsParser.Line> mLines;
+        private List<LyricsParser.Line> mLines = Collections.emptyList();
+        private boolean mSynced;
         private int mActive = -1;
 
-        LyricsAdapter(List<LyricsParser.Line> lines) {
-            mLines = lines;
+        void setLines(List<LyricsParser.Line> lines, boolean synced) {
+            mLines = lines == null ? Collections.emptyList() : lines;
+            mSynced = synced;
+            mActive = -1;
+            notifyDataSetChanged();
         }
 
         @Override public int getCount() { return mLines.size(); }
@@ -410,12 +573,20 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
         @Override public long getItemId(int position) { return position; }
 
         int findActive(int positionMs) {
+            if (!mSynced || mLines.isEmpty()) return -1;
+            int low = 0;
+            int high = mLines.size() - 1;
             int found = -1;
-            for (int i = 0; i < mLines.size(); i++) {
-                long time = mLines.get(i).timeMs;
+            while (low <= high) {
+                int mid = (low + high) >>> 1;
+                long time = mLines.get(mid).timeMs;
                 if (time < 0) return -1;
-                if (time <= positionMs) found = i;
-                else break;
+                if (time <= positionMs) {
+                    found = mid;
+                    low = mid + 1;
+                } else {
+                    high = mid - 1;
+                }
             }
             return found;
         }
@@ -423,9 +594,10 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
         void setActive(int index) {
             mActive = index;
             notifyDataSetChanged();
-            if (mLyricsDialog == null) return;
-            ListView list = mLyricsDialog.findViewById(R.id.music_sheet_list);
-            if (list != null && index >= 0) list.smoothScrollToPosition(index);
+            if (!mLyricsOpen || mLyricsList == null || index < 0) return;
+            if (SystemClock.uptimeMillis() < mLyricsHoldUntil) return;
+            final int target = index;
+            mLyricsList.post(() -> mLyricsList.post(() -> centerLyricsLine(target)));
         }
 
         @Override
@@ -436,12 +608,20 @@ public class MusicPlayerActivity extends AppCompatActivity implements MusicPlaye
                     .inflate(R.layout.item_music_lyric, parent, false);
             }
             LyricsParser.Line line = getItem(position);
-            view.setText(line.text);
             boolean active = position == mActive;
+            boolean near = mActive >= 0 && Math.abs(position - mActive) == 1;
+            if (line.text == null || line.text.isEmpty()) {
+                view.setText(" ");
+                view.setTextSize(6);
+            } else {
+                view.setText(line.text);
+                view.setTextSize(active ? 18 : 15);
+            }
+            view.setTypeface(active ? android.graphics.Typeface.DEFAULT_BOLD
+                : android.graphics.Typeface.DEFAULT);
             view.setTextColor(getResources().getColor(active
                 ? R.color.kaimux_music_text : R.color.kaimux_music_muted));
-            view.setTextSize(active ? 16 : 14);
-            view.setAlpha(active ? 1f : 0.72f);
+            view.setAlpha(active ? 1f : near ? 0.85f : 0.5f);
             return view;
         }
     }

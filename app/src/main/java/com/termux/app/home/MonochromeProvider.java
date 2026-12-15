@@ -108,7 +108,9 @@ public class MonochromeProvider extends MusicProvider {
         if (album.isEmpty()) album = item.optString("releaseTitle").trim();
         track.album = album;
         track.uri = STREAM + id + "?s=" + MusicProviders.encode(session);
-        track.durationMs = item.optLong("duration");
+        // both APIs report duration in seconds; Track stores milliseconds
+        long rawDuration = item.optLong("duration");
+        track.durationMs = rawDuration > 0 && rawDuration < 10000 ? rawDuration * 1000L : rawDuration;
         track.artUrl = item.optString("artwork").trim();
         track.provider = MusicProviders.MONOCHROME;
         return track;

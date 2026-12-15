@@ -9,257 +9,322 @@
         android:id="@+id/music_backdrop"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.32"
+        android:alpha="0.20"
         android:contentDescription="@null"
         android:scaleType="centerCrop" />
 
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/bg_music_scrim" />
+        android:background="@drawable/bg_music_backdrop_scrim" />
 
-    <ScrollView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:fillViewport="true"
-        android:scrollbars="none">
+        android:orientation="vertical"
+        android:paddingStart="20dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="20dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/music_collapse"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/kaimux_back"
+                android:src="@drawable/ic_kaimux_arrow_back"
+                android:tint="@color/kaimux_music_text" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:letterSpacing="0.18"
+                android:text="@string/kaimux_music_now_playing_label"
+                android:textAllCaps="true"
+                android:textColor="@color/kaimux_music_muted"
+                android:textSize="11sp" />
+
+            <ImageButton
+                android:id="@+id/music_queue_button"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/kaimux_music_queue"
+                android:src="@drawable/ic_kaimux_queue"
+                android:tint="@color/kaimux_music_text" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/music_cover_area"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/music_cover"
+                android:layout_width="248dp"
+                android:layout_height="248dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_music_cover_fallback"
+                android:contentDescription="@string/kaimux_music_artwork"
+                android:scaleType="centerCrop"
+                android:src="@drawable/bg_music_art_placeholder_player"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Kaimux.CoverLarge"
+                app:strokeColor="@color/kaimux_music_cover_stroke"
+                app:strokeWidth="1dp" />
+
+            <LinearLayout
+                android:id="@+id/music_lyrics_panel"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_music_lyrics_panel"
+                android:orientation="vertical"
+                android:paddingTop="14dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="20dp"
+                    android:paddingEnd="20dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/kaimux_music_lyrics_title"
+                        android:textColor="@color/kaimux_music_text"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/music_lyrics_source"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:text="@string/kaimux_music_lyrics_source_online"
+                        android:textColor="@color/kaimux_music_muted"
+                        android:textSize="9sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <ListView
+                    android:id="@+id/music_lyrics_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:clipToPadding="false"
+                    android:divider="@null"
+                    android:dividerHeight="0dp"
+                    android:paddingTop="70dp"
+                    android:paddingBottom="70dp"
+                    android:scrollbars="none"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/music_lyrics_empty_state"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingStart="28dp"
+                    android:paddingEnd="28dp">
+
+                    <TextView
+                        android:id="@+id/music_lyrics_empty_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif"
+                        android:gravity="center"
+                        android:lineSpacingExtra="4dp"
+                        android:textColor="@color/kaimux_music_muted"
+                        android:textSize="14sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/music_lyrics_retry"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:minHeight="44dp"
+                        android:text="@string/kaimux_music_retry"
+                        android:textAllCaps="false"
+                        android:visibility="gone"
+                        app:cornerRadius="22dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/music_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:letterSpacing="-0.02"
+            android:maxLines="2"
+            android:textColor="@color/kaimux_music_text"
+            android:textSize="22sp" />
+
+        <TextView
+            android:id="@+id/music_artist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="@color/kaimux_music_muted"
+            android:textSize="13sp" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/music_seek"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:contentDescription="@string/kaimux_music_seek_position"
+            app:trackColorActive="@color/kaimux_music_text"
+            app:trackColorInactive="@color/kaimux_music_seek_track"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/kaimux_music_text"
+            app:thumbHeight="18dp"
+            app:thumbTrackGapSize="0dp"
+            app:thumbWidth="18dp"
+            app:trackHeight="6dp"
+            app:trackStopIndicatorSize="0dp" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingStart="20dp"
-            android:paddingEnd="20dp"
-            android:paddingBottom="18dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="4dp">
-
-                <ImageButton
-                    android:id="@+id/music_collapse"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/kaimux_back"
-                    android:src="@drawable/ic_kaimux_arrow_back"
-                    android:tint="@color/kaimux_music_text" />
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:gravity="center"
-                    android:letterSpacing="0.22"
-                    android:text="@string/kaimux_music_now_playing_label"
-                    android:textAllCaps="true"
-                    android:textColor="@color/kaimux_music_muted"
-                    android:textSize="9sp" />
-
-                <ImageButton
-                    android:id="@+id/music_queue_button"
-                    android:layout_width="44dp"
-                    android:layout_height="44dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/kaimux_music_queue"
-                    android:src="@drawable/ic_kaimux_queue"
-                    android:tint="@color/kaimux_music_text" />
-            </LinearLayout>
-
-            <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/music_cover"
-                android:layout_width="236dp"
-                android:layout_height="236dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="18dp"
-                android:background="@drawable/bg_music_cover_fallback"
-                android:contentDescription="@string/kaimux_music_artwork"
-                android:scaleType="centerCrop"
-                android:src="@drawable/ic_kaimux_music_placeholder"
-                app:shapeAppearanceOverlay="@style/ShapeAppearance.Kaimux.CoverLarge" />
+            android:orientation="horizontal">
 
             <TextView
-                android:id="@+id/music_title"
-                android:layout_width="match_parent"
+                android:id="@+id/music_time_current"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="26dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="-0.02"
-                android:maxLines="2"
-                android:textColor="@color/kaimux_music_text"
-                android:textSize="24sp" />
-
-            <TextView
-                android:id="@+id/music_artist"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:maxLines="1"
-                android:textColor="@color/kaimux_music_muted"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/music_album"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
+                android:layout_weight="1"
                 android:fontFamily="monospace"
-                android:maxLines="1"
+                android:text="0:00"
                 android:textColor="@color/kaimux_music_muted"
-                android:textSize="9sp" />
-
-            <SeekBar
-                android:id="@+id/music_seek"
-                android:layout_width="match_parent"
-                android:layout_height="30dp"
-                android:layout_marginTop="18dp"
-                android:paddingStart="0dp"
-                android:paddingEnd="0dp"
-                android:progressDrawable="@drawable/music_seekbar"
-                android:splitTrack="false"
-                android:thumb="@drawable/music_thumb" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/music_time_current"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:fontFamily="monospace"
-                    android:text="0:00"
-                    android:textColor="@color/kaimux_music_muted"
-                    android:textSize="10sp" />
-
-                <TextView
-                    android:id="@+id/music_time_total"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:text="0:00"
-                    android:textColor="@color/kaimux_music_muted"
-                    android:textSize="10sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageButton
-                    android:id="@+id/music_shuffle"
-                    android:layout_width="46dp"
-                    android:layout_height="46dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/kaimux_music_shuffle"
-                    android:src="@drawable/ic_kaimux_shuffle"
-                    android:tint="@color/kaimux_music_muted" />
-
-                <ImageButton
-                    android:id="@+id/music_previous"
-                    android:layout_width="52dp"
-                    android:layout_height="52dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/kaimux_music_previous"
-                    android:src="@drawable/ic_kaimux_prev"
-                    android:tint="@color/kaimux_music_text" />
-
-                <ImageButton
-                    android:id="@+id/music_toggle"
-                    android:layout_width="70dp"
-                    android:layout_height="70dp"
-                    android:layout_marginStart="6dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_music_play_button"
-                    android:contentDescription="@string/kaimux_music_play"
-                    android:padding="22dp"
-                    android:src="@drawable/ic_kaimux_play"
-                    android:tint="@color/kaimux_music_bg" />
-
-                <ImageButton
-                    android:id="@+id/music_next"
-                    android:layout_width="52dp"
-                    android:layout_height="52dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/kaimux_music_next"
-                    android:src="@drawable/ic_kaimux_next"
-                    android:tint="@color/kaimux_music_text" />
-
-                <ImageButton
-                    android:id="@+id/music_repeat"
-                    android:layout_width="46dp"
-                    android:layout_height="46dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/kaimux_music_repeat_off"
-                    android:src="@drawable/ic_kaimux_repeat"
-                    android:tint="@color/kaimux_music_muted" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/music_lyrics_button"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_music_pill"
-                    android:drawableStart="@drawable/ic_kaimux_lyrics"
-                    android:drawablePadding="8dp"
-                    android:fontFamily="monospace"
-                    android:gravity="center"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:text="@string/kaimux_music_lyrics"
-                    android:textAllCaps="true"
-                    android:textColor="@color/kaimux_music_text"
-                    android:textSize="10sp" />
-
-                <TextView
-                    android:id="@+id/music_share_button"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_marginStart="10dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_music_pill"
-                    android:drawableStart="@drawable/ic_kaimux_share"
-                    android:drawablePadding="8dp"
-                    android:fontFamily="monospace"
-                    android:gravity="center"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:text="@string/kaimux_music_share"
-                    android:textAllCaps="true"
-                    android:textColor="@color/kaimux_music_text"
-                    android:textSize="10sp" />
-            </LinearLayout>
+                android:textSize="11sp" />
 
             <TextView
-                android:layout_width="match_parent"
+                android:id="@+id/music_time_total"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
                 android:fontFamily="monospace"
-                android:gravity="center"
-                android:text="@string/kaimux_music_footer"
+                android:text="0:00"
                 android:textColor="@color/kaimux_music_muted"
-                android:textSize="8sp" />
+                android:textSize="11sp" />
         </LinearLayout>
-    </ScrollView>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/music_shuffle"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/kaimux_music_shuffle"
+                android:padding="11dp"
+                android:src="@drawable/ic_kaimux_shuffle"
+                android:tint="@color/kaimux_music_muted" />
+
+            <ImageButton
+                android:id="@+id/music_previous"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/kaimux_music_previous"
+                android:padding="13dp"
+                android:src="@drawable/ic_kaimux_prev"
+                android:tint="@color/kaimux_music_text" />
+
+            <ImageButton
+                android:id="@+id/music_toggle"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_music_play_button"
+                android:contentDescription="@string/kaimux_music_play"
+                android:padding="21dp"
+                android:src="@drawable/ic_kaimux_play"
+                android:tint="@color/kaimux_music_bg" />
+
+            <ImageButton
+                android:id="@+id/music_next"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/kaimux_music_next"
+                android:padding="13dp"
+                android:src="@drawable/ic_kaimux_next"
+                android:tint="@color/kaimux_music_text" />
+
+            <ImageButton
+                android:id="@+id/music_repeat"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/kaimux_music_repeat_off"
+                android:padding="11dp"
+                android:src="@drawable/ic_kaimux_repeat"
+                android:tint="@color/kaimux_music_muted" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/music_lyrics_button"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_music_action_button"
+                android:contentDescription="@string/kaimux_music_lyrics"
+                android:padding="12dp"
+                android:src="@drawable/ic_kaimux_lyrics_lines"
+                android:tint="@color/kaimux_music_muted" />
+
+            <ImageButton
+                android:id="@+id/music_share_button"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="16dp"
+                android:background="@drawable/bg_music_action_button"
+                android:contentDescription="@string/kaimux_music_share"
+                android:padding="12dp"
+                android:src="@drawable/ic_kaimux_share"
+                android:tint="@color/kaimux_music_text" />
+        </LinearLayout>
+    </LinearLayout>
 </FrameLayout>

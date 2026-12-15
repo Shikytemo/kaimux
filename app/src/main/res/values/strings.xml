@@ -496,7 +496,24 @@ Readable: %4$s · Writable: %5$s</string>
     </plurals>
     <string name="kaimux_music_lyrics">Lyrics</string>
     <string name="kaimux_music_lyrics_title">Lyrics</string>
-    <string name="kaimux_music_lyrics_none">No lyrics file. Put a .lrc file next to the song with the same name to sync lyrics.</string>
+    <string name="kaimux_music_lyrics_none">No lyrics found for this song, online or on this device.</string>
+    <string name="kaimux_music_search_clear">Clear search</string>
+    <string name="kaimux_music_results_for">Results for "%1$s"</string>
+    <string name="kaimux_music_recent_searches">Recent</string>
+    <string name="kaimux_music_popular_searches">Popular</string>
+    <string name="kaimux_music_search_on">Search %1$s</string>
+    <string name="kaimux_music_all_songs">All songs</string>
+    <string name="kaimux_music_more_from">More from %1$s</string>
+    <string name="kaimux_music_stations">Stations</string>
+    <string name="kaimux_music_no_results_body">Nothing matches. Try a different spelling, or search by artist or album.</string>
+    <string name="kaimux_music_search_min_chars">Type at least 2 characters to search.</string>
+    <string name="kaimux_music_searching_provider">Searching %1$s…</string>
+    <string name="kaimux_music_lyrics_loading">Finding lyrics…</string>
+    <string name="kaimux_music_lyrics_instrumental">This track is instrumental.</string>
+    <string name="kaimux_music_lyrics_error">Could not load lyrics. Check your connection.</string>
+    <string name="kaimux_music_lyrics_source_online">Lyrics via LRCLIB</string>
+    <string name="kaimux_music_hide_lyrics">Hide lyrics</string>
+    <string name="kaimux_music_seek_position">Seek position</string>
     <string name="kaimux_music_lyrics_unsynced">Unsynced lyrics</string>
     <string name="kaimux_music_share">Share song</string>
     <string name="kaimux_music_share_failed">Could not share this track.</string>
