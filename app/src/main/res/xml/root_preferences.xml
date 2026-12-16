@@ -2,6 +2,8 @@
 
     <Preference
         app:key="termux"
+        app:icon="@drawable/ic_kaimux_terminal"
+        app:iconSpaceReserved="true"
         app:title="@string/termux_preferences_title"
         app:summary="@string/termux_preferences_summary"
         app:fragment="com.termux.app.fragments.settings.TermuxPreferencesFragment"/>
@@ -34,16 +36,49 @@
         app:isPreferenceVisible="false"
         app:fragment="com.termux.app.fragments.settings.TermuxWidgetPreferencesFragment"/>
 
-    <Preference
-        app:key="about"
-        app:title="@string/about_preference_title"
+    <ListPreference
+        app:key="kaimux_theme_mode"
+        app:icon="@drawable/ic_kaimux_theme"
+        app:iconSpaceReserved="true"
+        app:title="@string/kaimux_settings_theme"
+        app:summary="@string/kaimux_settings_theme_summary"
+        app:entries="@array/kaimux_theme_entries"
+        app:entryValues="@array/kaimux_theme_values"
+        app:defaultValue="system"
         app:persistent="false"/>
-    <!-- app:layout="@layout/preference_markdown_text" -->
+
+    <ListPreference
+        app:key="kaimux_terminal_font"
+        app:icon="@drawable/ic_kaimux_font"
+        app:iconSpaceReserved="true"
+        app:title="@string/kaimux_settings_font"
+        app:summary="@string/kaimux_settings_font_summary"
+        app:entries="@array/kaimux_font_entries"
+        app:entryValues="@array/kaimux_font_values"
+        app:defaultValue="system"
+        app:persistent="false"/>
 
     <Preference
-        app:key="donate"
-        app:title="@string/donate_preference_title"
-        app:persistent="false"
-        app:isPreferenceVisible="false"/>
+        app:key="kaimux_developer"
+        app:icon="@drawable/ic_kaimux_github"
+        app:iconSpaceReserved="true"
+        app:title="@string/kaimux_settings_developer"
+        app:summary="@string/kaimux_settings_developer_summary"
+        app:persistent="false"/>
+
+    <Preference
+        app:key="kaimux_version"
+        app:icon="@drawable/ic_kaimux_info"
+        app:iconSpaceReserved="true"
+        app:title="@string/kaimux_settings_version"
+        app:persistent="false"/>
+
+    <Preference
+        app:key="about"
+        app:icon="@drawable/ic_kaimux_info"
+        app:iconSpaceReserved="true"
+        app:title="@string/about_preference_title"
+        app:summary="@string/kaimux_about_summary"
+        app:persistent="false"/>
 
 </PreferenceScreen>

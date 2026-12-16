@@ -95,16 +95,16 @@
         <item name="cardBackgroundColor">@color/termux_glass_surface</item>
         <item name="strokeColor">@color/termux_glass_border</item>
         <item name="strokeWidth">1dp</item>
-        <item name="cardCornerRadius">20dp</item>
+        <item name="cardCornerRadius">16dp</item>
         <item name="cardElevation">0dp</item>
         <item name="rippleColor">?attr/colorControlHighlight</item>
     </style>
 
     <style name="Widget.Kaimux.HeroCard" parent="">
-        <item name="cardBackgroundColor">#0D0F0D</item>
+        <item name="cardBackgroundColor">#C40D120E</item>
         <item name="strokeColor">#26FFFFFF</item>
         <item name="strokeWidth">1dp</item>
-        <item name="cardCornerRadius">24dp</item>
+        <item name="cardCornerRadius">20dp</item>
         <item name="cardElevation">0dp</item>
     </style>
 

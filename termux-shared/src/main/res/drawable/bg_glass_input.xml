@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="@color/termux_glass_input" />
+    <gradient
+        android:angle="270"
+        android:startColor="@color/termux_glass_surface_strong"
+        android:endColor="@color/termux_glass_input"
+        android:type="linear" />
     <corners android:radius="12dp" />
     <stroke
         android:width="1dp"

@@ -14,8 +14,6 @@ import com.termux.shared.activities.ReportActivity;
 import com.termux.shared.file.FileUtils;
 import com.termux.shared.models.ReportInfo;
 import com.termux.app.models.UserAction;
-import com.termux.shared.interact.ShareUtils;
-import com.termux.shared.android.PackageUtils;
 import com.termux.shared.termux.settings.preferences.TermuxAPIAppSharedPreferences;
 import com.termux.shared.termux.settings.preferences.TermuxFloatAppSharedPreferences;
 import com.termux.shared.termux.settings.preferences.TermuxTaskerAppSharedPreferences;
@@ -35,6 +33,7 @@ public class SettingsActivity extends AppCompatActivity {
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
 
         setContentView(R.layout.activity_settings);
+        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
         if (savedInstanceState == null) {
             getSupportFragmentManager()
                 .beginTransaction()
@@ -59,6 +58,20 @@ public class SettingsActivity extends AppCompatActivity {
             if (context == null) return;
 
             setPreferencesFromResource(R.xml.root_preferences, rootKey);
+            // Row icons ship white for dark chrome; tint them to the brand green here.
+            for (String key : new String[]{"termux", "about", "kaimux_theme_mode", "kaimux_terminal_font", "kaimux_developer", "kaimux_version"}) {
+                Preference preference = findPreference(key);
+                if (preference != null && preference.getIcon() != null) {
+                    android.graphics.drawable.Drawable icon = preference.getIcon().mutate();
+                    android.util.TypedValue value = new android.util.TypedValue();
+                    context.getTheme().resolveAttribute(
+                        com.google.android.material.R.attr.colorPrimary, value, true);
+                    icon.setTint(value.data);
+                    preference.setIcon(icon);
+                }
+            }
+
+            configureKaimuxPreferences(context);
 
             new Thread() {
                 @Override
@@ -68,9 +81,26 @@ public class SettingsActivity extends AppCompatActivity {
                     configureTermuxTaskerPreference(context);
                     configureTermuxWidgetPreference(context);
                     configureAboutPreference(context);
-                    configureDonatePreference(context);
                 }
             }.start();
+        }
+
+        @Override
+        public void onViewCreated(@NonNull android.view.View view, Bundle savedInstanceState) {
+            super.onViewCreated(view, savedInstanceState);
+            // Let the glass panel show through and separate rows with hairlines.
+            view.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            androidx.recyclerview.widget.RecyclerView list = getListView();
+            if (list != null && getContext() != null) {
+                list.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                androidx.recyclerview.widget.DividerItemDecoration divider =
+                    new androidx.recyclerview.widget.DividerItemDecoration(
+                        getContext(), androidx.recyclerview.widget.DividerItemDecoration.VERTICAL);
+                android.graphics.drawable.Drawable dividerDrawable =
+                    androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.bg_kaimux_divider);
+                if (dividerDrawable != null) divider.setDrawable(dividerDrawable);
+                list.addItemDecoration(divider);
+            }
         }
 
         private void configureTermuxAPIPreference(@NonNull Context context) {
@@ -109,6 +139,118 @@ public class SettingsActivity extends AppCompatActivity {
             }
         }
 
+        /** Theme mode, developer credit and version rows. */
+        private void configureKaimuxPreferences(@NonNull Context context) {
+            androidx.preference.ListPreference themePreference =
+                findPreference("kaimux_theme_mode");
+            if (themePreference != null) {
+                themePreference.setValue(NightMode.getAppNightMode().getName());
+                themePreference.setSummaryProvider(
+                    androidx.preference.ListPreference.SimpleSummaryProvider.getInstance());
+                themePreference.setOnPreferenceChangeListener((preference, newValue) -> {
+                    String mode = String.valueOf(newValue);
+                    writeNightModeProperty(mode);
+                    NightMode.setAppNightMode(mode);
+                    androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                        NightMode.modeOf(mode, NightMode.SYSTEM).getMode());
+                    if (getActivity() != null) getActivity().recreate();
+                    return true;
+                });
+            }
+
+            androidx.preference.ListPreference fontPreference =
+                findPreference("kaimux_terminal_font");
+            if (fontPreference != null) {
+                fontPreference.setValue(context
+                    .getSharedPreferences("kaimux_music", Context.MODE_PRIVATE)
+                    .getString("terminal_font", "system"));
+                fontPreference.setSummaryProvider(
+                    androidx.preference.ListPreference.SimpleSummaryProvider.getInstance());
+                fontPreference.setOnPreferenceChangeListener((preference, newValue) -> {
+                    String font = String.valueOf(newValue);
+                    context.getSharedPreferences("kaimux_music", Context.MODE_PRIVATE)
+                        .edit().putString("terminal_font", font).apply();
+                    applyTerminalFont(context, font);
+                    return true;
+                });
+            }
+
+            Preference developerPreference = findPreference("kaimux_developer");
+            if (developerPreference != null) {
+                developerPreference.setOnPreferenceClickListener(preference -> {
+                    try {
+                        startActivity(new android.content.Intent(
+                            android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("https://github.com/Shikytemo/kaimux")));
+                    } catch (Exception ignored) {
+                    }
+                    return true;
+                });
+            }
+
+            Preference versionPreference = findPreference("kaimux_version");
+            if (versionPreference != null) {
+                try {
+                    String version = context.getPackageManager()
+                        .getPackageInfo(context.getPackageName(), 0).versionName;
+                    versionPreference.setSummary("Kaimux " + version
+                        + " · by Kaii (Shikytemo)");
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        /** Copy the chosen bundled Nerd Font to ~/.termux/font.ttf. */
+        private void applyTerminalFont(@NonNull Context context, String font) {
+            new Thread(() -> {
+                try {
+                    java.io.File target = TermuxConstants.TERMUX_FONT_FILE;
+                    if ("system".equals(font)) {
+                        if (target.exists()) target.delete();
+                        return;
+                    }
+                    java.io.File parent = target.getParentFile();
+                    if (parent != null) parent.mkdirs();
+                    try (java.io.InputStream in = context.getAssets()
+                            .open("fonts/" + font + ".ttf");
+                         java.io.OutputStream out =
+                            new java.io.FileOutputStream(target)) {
+                        byte[] buffer = new byte[65536];
+                        int read;
+                        while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                    }
+                } catch (Exception ignored) {
+                }
+            }).start();
+        }
+
+        /** Persist night-mode in termux.properties, where startup reads it. */
+        private void writeNightModeProperty(String mode) {
+            new Thread(() -> {
+                try {
+                    java.io.File file = new java.io.File(
+                        TermuxConstants.TERMUX_PROPERTIES_PRIMARY_FILE_PATH);
+                    java.util.List<String> lines = new java.util.ArrayList<>();
+                    boolean replaced = false;
+                    if (file.exists()) {
+                        for (String line : java.nio.file.Files.readAllLines(file.toPath())) {
+                            if (line.trim().startsWith("night-mode")) {
+                                if (!replaced) lines.add("night-mode = " + mode);
+                                replaced = true;
+                            } else {
+                                lines.add(line);
+                            }
+                        }
+                    }
+                    if (!replaced) lines.add("night-mode = " + mode);
+                    java.io.File parent = file.getParentFile();
+                    if (parent != null) parent.mkdirs();
+                    java.nio.file.Files.write(file.toPath(), lines);
+                } catch (Exception ignored) {
+                }
+            }).start();
+        }
+
         private void configureAboutPreference(@NonNull Context context) {
             Preference aboutPreference = findPreference("about");
             if (aboutPreference != null) {
@@ -119,6 +261,8 @@ public class SettingsActivity extends AppCompatActivity {
                             String title = "About";
 
                             StringBuilder aboutString = new StringBuilder();
+                            aboutString.append("Kaimux by Kaii (Shikytemo)\n")
+                                .append("https://github.com/Shikytemo/kaimux\n\n");
                             aboutString.append(TermuxUtils.getAppInfoMarkdownString(context, TermuxUtils.AppInfoMode.TERMUX_AND_PLUGIN_PACKAGES));
                             aboutString.append("\n\n").append(AndroidUtils.getDeviceInfoMarkdownString(context, true));
                             aboutString.append("\n\n").append(TermuxUtils.getImportantLinksMarkdownString(context));
@@ -141,29 +285,6 @@ public class SettingsActivity extends AppCompatActivity {
             }
         }
 
-        private void configureDonatePreference(@NonNull Context context) {
-            Preference donatePreference = findPreference("donate");
-            if (donatePreference != null) {
-                String signingCertificateSHA256Digest = PackageUtils.getSigningCertificateSHA256DigestForPackage(context);
-                if (signingCertificateSHA256Digest != null) {
-                    // If APK is a Google Playstore release, then do not show the donation link
-                    // since Termux isn't exempted from the playstore policy donation links restriction
-                    // Check Fund solicitations: https://pay.google.com/intl/en_in/about/policy/
-                    String apkRelease = TermuxUtils.getAPKRelease(signingCertificateSHA256Digest);
-                    if (apkRelease == null || apkRelease.equals(TermuxConstants.APK_RELEASE_GOOGLE_PLAYSTORE_SIGNING_CERTIFICATE_SHA256_DIGEST)) {
-                        donatePreference.setVisible(false);
-                        return;
-                    } else {
-                        donatePreference.setVisible(true);
-                    }
-                }
-
-                donatePreference.setOnPreferenceClickListener(preference -> {
-                    ShareUtils.openUrl(context, TermuxConstants.TERMUX_DONATE_URL);
-                    return true;
-                });
-            }
-        }
     }
 
 }

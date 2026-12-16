@@ -50,11 +50,11 @@
     <color name="m3_link">#58A6FF</color>
 
     <!-- Frosted chrome surfaces. See values/colors.xml. -->
-    <color name="termux_glass_surface">#DE121316</color>
-    <color name="termux_glass_surface_strong">#F21C1D21</color>
+    <color name="termux_glass_surface">#AD121316</color>
+    <color name="termux_glass_surface_strong">#D11C1D21</color>
     <color name="termux_glass_key">#FF303138</color>
     <color name="termux_glass_input">#FF232429</color>
-    <color name="termux_glass_border">#33FFFFFF</color>
+    <color name="termux_glass_border">#4096D5AF</color>
     <color name="termux_glass_highlight">#1AFFFFFF</color>
     <color name="termux_glass_scrim">#99000000</color>
 </resources>

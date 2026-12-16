@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ambient backdrop for glass surfaces, dark. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#0C120E"
+                android:centerColor="#101410"
+                android:endColor="#0A0F0C"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item android:top="-220dp" android:left="-140dp" android:right="120dp" android:bottom="420dp">
+        <shape android:shape="oval">
+            <gradient
+                android:centerColor="#2E96D5AF"
+                android:endColor="#0096D5AF"
+                android:gradientRadius="560dp"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item android:top="380dp" android:left="180dp" android:right="-180dp" android:bottom="-160dp">
+        <shape android:shape="oval">
+            <gradient
+                android:centerColor="#21A3CDDB"
+                android:endColor="#00A3CDDB"
+                android:gradientRadius="520dp"
+                android:type="radial" />
+        </shape>
+    </item>
+</layer-list>

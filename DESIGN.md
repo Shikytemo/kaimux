@@ -42,10 +42,18 @@ override of the R-10 dose cap of one or two elements, recorded here as required 
 
 The override does not suspend the rest of the gate. The following safeguards remain:
 
-- Glass is **simulated** with a translucent fill, a 1dp outline, and a single top highlight.
-  There is no live blur, so scrolling and typing keep full frame rate on low-end devices.
-- Only chrome is glass. Terminal content, preference rows, and extra-key labels keep their
-  own opaque or near-opaque backgrounds for contrast.
+- Every card is glass: translucent fill (about 68% opaque), a gloss gradient down the
+  top half, a 1dp outline and a top catchlight, painted by `KaimuxGlassCard` at no
+  per-frame cost. Cards sit over an ambient green backdrop or the user's wallpaper.
+- Real backdrop blur is reserved for the floating bottom nav, the one surface content
+  actually moves under. It snapshots only the strip beneath it, downscaled to a
+  quarter, throttled, bitmap reused, Android 12+ only, translucent fallback below.
+  Per-frame full-screen blur (as in IosGlassAndroid, reviewed 2026-12-16) is rejected:
+  it redraws the whole root every frame for every glass view.
+- Glass is everywhere chrome exists: home cards, files, settings panel, music search,
+  chips, cards and miniplayer, terminal rail, drawer, toolbar and session chips.
+  Terminal content and extra-key labels keep opaque or near-opaque backgrounds for
+  contrast. Music keeps its dark identity over a green ambient pool instead of flat black.
 - Every glass surface is paired with a contrasting text color, verified in both themes.
 - On the terminal screen glass is limited to four surfaces: rail, drawer, toolbar, and the
   selected session chip. The home dashboard puts its cards on the same glass tokens over a
@@ -54,9 +62,9 @@ The override does not suspend the rest of the gate. The following safeguards rem
 
 ## Palette
 
-Material 3 dynamic color is applied on Android 12 and later with
-`DynamicColors.applyToActivitiesIfAvailable`. On older devices, and as the base before
-dynamic colors resolve, the app uses this green tonal palette.
+The brand palette is locked. Dynamic color was removed on 2026-12-16 after an audit
+showed wallpaper palettes replacing the green identity on every device (blue in light,
+lavender in dark). The app always uses this green tonal palette, in both themes.
 
 ### Light
 
@@ -109,7 +117,7 @@ the scrim sits between the image and the cards, so text contrast never depends o
 The music screens always use a near-black stage (`#070708` background with a `#CC070708`
 scrim and white text) so cover art keeps its color and the player matches a dark listening
 room in both system themes. Provider pills, search, and cards use `bg_music_pill` and the
-Mochy-inspired rounded geometry. This is the one intentional exception to dynamic color.
+Mochy-inspired rounded geometry. This is the one intentional exception to the green palette.
 
 ## Typography
 
@@ -125,10 +133,11 @@ Mochy-inspired rounded geometry. This is the one intentional exception to dynami
 
 ## Shape and spacing
 
-Radii: 28dp drawer outer edge, 20dp rail and settings panel, 20dp home cards, 16dp home
-hero card, 14dp session rows, 12dp text input, 10dp chips and extra keys, pill radius for
-music controls. Nothing is a pill except controls that need a round hit area and the
-Mochy-inspired music controls.
+Radii: 28dp floating bottom nav, 20dp drawer outer edge and home hero card, 16dp cards,
+panels, search and player artwork, 14dp session rows, miniplayer and music cards, 12dp
+text input, 10dp extra keys, pill radius only for chips, buttons and music controls that
+need a round hit area. Large surfaces stay firmer than small controls so the hierarchy
+reads at a glance; one radius for everything is slop.
 
 Spacing scale: 4, 8, 12, 16, 20dp. The rail uses 6dp outer margins so it reads as a floating
 sheet; the drawer uses 20dp inner padding; session rows use 14dp vertical padding to meet
@@ -194,12 +203,7 @@ cards, because preference scanning is a list task.
   and covered by a vertical black gradient scrim (45% top, 35% middle, 65% bottom). Without a
   wallpaper the scrim is hidden and the surface color is used.
 - The bottom navigation has five labeled destinations. The middle three are real screens;
-  Terminal goes to the terminal workspace. Every secondary screen carries the same
-  top-left back arrow (44dp target, "Back" description) to its parent: Files, Editor, and
-  GitHub toolbars, the music header and player, and the Monochrome check. The terminal
-  rail starts with a Home button and the sessions drawer footer repeats it full-width, so
-  the way back to the dashboard is always visible; opening the drawer hides the soft
-  keyboard so the drawer keeps its full height.
+  Terminal goes to the terminal workspace.
 - The status card refreshes on resume and on demand; bars use theme primary, labels use
   `onSurfaceVariant`, values use monospace.
 - Status and navigation bars are repainted after night mode is applied
@@ -220,50 +224,26 @@ cards, because preference scanning is a list task.
 
 ### Music
 
-The music section is a Mochy-inspired dark stage with seven switchable sources:
+The music section is a Mochy-inspired dark stage with one merged catalog, owner
+decision 2026-12-16: **Monochrome** (full-length FLAC) and **SoundCloud** (remixes, DJ
+sets, independent artists) are a single provider. There is no source switcher; search
+queries both catalogs in parallel, duplicates keep the Monochrome copy, and results are
+ranked by title/artist match. SoundCloud uses its public web-player API with a
+runtime-derived client_id; only progressive MP3 and plain HLS transcodings are listed,
+encrypted HLS is skipped. Loved, History and Downloads remain local collections.
 
-- **Local library** scans device audio and `~/Music`.
-- **Navidrome / Subsonic** uses the Subsonic REST API (`search3`, `getRandomSongs`,
-  `stream`, `getCoverArt`) over LAN or WAN; cleartext HTTP is allowed so self-hosted
-  servers work.
-- **JioSaavn** searches the public `jiosaavn.com` catalog and streams AAC up to 320 kbps
-  without an account.
-- **Audius** searches the public `audius.co` catalog and streams free tracks without an
-  account.
-- **Monochrome** searches the public `tracks.monochrome.st` catalog and streams full-length
-  FLAC after a one-time Cloudflare Turnstile check in a WebView; the session it returns
-  is cached on the device and the check runs again when it expires.
-- **Openverse** searches Creative Commons audio and streams full tracks from the
-  original providers.
-- **Radio Browser** queries `radio-browser.info` for stations and plays live streams.
-
-The source pill in the header opens a bottom sheet; server settings open a dialog for URL,
-user, and password. The header subtitle shows the concrete source: "On this device", the
-server host, `jiosaavn.com`, `audius.co`, `monochrome.st`,
-`openverse.org`, or `radio-browser.info`. Empty and error states keep a source chip visible
-so the user can switch sources without leaving the state screen. Openverse opens on its featured tracks and Monochrome on a Suggested list merged from
-broad popular searches; both switch to search as you type. Before its first session
-Browsing and search need no session (tracks.monochrome.st search is
-public); pressing play without a session opens the check screen, and
-playback resumes with the fresh session once the check passes. The
-check itself runs invisibly first in a detached WebView (the activity
-window stays transparent) and only shows its screen when Cloudflare
-wants a tap; sessions renew silently 30 minutes before expiry.
-Search is a sticky bar outside the scrolling list: clear button, inline loading
-indicator, IME search commit, a 2-character minimum for remote queries, and a
-sequence guard that drops stale replies. Recent searches are stored per source;
-suggestion chips come from the most frequent artists in the current list with
-per-source fallbacks. Browse keeps the first items as quick-pick cards and the list
-continues after them ("More from ..."); local songs list A-Z below Recently added.
+Recommendations work like Spotify's: the home feed ("Made for you") seeds from the
+artists in loved songs and play history, weighted by recency, holds back the last ten
+played tracks, and always mixes chart lanes so a narrow history cannot starve it. When
+playback reaches the last queued track, autoplay radio quietly appends related tracks
+(SoundCloud's related graph plus same-artist results from both catalogs) so the queue
+never just ends. Repeat and shuffle disable radio, as on Spotify.
 
 The player uses MediaPlayer behind a foreground service with MediaSession and notification
-controls. Layout is fixed (no scroll): adaptive cover, title/artist line, Material3
-slider, evenly weighted transport, and circular icon actions for lyrics and share.
-Lyrics open inline in place of the cover: sidecar `.lrc` first, then an on-device
-cache, then LRCLIB (`/api/get`, then scored `/api/search`), with a negative cache for
-misses; the active line stays centered and tapping a line seeks. Live radio streams
-hide the slider and show a LIVE label. Attribution to Mochy Music (GPL-3.0) is kept
-in the README and the home footer.
+controls. It shows artwork, transport, queue, and `.lrc` lyrics. Live radio streams hide the
+seek bar and show a LIVE label; the duration of remote tracks is cached once known so the
+seek bar stops jumping to zero. Attribution to Mochy Music (GPL-3.0) is kept in the music
+footer string.
 
 ### GitHub
 
@@ -307,8 +287,7 @@ launcher icons are viewed at 48dp on a busy home screen.
 - **GitHub disconnected**: tab routes to Connect; token errors show the server message on
   the connect screen and nothing is stored.
 - **Music permission / empty / search / error**: each has a dedicated state screen with the
-  source chip; live streams show LIVE and no slider; lyrics fall back from sidecar to
-cache to LRCLIB with inline loading, empty, and retry states.
+  source chip; live streams show LIVE and no seek bar; local-only lyrics show the `.lrc` hint.
 
 ## Accessibility
 
@@ -319,8 +298,8 @@ cache to LRCLIB with inline loading, empty, and retry states.
 - Session chips expose their full title through `contentDescription` and use the activated
   state for selection, not color alone: the selected chip also gains a filled container and
   an outline.
-- Both light and dark themes are shipped and verified. Dynamic color does not remove the
-  outline or the selected-state shape. System bar icons follow the resolved surface.
+- Both light and dark themes are shipped and verified with the locked palette.
+  System bar icons follow the resolved surface.
 - The layout avoids horizontal overflow at 320dp width; the rail scrolls horizontally by
   design and the chip labels ellipsize.
 
@@ -332,20 +311,24 @@ cache to LRCLIB with inline loading, empty, and retry states.
   lines, which are usually the prompt. A dedicated row keeps every line readable.
 - **Glass on all chrome**: owner request. The terminal remains the focal point because the
   glass is neutral and the only saturated colors are active states.
-- **Dynamic color**: the owner asked for Material 3 dynamic color; it lets the app belong to
-  the device without changing terminal colors.
+- **No dynamic color**: the owner first asked for Material 3 dynamic color, then reversed
+  it on 2026-12-16. Wallpaper palettes made the brand colour unstable across devices;
+  the green palette is now locked so Kaimux looks like Kaimux everywhere.
 - **Keys/Type tabs**: the old toolbar made the text-input page discoverable only by swiping.
   Two labeled tabs make both modes visible without adding a menu.
-- **No live blur**: blurring a live terminal on every frame is expensive and distracts from
-  text. A translucent fill plus a hairline border gives the depth cue at a fraction of the
-  cost.
+- **Blur only where content moves**: blurring a live terminal on every frame is expensive
+  and distracts from text. Cards use gloss over translucency; the floating bottom nav
+  gets throttled quarter-size backdrop blur because scrolling content passes under it.
 - **No new logo**: the prompt glyph already identifies the app; redrawing it keeps plugin
   and user recognition.
 - **Wallpaper under a scrim**: a wallpaper is a personal backdrop, not a content surface.
   The scrim keeps text contrast independent of the chosen image.
-- **Source pill instead of a settings-only provider choice**: switching between local files,
-  a home server, and public catalogs is a primary music action, so it belongs in the header.
+- **One merged catalog instead of a source switcher**: Monochrome and SoundCloud answer
+  the same search box; provider names never appear in the UI.
 - **Music always dark**: matching a listening stage keeps artwork color and controls stable;
-  the rest of the app still follows system theme and dynamic color.
+  the rest of the app follows the system light/dark theme with the locked palette.
+- **Home is an operate screen**: since 2026-12-16 the home shows real running sessions
+  (tap to resume) and recent files instead of a marketing hero with a decorative
+  terminal preview. The bottom nav is the only duplicate-free route to each tool.
 - **GitHub tab hides until connected**: without a token the repo screen has nothing to
   show, so the tab routes directly to the one useful action and returns when done.

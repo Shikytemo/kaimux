@@ -32,10 +32,15 @@ import com.termux.app.TermuxActivity;
 import com.termux.app.activities.SettingsActivity;
 import com.termux.shared.activity.media.AppCompatActivityUtils;
 import com.termux.shared.termux.TermuxConstants;
+import com.termux.shared.termux.shell.TermuxShellManager;
+import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
 import com.termux.shared.theme.NightMode;
 
+import java.io.File;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -55,6 +60,11 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private TextView mGitHubHint;
     private TextView mUpdateSummary;
     private LinearLayout mStatusRows;
+    private TextView mSessionsTitle;
+    private LinearLayout mSessionRows;
+    private LinearLayout mRecentRows;
+    private TextView mRecentEmpty;
+    private MaterialButton mOpenTerminal;
     private MaterialButton mGitHubConnect;
     private MaterialButton mGitHubRepos;
     private MaterialButton mUpdateCheck;
@@ -98,6 +108,11 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mGitHubHint = findViewById(R.id.home_github_hint);
         mUpdateSummary = findViewById(R.id.home_update_summary);
         mStatusRows = findViewById(R.id.home_status_rows);
+        mSessionsTitle = findViewById(R.id.home_sessions_title);
+        mSessionRows = findViewById(R.id.home_session_rows);
+        mRecentRows = findViewById(R.id.home_recent_rows);
+        mRecentEmpty = findViewById(R.id.home_recent_empty);
+        mOpenTerminal = findViewById(R.id.home_open_terminal);
         mGitHubConnect = findViewById(R.id.home_github_connect);
         mGitHubRepos = findViewById(R.id.home_github_repos);
         mUpdateCheck = findViewById(R.id.home_update_check);
@@ -107,10 +122,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mStatusChip.setText(getString(R.string.kaimux_status_ready));
         refreshGreeting();
 
-        findViewById(R.id.home_open_terminal).setOnClickListener(v -> openTerminal());
-        findViewById(R.id.home_quick_terminal).setOnClickListener(v -> openTerminal());
-        findViewById(R.id.home_quick_files).setOnClickListener(v -> openFiles());
-        findViewById(R.id.home_quick_github).setOnClickListener(v -> openGitHub());
+        mOpenTerminal.setOnClickListener(v -> openTerminal());
+        findViewById(R.id.home_ai).setOnClickListener(v ->
+            startActivity(new android.content.Intent(this, AiActivity.class)));
         findViewById(R.id.home_files_open).setOnClickListener(v -> openFiles());
         findViewById(R.id.home_github_connect).setOnClickListener(v -> openGitHub());
         findViewById(R.id.home_github_repos).setOnClickListener(v -> openGitHub());
@@ -151,6 +165,10 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         super.onResume();
         if (mBottomNav != null) mBottomNav.setActive(R.id.nav_home);
         refreshGreeting();
+        refreshSessions();
+        // Shell manager may bind after Home resumes; refresh once more.
+        if (mSessionRows != null) mSessionRows.postDelayed(this::refreshSessions, 800);
+        refreshRecentFiles();
         refreshGitHub();
         refreshStatus();
         new Thread(() -> GitHubAuth.syncTerminalToken(getApplicationContext()),
@@ -170,7 +188,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             : hour < 12 ? R.string.kaimux_music_greeting_morning
             : hour < 18 ? R.string.kaimux_music_greeting_afternoon
             : R.string.kaimux_music_greeting_evening;
-        String name = MusicProviders.prefs(this).getString("profile_name", "");
+        String name = MusicProviders.prefs(this).getString("profile_name", "Kaii");
         String text = getString(base);
         if (name != null && !name.trim().isEmpty()) text = text + ", " + name.trim();
         greeting.setText(text);
@@ -196,6 +214,118 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             startActivity(new Intent(this, GitHubActivity.class));
         } else {
             startActivity(new Intent(this, GitHubConnectActivity.class));
+        }
+    }
+
+
+    /** Operate entry point: list the real running sessions, tap one to resume. */
+    private void refreshSessions() {
+        if (mSessionRows == null) return;
+        mSessionRows.removeAllViews();
+        List<TermuxSession> sessions = Collections.emptyList();
+        TermuxShellManager manager = TermuxShellManager.getShellManager();
+        if (manager != null && manager.mTermuxSessions != null)
+            sessions = new ArrayList<>(manager.mTermuxSessions);
+
+        if (sessions.isEmpty()) {
+            mSessionsTitle.setText(R.string.kaimux_sessions_none_title);
+            mOpenTerminal.setText(R.string.kaimux_open_terminal);
+            TextView body = new TextView(this);
+            body.setText(R.string.kaimux_sessions_none_body);
+            body.setTextColor(0xFFC7D2C9);
+            body.setTextSize(13);
+            mSessionRows.addView(body);
+            return;
+        }
+
+        mSessionsTitle.setText(getResources().getQuantityString(
+            R.plurals.kaimux_sessions_running, sessions.size(), sessions.size()));
+        mOpenTerminal.setText(R.string.kaimux_sessions_resume);
+        for (int i = 0; i < sessions.size(); i++) {
+            String title = null;
+            try {
+                title = sessions.get(i).getTerminalSession().getTitle();
+            } catch (Exception ignored) {}
+            if (title == null || title.trim().isEmpty())
+                title = getString(R.string.session_default_name, i + 1);
+            TextView row = new TextView(this);
+            row.setText("\u25CF  " + title.trim());
+            row.setTextColor(0xFFE7F3EA);
+            row.setTextSize(13);
+            row.setTypeface(android.graphics.Typeface.MONOSPACE);
+            row.setSingleLine(true);
+            row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            int pad = (int) (10 * getResources().getDisplayMetrics().density);
+            row.setPadding(0, pad, 0, pad);
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setOnClickListener(v -> openTerminal());
+            mSessionRows.addView(row);
+        }
+    }
+
+    /** Recent files under ~/ (depth 2, hidden dirs skipped), newest first. */
+    private void refreshRecentFiles() {
+        if (mRecentRows == null) return;
+        new Thread(() -> {
+            List<File> found = new ArrayList<>();
+            collectRecent(new File(TermuxConstants.TERMUX_HOME_DIR_PATH), 0, found);
+            Collections.sort(found, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            List<File> top = found.size() > 4 ? found.subList(0, 4) : found;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                mRecentRows.removeAllViews();
+                mRecentEmpty.setVisibility(top.isEmpty() ? View.VISIBLE : View.GONE);
+                String home = TermuxConstants.TERMUX_HOME_DIR_PATH;
+                for (File file : top) {
+                    String path = file.getAbsolutePath();
+                    String rel = path.startsWith(home) ? "~" + path.substring(home.length()) : path;
+                    TextView row = new TextView(this);
+                    row.setText(file.getName() + "\n" + rel);
+                    row.setTextColor(resolveThemeColor(
+                        com.google.android.material.R.attr.colorOnSurface));
+                    row.setTextSize(13);
+                    row.setMaxLines(2);
+                    row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    int pad = (int) (9 * getResources().getDisplayMetrics().density);
+                    row.setPadding(0, pad, 0, pad);
+                    row.setClickable(true);
+                    row.setFocusable(true);
+                    row.setOnClickListener(v -> openRecentFile(file));
+                    mRecentRows.addView(row);
+                }
+            });
+        }, "kaimux-recent-files").start();
+    }
+
+    private void collectRecent(File dir, int depth, List<File> out) {
+        if (depth > 2 || out.size() > 200) return;
+        File[] children = dir.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            if (child.getName().startsWith(".")) continue;
+            if (child.isDirectory()) collectRecent(child, depth + 1, out);
+            else if (child.isFile()) out.add(child);
+        }
+    }
+
+    private void openRecentFile(File file) {
+        String name = file.getName().toLowerCase();
+        boolean text = name.endsWith(".txt") || name.endsWith(".md") || name.endsWith(".json")
+            || name.endsWith(".xml") || name.endsWith(".java") || name.endsWith(".kt")
+            || name.endsWith(".py") || name.endsWith(".js") || name.endsWith(".sh")
+            || name.endsWith(".properties") || name.endsWith(".gradle") || name.endsWith(".toml")
+            || name.endsWith(".yaml") || name.endsWith(".yml") || !name.contains(".");
+        if (text) {
+            Intent intent = new Intent(this, TextEditorActivity.class);
+            intent.putExtra(TextEditorActivity.EXTRA_FILE_PATH, file.getAbsolutePath());
+            startActivity(intent);
+        } else {
+            Intent intent = new Intent(this, FileBrowserActivity.class);
+            File parent = file.getParentFile();
+            intent.putExtra(FileBrowserActivity.EXTRA_START_PATH,
+                parent != null ? parent.getAbsolutePath() : TermuxConstants.TERMUX_HOME_DIR_PATH);
+            startActivity(intent);
         }
     }
 

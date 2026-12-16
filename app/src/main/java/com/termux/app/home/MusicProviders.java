@@ -18,6 +18,8 @@ import java.util.Locale;
 /** Registry and settings for the switchable music providers. */
 public final class MusicProviders {
 
+    public static final String KAIMUX = "kaimux";
+    public static final String SOUNDCLOUD = "soundcloud";
     public static final String LOCAL = "local";
     public static final String NAVIDROME = "navidrome";
     public static final String RADIO = "radio";
@@ -35,12 +37,7 @@ public final class MusicProviders {
     private static final String KEY_MONO_EXPIRES = "monochrome_expires";
 
     private static final MusicProvider LOCAL_PROVIDER = new LocalProvider();
-    private static final MusicProvider NAVIDROME_PROVIDER = new NavidromeProvider();
-    private static final MusicProvider RADIO_PROVIDER = new RadioProvider();
-    private static final MusicProvider JIOSAAVN_PROVIDER = new JioSaavnProvider();
-    private static final MusicProvider AUDIUS_PROVIDER = new AudiusProvider();
-    private static final MusicProvider MONOCHROME_PROVIDER = new MonochromeProvider();
-    private static final MusicProvider OPENVERSE_PROVIDER = new OpenverseProvider();
+    private static final UnifiedMusicProvider UNIFIED_PROVIDER = new UnifiedMusicProvider();
 
     private MusicProviders() {}
 
@@ -48,31 +45,23 @@ public final class MusicProviders {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    /** One catalog only: Monochrome and SoundCloud merged. */
     public static List<MusicProvider> all() {
         List<MusicProvider> providers = new ArrayList<>();
-        providers.add(MONOCHROME_PROVIDER);
-        providers.add(LOCAL_PROVIDER);
-        providers.add(JIOSAAVN_PROVIDER);
-        providers.add(AUDIUS_PROVIDER);
-        providers.add(OPENVERSE_PROVIDER);
-        providers.add(RADIO_PROVIDER);
-        providers.add(NAVIDROME_PROVIDER);
+        providers.add(UNIFIED_PROVIDER);
         return providers;
     }
 
     public static MusicProvider get(String id) {
-        if (NAVIDROME.equals(id)) return NAVIDROME_PROVIDER;
-        if (RADIO.equals(id)) return RADIO_PROVIDER;
-        if (JIOSAAVN.equals(id)) return JIOSAAVN_PROVIDER;
-        if (AUDIUS.equals(id)) return AUDIUS_PROVIDER;
-        if (MONOCHROME.equals(id)) return MONOCHROME_PROVIDER;
-        if (OPENVERSE.equals(id)) return OPENVERSE_PROVIDER;
-        return LOCAL_PROVIDER;
+        return UNIFIED_PROVIDER;
+    }
+
+    public static UnifiedMusicProvider unified() {
+        return UNIFIED_PROVIDER;
     }
 
     public static String activeId(Context context) {
-        String id = prefs(context).getString(KEY_ACTIVE, MONOCHROME);
-        return id == null ? MONOCHROME : id;
+        return KAIMUX;
     }
 
     public static void setActiveId(Context context, String id) {

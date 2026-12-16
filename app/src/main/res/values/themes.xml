@@ -10,59 +10,15 @@
     <style name="Theme.TermuxApp.Light.NoActionBar" parent="Theme.BaseActivity.Light.NoActionBar"/>
 
     <!-- TermuxApp DayNight DarkActionBar theme. -->
+    <!-- Colour comes from the locked Kaimux green m3_* palette in termux-shared
+         (values and values-night). No dynamic colour, no monochrome override:
+         the music screens keep their own dark theme below. -->
     <style name="Theme.TermuxApp.DayNight.DarkActionBar" parent="Theme.BaseActivity.DayNight.DarkActionBar">
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
-        <!-- One monochrome palette for every Kaimux surface, shared with the music UI. -->
-        <item name="colorPrimary">@color/kaimux_music_text</item>
-        <item name="colorOnPrimary">#000000</item>
-        <item name="colorPrimaryContainer">@color/kaimux_music_surface_high</item>
-        <item name="colorOnPrimaryContainer">@color/kaimux_music_text</item>
-        <item name="colorSecondary">@color/kaimux_music_muted</item>
-        <item name="colorOnSecondary">#000000</item>
-        <item name="colorSecondaryContainer">@color/kaimux_music_surface_high</item>
-        <item name="colorOnSecondaryContainer">@color/kaimux_music_text</item>
-        <item name="colorSurface">@color/kaimux_music_surface</item>
-        <item name="colorOnSurface">@color/kaimux_music_text</item>
-        <item name="colorSurfaceVariant">@color/kaimux_music_surface_high</item>
-        <item name="colorOnSurfaceVariant">@color/kaimux_music_muted</item>
-        <item name="colorOutline">@color/kaimux_music_muted</item>
-        <item name="colorOutlineVariant">@color/kaimux_music_line</item>
-        <item name="colorSurfaceContainerHigh">@color/kaimux_music_surface_high</item>
-        <item name="colorSurfaceContainerHighest">#222226</item>
-        <item name="colorSurfaceContainer">@color/kaimux_music_surface</item>
-        <item name="colorSurfaceContainerLow">@color/kaimux_music_bg</item>
-        <item name="android:windowBackground">@color/kaimux_music_bg</item>
-        <!-- Settings and other chrome screens sit on the Material surface, not the terminal. -->
-        <item name="android:statusBarColor">@color/kaimux_music_bg</item>
-        <item name="android:navigationBarColor">@color/kaimux_music_bg</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
     </style>
     <!-- TermuxApp DayNight NoActionBar theme. -->
     <style name="Theme.TermuxApp.DayNight.NoActionBar" parent="Theme.BaseActivity.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/kaimux_music_text</item>
-        <item name="colorOnPrimary">#000000</item>
-        <item name="colorPrimaryContainer">@color/kaimux_music_surface_high</item>
-        <item name="colorOnPrimaryContainer">@color/kaimux_music_text</item>
-        <item name="colorSecondary">@color/kaimux_music_muted</item>
-        <item name="colorOnSecondary">#000000</item>
-        <item name="colorSecondaryContainer">@color/kaimux_music_surface_high</item>
-        <item name="colorOnSecondaryContainer">@color/kaimux_music_text</item>
-        <item name="colorSurface">@color/kaimux_music_surface</item>
-        <item name="colorOnSurface">@color/kaimux_music_text</item>
-        <item name="colorSurfaceVariant">@color/kaimux_music_surface_high</item>
-        <item name="colorOnSurfaceVariant">@color/kaimux_music_muted</item>
-        <item name="colorOutline">@color/kaimux_music_muted</item>
-        <item name="colorOutlineVariant">@color/kaimux_music_line</item>
-        <item name="colorSurfaceContainerHigh">@color/kaimux_music_surface_high</item>
-        <item name="colorSurfaceContainerHighest">#222226</item>
-        <item name="colorSurfaceContainer">@color/kaimux_music_surface</item>
-        <item name="colorSurfaceContainerLow">@color/kaimux_music_bg</item>
-        <item name="android:windowBackground">@color/kaimux_music_bg</item>
-        <item name="android:statusBarColor">@color/kaimux_music_bg</item>
-        <item name="android:navigationBarColor">@color/kaimux_music_bg</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
     </style>
 
 

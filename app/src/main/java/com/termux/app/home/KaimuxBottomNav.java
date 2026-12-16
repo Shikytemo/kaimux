@@ -2,12 +2,23 @@ package com.termux.app.home;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Outline;
 import android.graphics.PorterDuff;
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
@@ -19,8 +30,13 @@ import com.termux.R;
  * Shared icon-only bottom navigation: destinations stay silent until a long
  * press previews their name. Every main page embeds it so navigation is always
  * one tap away.
+ *
+ * The bar is real glass: on Android 12+ it snapshots the content underneath,
+ * downscaled to a quarter, and blurs it with RenderEffect. Refresh is
+ * throttled and the snapshot bitmap is reused, unlike a per-frame full-screen
+ * capture. Below Android 12 it falls back to the translucent dark fill.
  */
-public class KaimuxBottomNav extends LinearLayout {
+public class KaimuxBottomNav extends FrameLayout {
 
     public interface Listener {
         void onNavSelected(int id);
@@ -40,11 +56,24 @@ public class KaimuxBottomNav extends LinearLayout {
 
     private static final int COLOR_ACTIVE = 0xFFF4F4F5;
     private static final int COLOR_IDLE = 0xFFA1A1AA;
+    private static final float SNAPSHOT_SCALE = 0.25f;
+    private static final long REFRESH_MIN_MS = 160;
 
     private final ImageView[] mIcons = new ImageView[IDS.length];
     private final View[] mItems = new View[IDS.length];
+    private final LinearLayout mRow;
+    private final ImageView mBackdrop;
+    private final View mTint;
     private int mActive = R.id.nav_home;
     private Listener mListener;
+    private Bitmap mSnapshot;
+    private long mLastRefresh;
+    private boolean mRefreshing;
+
+    private final ViewTreeObserver.OnPreDrawListener mPreDraw = () -> {
+        refreshBackdrop(false);
+        return true;
+    };
 
     public KaimuxBottomNav(Context context) {
         this(context, null);
@@ -52,30 +81,128 @@ public class KaimuxBottomNav extends LinearLayout {
 
     public KaimuxBottomNav(Context context, AttributeSet attrs) {
         super(context, attrs);
-        setOrientation(HORIZONTAL);
-        setGravity(Gravity.CENTER_VERTICAL);
-        setBackgroundResource(R.drawable.bg_kaimux_nav);
         setElevation(dp(10));
-        setPadding(dp(6), dp(5), dp(6), dp(5));
+        setClipToOutline(true);
+        setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(28));
+            }
+        });
+
+        mBackdrop = new ImageView(context);
+        mBackdrop.setScaleType(ImageView.ScaleType.FIT_XY);
+        addView(mBackdrop, new LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        mTint = new View(context);
+        mTint.setBackgroundResource(R.drawable.bg_kaimux_nav);
+        addView(mTint, new LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        mRow = new LinearLayout(context);
+        mRow.setOrientation(LinearLayout.HORIZONTAL);
+        mRow.setGravity(Gravity.CENTER_VERTICAL);
+        mRow.setPadding(dp(6), dp(5), dp(6), dp(5));
+        addView(mRow, new LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         for (int i = 0; i < IDS.length; i++) addItem(i);
         applyActive();
+    }
+
+    /**
+     * Height comes from the icon row only. The backdrop and tint are
+     * match_parent, so without this the bar would measure itself as tall as
+     * the whole screen.
+     */
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        mRow.measure(widthMeasureSpec,
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        int width = resolveSize(mRow.getMeasuredWidth(), widthMeasureSpec);
+        int height = mRow.getMeasuredHeight();
+        int exactW = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+        int exactH = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+        mBackdrop.measure(exactW, exactH);
+        mTint.measure(exactW, exactH);
+        mRow.measure(exactW, exactH);
+        setMeasuredDimension(width, height);
     }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getViewTreeObserver().addOnPreDrawListener(mPreDraw);
+            post(() -> refreshBackdrop(true));
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        getViewTreeObserver().removeOnPreDrawListener(mPreDraw);
+        super.onDetachedFromWindow();
+    }
+
+    /**
+     * Snapshot only the strip under the bar, at quarter size, at most every
+     * {@link #REFRESH_MIN_MS} ms. The bar hides itself while the root draws
+     * into the offscreen canvas, so it never blurs its own reflection.
+     */
+    private void refreshBackdrop(boolean force) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || mRefreshing) return;
+        int w = getWidth();
+        int h = getHeight();
+        if (w <= 0 || h <= 0) return;
+        long now = SystemClock.uptimeMillis();
+        if (!force && now - mLastRefresh < REFRESH_MIN_MS) return;
+        View root = getRootView();
+        if (root == null || root == this) return;
+        mLastRefresh = now;
+        mRefreshing = true;
+        try {
+            int sw = Math.max(1, Math.round(w * SNAPSHOT_SCALE));
+            int sh = Math.max(1, Math.round(h * SNAPSHOT_SCALE));
+            if (mSnapshot == null || mSnapshot.getWidth() != sw || mSnapshot.getHeight() != sh) {
+                mSnapshot = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
+            }
+            int[] loc = new int[2];
+            int[] rootLoc = new int[2];
+            getLocationOnScreen(loc);
+            root.getLocationOnScreen(rootLoc);
+            Canvas canvas = new Canvas(mSnapshot);
+            canvas.scale(SNAPSHOT_SCALE, SNAPSHOT_SCALE);
+            canvas.translate(-(loc[0] - rootLoc[0]), -(loc[1] - rootLoc[1]));
+            setVisibility(INVISIBLE);
+            root.draw(canvas);
+            setVisibility(VISIBLE);
+            mBackdrop.setImageBitmap(mSnapshot);
+            mBackdrop.setRenderEffect(RenderEffect.createBlurEffect(
+                dp(18), dp(18), Shader.TileMode.CLAMP));
+        } catch (Exception ignored) {
+            setVisibility(VISIBLE);
+        } finally {
+            mRefreshing = false;
+        }
+    }
+
     private void addItem(int index) {
         LinearLayout item = new LinearLayout(getContext());
-        item.setOrientation(HORIZONTAL);
+        item.setOrientation(LinearLayout.HORIZONTAL);
         item.setGravity(Gravity.CENTER);
         item.setPadding(dp(12), dp(12), dp(12), dp(12));
-        item.setLayoutParams(new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        item.setLayoutParams(new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         item.setContentDescription(getContext().getString(LABELS[index]));
 
         ImageView icon = new ImageView(getContext());
         icon.setImageResource(ICONS[index]);
-        icon.setLayoutParams(new LayoutParams(dp(22), dp(22)));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(22), dp(22)));
         item.addView(icon);
 
         final int id = IDS[index];
@@ -84,7 +211,7 @@ public class KaimuxBottomNav extends LinearLayout {
             showNamePreview(v, LABELS[index]);
             return true;
         });
-        addView(item);
+        mRow.addView(item);
 
         mItems[index] = item;
         mIcons[index] = icon;
@@ -108,7 +235,7 @@ public class KaimuxBottomNav extends LinearLayout {
         int y = location[1] - preview.getMeasuredHeight() - dp(8);
 
         PopupWindow popup = new PopupWindow(preview,
-            LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, false);
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false);
         popup.setBackgroundDrawable(new ColorDrawable(0x00000000));
         popup.setOutsideTouchable(true);
         popup.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y);

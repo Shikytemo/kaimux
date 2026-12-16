@@ -249,6 +249,29 @@
 
     <!-- About Preference -->
     <string name="about_preference_title">About</string>
+    <string name="kaimux_about_summary">Version, device info and upstream credits</string>
+    <string name="kaimux_settings_version">Version</string>
+    <string name="kaimux_settings_developer_summary">Kaii · github.com/Shikytemo</string>
+    <string name="kaimux_settings_developer">Developer</string>
+    <string name="kaimux_settings_theme_summary">System, light or dark</string>
+    <string name="kaimux_settings_theme">Theme</string>
+    <string name="kaimux_settings_font_summary">Nerd Fonts with icons for prompts and status lines</string>
+    <string name="kaimux_settings_font">Terminal font</string>
+    <string name="kaimux_mini_volume_up">Volume up</string>
+    <string name="kaimux_mini_volume_down">Volume down</string>
+    <string name="kaimux_mini_stop">Stop music</string>
+    <string name="kaimux_mini_toggle">Play or pause</string>
+    <string name="kaimux_mini_next">Next track</string>
+    <string name="kaimux_mini_prev">Previous track</string>
+    <string name="kaimux_mini_collapse">Minimize or expand player</string>
+    <string name="kaimux_ai_palette_failed">Agnes AI could not answer. Check the key and connection.</string>
+    <string name="kaimux_ai_palette_thinking">Asking Agnes AI...</string>
+    <string name="kaimux_ai_palette_no_key">Set your Agnes API key first</string>
+    <string name="kaimux_ai_palette_run">Insert and run</string>
+    <string name="kaimux_ai_palette_insert">Insert</string>
+    <string name="kaimux_ai_palette_ask">Ask AI</string>
+    <string name="kaimux_ai_palette_hint">Describe what you want to do, e.g. find big files</string>
+    <string name="kaimux_ai_palette">AI command</string>
 
     <!-- Donate Preference -->
     <string name="donate_preference_title">Donate</string>
@@ -262,6 +285,16 @@
     <string name="kaimux_status_github">GitHub off</string>
     <string name="kaimux_hero_title">Your shell, one tap away</string>
     <string name="kaimux_hero_body">A full Linux environment with sessions that keep running while the app is in the background.</string>
+    <string name="kaimux_sessions_eyebrow">SESSIONS</string>
+    <string name="kaimux_sessions_none_title">No session running</string>
+    <string name="kaimux_sessions_none_body">Start a shell. It keeps running while the app is in the background.</string>
+    <plurals name="kaimux_sessions_running">
+        <item quantity="one">%1$d session running</item>
+        <item quantity="other">%1$d sessions running</item>
+    </plurals>
+    <string name="kaimux_sessions_resume">Resume session</string>
+    <string name="kaimux_recent_title">Recent files</string>
+    <string name="kaimux_recent_empty">Nothing edited yet. Files you change in ~/ show up here.</string>
     <string name="kaimux_open_terminal">Open terminal</string>
     <string name="kaimux_open_terminal_desc">Open the terminal workspace with all sessions</string>
     <string name="kaimux_quick_terminal">Terminal</string>
@@ -365,7 +398,7 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
-    <string name="kaimux_files_empty">This folder is empty.</string>
+    <string name="kaimux_files_empty">Nothing here yet.\nNew creates a folder, Upload adds files from your phone.</string>
     <string name="kaimux_files_error">Cannot read this folder.</string>
     <string name="kaimux_files_new">New</string>
     <string name="kaimux_files_new_folder">Folder</string>
@@ -469,6 +502,9 @@ Readable: %4$s · Writable: %5$s</string>
     <string name="kaimux_music_history_empty">Nothing played yet.</string>
     <string name="kaimux_music_downloads_empty">No downloads yet. Tap download in the player.</string>
     <string name="kaimux_music_subtitle">On this device</string>
+    <string name="kaimux_music_more_songs">More songs</string>
+    <string name="kaimux_music_subtitle_radio_label">Live radio stations</string>
+    <string name="kaimux_music_subtitle_streaming">Streaming library</string>
     <string name="kaimux_music_search">Search songs, artists, albums</string>
     <string name="kaimux_music_recently_added">Recently added</string>
     <string name="kaimux_music_suggested_for_you">Suggested for you</string>
@@ -559,6 +595,45 @@ Readable: %4$s · Writable: %5$s</string>
     <string name="kaimux_music_provider_audius">Audius</string>
     <string name="kaimux_music_provider_audius_summary">Free artist catalog, no account</string>
     <string name="kaimux_music_provider_monochrome">Monochrome</string>
+    <string name="kaimux_music_made_for_you">Made for you</string>
+    <string name="kaimux_music_taste_lofi">Lofi</string>
+    <string name="kaimux_music_taste_dangdut">Dangdut</string>
+    <string name="kaimux_music_taste_phonk">Phonk</string>
+    <string name="kaimux_music_taste_breakbeat">Breakbeat</string>
+    <string name="kaimux_music_taste_boxing">Boxing</string>
+    <string name="kaimux_music_taste_dj">DJ</string>
+    <string name="kaimux_music_taste_western">Western</string>
+    <string name="kaimux_music_taste_indo">Indo</string>
+    <string name="kaimux_music_taste_title">Your taste</string>
+    <string name="kaimux_music_ai_save">Save</string>
+    <string name="kaimux_music_ai_base_url">Base URL</string>
+    <string name="kaimux_music_ai_model">Model</string>
+    <string name="kaimux_music_ai_key">Agnes API key</string>
+    <string name="kaimux_music_ai_body">Agnes AI picks artists for Made for you and autoplay radio, adapted to your taste and history. Use your own API key; it stays on this device. Without a key, local recommendations still work.</string>
+    <string name="kaimux_music_ai_title">AI recommendations</string>
+    <string name="kaimux_ai_error">Agnes AI could not be reached. %1$s</string>
+    <string name="kaimux_ai_thinking">Thinking…</string>
+    <string name="kaimux_ai_clear">Clear chat</string>
+    <string name="kaimux_ai_copied">Copied</string>
+    <string name="kaimux_ai_copy">Copy</string>
+    <string name="kaimux_ai_send">Send</string>
+    <string name="kaimux_ai_hint">Ask Agnes AI</string>
+    <string name="kaimux_ai_empty">Ask anything, or pick a mode: terminal commands, error explanations, summaries, translation. The same key powers music recommendations.</string>
+    <string name="kaimux_ai_key_saved">API key saved</string>
+    <string name="kaimux_ai_key_title">Connect your Agnes AI key</string>
+    <string name="kaimux_ai_key_body">One key powers chat, terminal commands, error explanations, summaries, translation and music recommendations. It stays on this device.</string>
+    <string name="kaimux_ai_mode_translate">Translate</string>
+    <string name="kaimux_ai_mode_summary">Summarize</string>
+    <string name="kaimux_ai_mode_error">Explain error</string>
+    <string name="kaimux_ai_mode_terminal">Terminal</string>
+    <string name="kaimux_ai_mode_chat">Chat</string>
+    <string name="kaimux_ai_title">Agnes AI</string>
+    <string name="kaimux_music_unified_error">Music could not be loaded. %1$s</string>
+    <string name="kaimux_music_soundcloud_error">SoundCloud could not be reached. %1$s</string>
+    <string name="kaimux_music_provider_soundcloud_summary">Remixes, DJ sets and independent artists</string>
+    <string name="kaimux_music_provider_soundcloud">SoundCloud</string>
+    <string name="kaimux_music_provider_kaimux_summary">Monochrome FLAC and SoundCloud in one catalog</string>
+    <string name="kaimux_music_provider_kaimux">Kaimux</string>
     <string name="kaimux_music_provider_monochrome_summary">Full-length FLAC, no account</string>
     <string name="kaimux_music_provider_openverse">Openverse</string>
     <string name="kaimux_music_provider_openverse_summary">Creative Commons audio, full tracks</string>
@@ -597,4 +672,36 @@ Readable: %4$s · Writable: %5$s</string>
     <string name="kaimux_music_monochrome_check_later">Not now</string>
     <string name="kaimux_music_empty_remote">Nothing came back from this source. Try another search or switch source.</string>
 
+    <string-array name="kaimux_theme_entries">
+        <item>System</item>
+        <item>Light</item>
+        <item>Dark</item>
+    </string-array>
+    <string-array name="kaimux_theme_values">
+        <item>system</item>
+        <item>false</item>
+        <item>true</item>
+    </string-array>
+    <string-array name="kaimux_font_entries">
+        <item>System monospace</item>
+        <item>JetBrains Mono</item>
+        <item>Fira Code</item>
+        <item>Cascadia Code</item>
+        <item>Meslo LG M</item>
+        <item>Ubuntu Mono</item>
+        <item>Victor Mono</item>
+        <item>Roboto Mono</item>
+        <item>Inconsolata</item>
+    </string-array>
+    <string-array name="kaimux_font_values">
+        <item>system</item>
+        <item>jetbrains-mono</item>
+        <item>fira-code</item>
+        <item>cascadia-code</item>
+        <item>meslo</item>
+        <item>ubuntu-mono</item>
+        <item>victor-mono</item>
+        <item>roboto-mono</item>
+        <item>inconsolata</item>
+    </string-array>
 </resources>

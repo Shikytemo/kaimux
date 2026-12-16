@@ -96,6 +96,13 @@
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
         <activity
+            android:name=".app.home.AiActivity"
+            android:exported="false"
+            android:label="@string/kaimux_ai_title"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Kaimux.Music" />
+
+        <activity
             android:name=".app.home.MusicActivity"
             android:exported="false"
             android:label="@string/kaimux_music_title"

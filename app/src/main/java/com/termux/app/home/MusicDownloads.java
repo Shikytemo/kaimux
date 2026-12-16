@@ -47,6 +47,12 @@ public final class MusicDownloads {
                 } else {
                     String uri = track.uri;
                     if (uri == null || !uri.startsWith("http")) throw new Exception("no source");
+                    if (MusicProviders.SOUNDCLOUD.equals(track.provider)) {
+                        // uri is a transcoding endpoint; only progressive MP3
+                        // can be saved as a file, HLS is stream-only
+                        uri = SoundCloudProvider.resolveStream(app, uri);
+                        if (uri.contains(".m3u8")) throw new Exception("stream only");
+                    }
                     File cached = MusicPlayerService.cachedStreamFile(app, uri);
                     sink = open(app, name);
                     if (cached != null && cached.isFile()) {
@@ -75,7 +81,6 @@ public final class MusicDownloads {
         if (base.length() > 80) base = base.substring(0, 80);
         String extension = ".mp3";
         if (MusicProviders.MONOCHROME.equals(track.provider)) extension = ".flac";
-        else if (MusicProviders.JIOSAAVN.equals(track.provider)) extension = ".m4a";
         return base + extension;
     }
 

@@ -30,6 +30,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -174,6 +177,11 @@ class MusicActivity : AppCompatActivity() {
     private var mNavUrl by mutableStateOf("")
     private var mNavUser by mutableStateOf("")
     private var mNavPass by mutableStateOf("")
+    private var mShowAi by mutableStateOf(false)
+    private var mAiKey by mutableStateOf("")
+    private var mAiModel by mutableStateOf("")
+    private var mAiBaseUrl by mutableStateOf("")
+    private var mTastes by mutableStateOf<Set<String>>(emptySet())
 
     private val mRemoteSearch = Runnable { loadRemote(currentQuery()) }
 
@@ -229,7 +237,7 @@ class MusicActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        mUserName = MusicProviders.prefs(this).getString("profile_name", "") ?: ""
+        mUserName = MusicProviders.prefs(this).getString("profile_name", "Kaii") ?: ""
         mGreeting = greetingForHour()
         setContent { MusicScreen() }
         showState(getString(R.string.kaimux_music_loading), "", false)
@@ -588,7 +596,21 @@ class MusicActivity : AppCompatActivity() {
 
     private fun play(queue: List<Track>, index: Int) {
         if (queue.isEmpty()) return
-        if (MusicProviders.MONOCHROME.equals(queue[0].provider)) {
+        val shuffled = ArrayList<Track>()
+        shuffled.add(queue[index.coerceIn(0, queue.size - 1)])
+        val rest = ArrayList(queue)
+        rest.removeAt(index.coerceIn(0, queue.size - 1))
+        rest.shuffle()
+        shuffled.addAll(rest)
+        playQueue(shuffled, 0)
+    }
+
+    private fun playQueue(queue: List<Track>, index: Int) {
+        val tapped = queue.getOrNull(index)
+        val queueHasMonochrome = queue.any {
+            MusicProviders.MONOCHROME.equals(it.provider)
+        }
+        if (tapped != null && MusicProviders.MONOCHROME.equals(tapped.provider)) {
             // browsing is public, but Monochrome streams need a session: the check
             // runs invisibly first and only shows its screen if Cloudflare wants a tap
             if (MusicProviders.monochromeSession(this).isEmpty()) {
@@ -603,6 +625,9 @@ class MusicActivity : AppCompatActivity() {
                 // renew quietly in the background while this song starts on the held session
                 launchMonochromeCheck(true)
             }
+        }
+        if (queueHasMonochrome && MusicProviders.monochromeSession(this).isEmpty()) {
+            launchMonochromeCheck(true)
         }
         MusicPlayerService.playQueue(this, queue, index)
         openPlayer()
@@ -790,45 +815,18 @@ class MusicActivity : AppCompatActivity() {
     private fun providerLabel(): String =
         MusicProviders.get(MusicProviders.activeId(this)).label(this)
 
-    private fun subtitleText(): String {
-        val providerId = MusicProviders.activeId(this)
-        return when (providerId) {
-            MusicProviders.LOCAL -> getString(R.string.kaimux_music_subtitle)
-            MusicProviders.NAVIDROME -> {
-                val url = MusicProviders.navidromeUrl(this)
-                if (url.isEmpty()) getString(R.string.kaimux_music_subtitle_stream)
-                else url.replaceFirst("^https?://", "")
-            }
-            MusicProviders.JIOSAAVN -> getString(R.string.kaimux_music_subtitle_saavn)
-            MusicProviders.AUDIUS -> getString(R.string.kaimux_music_subtitle_audius)
-            MusicProviders.MONOCHROME -> getString(R.string.kaimux_music_subtitle_monochrome)
-            MusicProviders.OPENVERSE -> getString(R.string.kaimux_music_subtitle_openverse)
-            else -> getString(R.string.kaimux_music_subtitle_radio)
-        }
-    }
+    private fun subtitleText(): String =
+        getString(R.string.kaimux_music_subtitle_streaming)
 
-    private fun recentHeadingText(): String = when (MusicProviders.activeId(this)) {
-        MusicProviders.LOCAL -> getString(R.string.kaimux_music_recently_added)
-        MusicProviders.NAVIDROME -> getString(R.string.kaimux_music_random_picks)
-        MusicProviders.RADIO -> getString(R.string.kaimux_music_top_stations)
-        MusicProviders.MONOCHROME -> getString(R.string.kaimux_music_suggested_for_you)
-        MusicProviders.OPENVERSE -> getString(R.string.kaimux_music_free_music)
-        else -> getString(R.string.kaimux_music_trending_now)
-    }
+    private fun recentHeadingText(): String =
+        getString(R.string.kaimux_music_made_for_you)
 
     private fun songsHeadingText(): String {
         if (mCollection.isNotEmpty()) return collectionTitle()
         val query = currentQuery().trim()
         if (query.isNotEmpty()) return getString(R.string.kaimux_music_results_for, query)
-        val providerId = MusicProviders.activeId(this)
-        return when {
-            MusicProviders.RADIO.equals(providerId) ->
-                getString(R.string.kaimux_music_stations)
-            MusicProviders.LOCAL.equals(providerId) ->
-                getString(R.string.kaimux_music_all_songs)
-            mAll.size >= 12 -> getString(R.string.kaimux_music_more_from, providerLabel())
-            else -> getString(R.string.kaimux_music_songs)
-        }
+        return if (mAll.size >= 12) getString(R.string.kaimux_music_more_songs)
+        else getString(R.string.kaimux_music_songs)
     }
 
     private fun toggleCollection(id: String) {
@@ -886,7 +884,26 @@ class MusicActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------- UI
 
-    @Composable
+    /** iOS-style gloss for music glass surfaces: bright top edge fading down. */
+    private fun glassBrush(): Brush = Brush.verticalGradient(
+        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f))
+    )
+
+    private val glassBorder: Color get() = Color.White.copy(alpha = 0.20f)
+
+    
+private fun Modifier.fadingEdge(): Modifier = drawWithContent {
+    drawContent()
+    val fade = 36.dp.toPx()
+    drawRect(
+        brush = Brush.horizontalGradient(
+            colors = listOf(Color.Transparent, Color(0xFF070907)),
+            startX = size.width - fade, endX = size.width),
+        topLeft = Offset(size.width - fade, 0f),
+        size = Size(fade, size.height))
+}
+
+@Composable
     private fun MusicScreen() {
         @Suppress("UNUSED_EXPRESSION")
         mPlaybackTick
@@ -900,12 +917,27 @@ class MusicActivity : AppCompatActivity() {
                 onSurface = Color.White
             )
         ) {
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF0C120E), Color(0xFF070907), Color(0xFF050705))
+                    )
+                )
+            ) {
+                // Ambient green pool behind the glass surfaces.
+                Box(
+                    Modifier.fillMaxWidth().height(340.dp)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(Color(0xFF2E6B4F).copy(alpha = 0.35f), Color.Transparent)
+                            )
+                        )
+                )
                 Column(Modifier.fillMaxSize()) {
                     TopBar()
                     SearchBar()
-                    ChipsRow()
                     LibraryChips()
+                    ChipsRow()
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         if (mStateVisible) {
                             StateOverlay()
@@ -929,6 +961,7 @@ class MusicActivity : AppCompatActivity() {
             if (mShowSources) SourcesSheet()
             if (mShowNavidrome) NavidromeDialog()
             if (mShowNameDialog) NameDialog()
+            if (mShowAi) AiDialog()
         }
     }
 
@@ -954,11 +987,15 @@ class MusicActivity : AppCompatActivity() {
                 letterSpacing = 1.4.sp,
                 modifier = Modifier.weight(1f).padding(start = 6.dp)
             )
-            IconButton(onClick = { mShowSources = true }) {
+            IconButton(onClick = { openAiDialog() }) {
                 Icon(
-                    painterResource(providerIcon(mProviderId)),
-                    contentDescription = getString(R.string.kaimux_music_sources_title),
-                    tint = Color(0xFFA1A1AA),
+                    painterResource(R.drawable.ic_kaimux_sparkles),
+                    contentDescription = getString(R.string.kaimux_music_ai_title),
+                    tint = if (AgnesAi.isConfigured(this@MusicActivity)) {
+                        Color(0xFF96D5AF)
+                    } else {
+                        Color(0xFFA1A1AA)
+                    },
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -978,9 +1015,9 @@ class MusicActivity : AppCompatActivity() {
         val query = mSearchValue.text
         Row(
             Modifier.fillMaxWidth().height(48.dp).padding(start = 16.dp, top = 6.dp, end = 16.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF1A1A1D))
-                .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(glassBrush())
+                .border(1.dp, glassBorder, RoundedCornerShape(16.dp))
                 .padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1006,11 +1043,7 @@ class MusicActivity : AppCompatActivity() {
                     Box {
                         if (query.isEmpty()) {
                             Text(
-                                text = if (MusicProviders.LOCAL.equals(mProviderId)) {
-                                    getString(R.string.kaimux_music_search)
-                                } else {
-                                    getString(R.string.kaimux_music_search_on, providerLabel())
-                                },
+                                text = getString(R.string.kaimux_music_search),
                                 color = Color(0xFFA1A1AA),
                                 fontSize = 15.sp
                             )
@@ -1043,20 +1076,25 @@ class MusicActivity : AppCompatActivity() {
     private fun ChipsRow() {
         if (currentQuery().trim().isNotEmpty()) return
         if (mRecentChips.isEmpty() && mPopularChips.isEmpty()) return
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 10.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (mRecentChips.isNotEmpty()) {
-                ChipLabel(getString(R.string.kaimux_music_recent_searches))
-                for (term in mRecentChips) SearchChip(term)
-            }
-            if (mPopularChips.isNotEmpty()) {
-                ChipLabel(getString(R.string.kaimux_music_popular_searches))
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            ChipLabel(
+                if (mRecentChips.isNotEmpty()) {
+                    getString(R.string.kaimux_music_recent_searches)
+                } else {
+                    getString(R.string.kaimux_music_popular_searches)
+                }
+            )
+            Row(
+                Modifier.fillMaxWidth().fadingEdge().horizontalScroll(rememberScrollState())
+                    .padding(start = 16.dp, top = 6.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (term in mRecentChips) {
+                    SearchChip(term, R.drawable.ic_kaimux_search)
+                }
                 for (term in mPopularChips) {
                     if (mRecentChips.none { it.equals(term, ignoreCase = true) }) {
-                        SearchChip(term)
+                        SearchChip(term, R.drawable.ic_kaimux_equalizer)
                     }
                 }
             }
@@ -1067,34 +1105,41 @@ class MusicActivity : AppCompatActivity() {
     private fun LibraryChips() {
         if (currentQuery().trim().isNotEmpty()) return
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 6.dp, end = 8.dp),
+            Modifier.fillMaxWidth().fadingEdge().horizontalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 10.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LibraryChip(getString(R.string.kaimux_music_loved), "loved")
-            LibraryChip(getString(R.string.kaimux_music_history), "history")
-            LibraryChip(getString(R.string.kaimux_music_downloads), "downloads")
+            LibraryChip(getString(R.string.kaimux_music_loved), "loved", R.drawable.ic_kaimux_heart)
+            LibraryChip(getString(R.string.kaimux_music_history), "history", R.drawable.ic_kaimux_refresh)
+            LibraryChip(getString(R.string.kaimux_music_downloads), "downloads", R.drawable.ic_kaimux_download)
         }
     }
 
     @Composable
-    private fun LibraryChip(label: String, id: String) {
+    private fun LibraryChip(label: String, id: String, iconRes: Int) {
         val active = mCollection == id
-        Box(
+        Row(
             Modifier.padding(end = 8.dp).clip(RoundedCornerShape(999.dp))
-                .background(if (active) Color.White else Color.White.copy(alpha = 0.08f))
+                .background(if (active) Brush.verticalGradient(listOf(Color.White, Color(0xFFE4E4E7))) else glassBrush())
                 .border(
                     1.dp,
-                    if (active) Color.Transparent else Color(0xFF2A2A2E),
+                    if (active) Color.Transparent else glassBorder,
                     RoundedCornerShape(999.dp)
                 )
                 .clickable { toggleCollection(id) }
                 .defaultMinSize(minHeight = 40.dp)
                 .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.Center
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Icon(
+                painterResource(iconRes),
+                contentDescription = null,
+                tint = if (active) Color(0xFF070708) else Color(0xFFC4C4CC),
+                modifier = Modifier.size(14.dp)
+            )
             Text(
                 text = label.uppercase(),
+                modifier = Modifier.padding(start = 6.dp),
                 color = if (active) Color(0xFF070708) else Color.White,
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
@@ -1107,32 +1152,39 @@ class MusicActivity : AppCompatActivity() {
     private fun ChipLabel(text: String) {
         Text(
             text = text.uppercase(),
-            color = Color(0xFFA1A1AA),
+            color = Color(0xFFC4C4CC),
             fontSize = 10.sp,
             fontFamily = FontFamily.Monospace,
             letterSpacing = 1.sp,
-            modifier = Modifier.padding(start = 4.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+            modifier = Modifier.padding(start = 18.dp, end = 8.dp)
         )
     }
 
     @Composable
-    private fun SearchChip(term: String) {
-        Box(
+    private fun SearchChip(term: String, iconRes: Int) {
+        Row(
             Modifier.padding(end = 8.dp).clip(RoundedCornerShape(999.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(999.dp))
+                .background(glassBrush())
+                .border(1.dp, glassBorder, RoundedCornerShape(999.dp))
                 .clickable {
                     mSearchValue = TextFieldValue(term, selection = androidx.compose.ui.text.TextRange(term.length))
                     commitSearch()
                 }
                 .defaultMinSize(minHeight = 40.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Icon(
+                painterResource(iconRes),
+                contentDescription = null,
+                tint = Color(0xFFC4C4CC),
+                modifier = Modifier.size(14.dp)
+            )
             Text(
                 text = term,
                 color = Color.White,
                 fontSize = 13.sp,
+                modifier = Modifier.padding(start = 6.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1144,14 +1196,18 @@ class MusicActivity : AppCompatActivity() {
         val showCards = cardsVisible()
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp)
+            contentPadding = PaddingValues(
+                bottom = if (mMiniTrack != null) 176.dp else 32.dp
+            )
         ) {
             item {
                 Column(Modifier.fillMaxWidth()) {
                     Text(
                         text = greetingLine(),
                         color = Color.White,
-                        fontSize = 24.sp,
+                        fontSize = 20.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.fillMaxWidth()
                             .clickable {
@@ -1184,8 +1240,8 @@ class MusicActivity : AppCompatActivity() {
                         )
                         Box(
                             Modifier.clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(999.dp))
+                                .background(glassBrush())
+                                .border(1.dp, glassBorder, RoundedCornerShape(999.dp))
                                 .clickable {
                                     if (currentQuery().trim().isEmpty() && mCardTracks.isNotEmpty()) {
                                         play(mCardTracks, 0)
@@ -1264,13 +1320,13 @@ class MusicActivity : AppCompatActivity() {
     @Composable
     private fun RecentCard(track: Track, onClick: () -> Unit) {
         Column(
-            Modifier.width(137.dp).clip(RoundedCornerShape(18.dp))
-                .background(Color(0xFF1A1A1D))
-                .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(18.dp))
+            Modifier.width(137.dp).clip(RoundedCornerShape(14.dp))
+                .background(glassBrush())
+                .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
                 .clickable(onClick = onClick)
         ) {
             Box(Modifier.size(137.dp)) {
-                TrackArt(track, Modifier.fillMaxSize(), RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp), iconSize = 56.dp)
+                TrackArt(track, Modifier.fillMaxSize(), RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp), iconSize = 56.dp)
                 if (track.durationMs > 0) {
                     Box(
                         Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
@@ -1434,9 +1490,9 @@ class MusicActivity : AppCompatActivity() {
             verticalArrangement = Arrangement.Center
         ) {
             Box(
-                Modifier.size(72.dp).clip(RoundedCornerShape(18.dp))
+                Modifier.size(72.dp).clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFF1A1A1D))
-                    .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(18.dp))
+                    .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(14.dp))
                     .padding(18.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -1474,7 +1530,7 @@ class MusicActivity : AppCompatActivity() {
             if (action != null) {
                 Button(
                     onClick = { onStateAction() },
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF2A2A2E),
                         contentColor = Color.White
@@ -1548,9 +1604,13 @@ class MusicActivity : AppCompatActivity() {
     private fun MiniPlayer(track: Track, modifier: Modifier = Modifier) {
         Row(
             modifier.fillMaxWidth().padding(12.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xF2111113))
-                .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xE62A2C30), Color(0xD9141517))
+                    )
+                )
+                .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
                 .clickable { openPlayer() }
                 .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1610,7 +1670,7 @@ class MusicActivity : AppCompatActivity() {
         ModalBottomSheet(
             onDismissRequest = { mShowSources = false },
             sheetState = sheetState,
-            containerColor = Color(0xFF111113)
+            containerColor = Color(0xF216181A)
         ) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -1686,6 +1746,116 @@ class MusicActivity : AppCompatActivity() {
                 Spacer(Modifier.size(20.dp))
             }
         }
+    }
+
+
+    private fun openAiDialog() {
+        mAiKey = AgnesAi.apiKey(this)
+        mAiModel = AgnesAi.model(this)
+        mAiBaseUrl = AgnesAi.baseUrl(this)
+        mTastes = AgnesAi.tastes(this)
+        mShowAi = true
+    }
+
+    private fun saveAiDialog() {
+        AgnesAi.saveSettings(this, mAiKey, mAiModel, mAiBaseUrl)
+        AgnesAi.saveTastes(this, mTastes)
+        mShowAi = false
+        rescan()
+    }
+
+    private fun tasteLabel(id: String): String = getString(
+        when (id) {
+            "indo" -> R.string.kaimux_music_taste_indo
+            "western" -> R.string.kaimux_music_taste_western
+            "dj" -> R.string.kaimux_music_taste_dj
+            "boxing" -> R.string.kaimux_music_taste_boxing
+            "breakbeat" -> R.string.kaimux_music_taste_breakbeat
+            "phonk" -> R.string.kaimux_music_taste_phonk
+            "dangdut" -> R.string.kaimux_music_taste_dangdut
+            else -> R.string.kaimux_music_taste_lofi
+        }
+    )
+
+    @Composable
+    private fun AiDialog() {
+        AlertDialog(
+            onDismissRequest = { mShowAi = false },
+            title = { Text(getString(R.string.kaimux_music_ai_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(
+                        text = getString(R.string.kaimux_music_ai_body),
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                    Text(
+                        text = getString(R.string.kaimux_music_taste_title),
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    for (row in AgnesAi.TASTE_IDS.toList().chunked(3)) {
+                        Row(Modifier.padding(bottom = 8.dp)) {
+                            for (id in row) {
+                                val active = mTastes.contains(id)
+                                Box(
+                                    Modifier.padding(end = 8.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (active) Color(0xFF2E6B4F)
+                                            else Color(0xFF3A3A40)
+                                        )
+                                        .clickable {
+                                            mTastes = if (active) mTastes - id
+                                            else mTastes + id
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = tasteLabel(id),
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = mAiKey,
+                        onValueChange = { mAiKey = it },
+                        label = { Text(getString(R.string.kaimux_music_ai_key)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                    OutlinedTextField(
+                        value = mAiModel,
+                        onValueChange = { mAiModel = it },
+                        label = { Text(getString(R.string.kaimux_music_ai_model)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                    OutlinedTextField(
+                        value = mAiBaseUrl,
+                        onValueChange = { mAiBaseUrl = it },
+                        label = { Text(getString(R.string.kaimux_music_ai_base_url)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { saveAiDialog() }) {
+                    Text(getString(R.string.kaimux_music_ai_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { mShowAi = false }) {
+                    Text(getString(android.R.string.cancel))
+                }
+            }
+        )
     }
 
     @Composable

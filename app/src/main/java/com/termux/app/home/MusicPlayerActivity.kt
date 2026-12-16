@@ -697,7 +697,7 @@ class MusicPlayerActivity : AppCompatActivity() {
     private fun CoverArt(side: androidx.compose.ui.unit.Dp) {
         val bitmap = mCover
         Box(
-            Modifier.size(side).clip(RoundedCornerShape(22.dp))
+            Modifier.size(side).clip(RoundedCornerShape(16.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF3A3A40), Color(0xFF121214)))),
             contentAlignment = Alignment.Center
         ) {
@@ -828,9 +828,9 @@ class MusicPlayerActivity : AppCompatActivity() {
     @Composable
     private fun LyricsPanel() {
         Column(
-            Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp))
+            Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
                 .background(Color.Black.copy(alpha = 0.82f))
-                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
                 .padding(top = 14.dp)
         ) {
             Row(

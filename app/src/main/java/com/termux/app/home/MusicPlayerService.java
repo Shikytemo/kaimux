@@ -107,6 +107,8 @@ public class MusicPlayerService extends Service {
     private boolean mForeground;
     private String mArtworkKey = "";
     private boolean mPausedByFocus;
+    private boolean mRadioLoading;
+    private String mRadioSeedKey = "";
 
     private final AudioManager.OnAudioFocusChangeListener mFocusListener = change -> {
         if (change == AudioManager.AUDIOFOCUS_LOSS) {
@@ -477,9 +479,47 @@ public class MusicPlayerService extends Service {
             }
         }
         mCacheExecutor.execute(() -> MusicHistory.record(getApplicationContext(), track));
-        ensurePlayer();
+        // Spotify-style autoplay: reaching the last queued track quietly
+        // extends the queue with radio picks so playback never just stops.
+        if (mIndex == mTracks.size() - 1 && mRepeat == REPEAT_OFF && !mShuffle) {
+            prefetchRadio(track);
+        }
+        if (MusicProviders.SOUNDCLOUD.equals(track.provider)) {
+            // the uri is a transcoding endpoint; resolve the expiring stream
+            // url off the main thread, then start if still on this track
+            final int playIndex = mIndex;
+            final String transcoding = track.uri;
+            updateSession();
+            updateNotification();
+            notifyListeners();
+            mCacheExecutor.execute(() -> {
+                try {
+                    String stream = SoundCloudProvider.resolveStream(
+                        getApplicationContext(), transcoding);
+                    mHandler.post(() -> {
+                        if (mIndex == playIndex && mPlayWhenReady) {
+                            startPlayback(track, stream, false);
+                        }
+                    });
+                } catch (Exception e) {
+                    mHandler.post(() -> {
+                        if (mIndex == playIndex) {
+                            mLastError = getString(R.string.kaimux_music_playback_error);
+                            playNext(true);
+                        }
+                    });
+                }
+            });
+            return;
+        }
         File cached = cacheFileFor(track.uri);
         boolean fromCache = cached != null && cached.exists();
+        startPlayback(track, fromCache ? cached.getAbsolutePath() : track.uri, fromCache);
+        if (!fromCache && cached != null) cacheStream(track.uri, cached);
+    }
+
+    private void startPlayback(Track track, String uri, boolean fromCache) {
+        ensurePlayer();
         try {
             mPlayer.reset();
             mPlayer.setAudioAttributes(new AudioAttributes.Builder()
@@ -487,12 +527,11 @@ public class MusicPlayerService extends Service {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build());
             if (fromCache) {
-                mPlayer.setDataSource(cached.getAbsolutePath());
+                mPlayer.setDataSource(uri);
             } else {
-                mPlayer.setDataSource(this, Uri.parse(track.uri));
+                mPlayer.setDataSource(this, Uri.parse(uri));
             }
             mPlayer.prepareAsync();
-            if (!fromCache && cached != null) cacheStream(track.uri, cached);
         } catch (Exception e) {
             mPrepared = false;
             mPlayWhenReady = false;
@@ -501,6 +540,32 @@ public class MusicPlayerService extends Service {
         updateSession();
         updateNotification();
         notifyListeners();
+    }
+
+    /** Append radio picks after the seed track, once per seed. */
+    private void prefetchRadio(Track seed) {
+        if (mRadioLoading || seed == null) return;
+        String seedKey = seed.stableKey();
+        if (seedKey.equals(mRadioSeedKey)) return;
+        mRadioSeedKey = seedKey;
+        mRadioLoading = true;
+        java.util.Set<String> exclude = new java.util.HashSet<>();
+        for (Track queued : mTracks) exclude.add(queued.stableKey());
+        mCacheExecutor.execute(() -> {
+            try {
+                List<Track> radio = MusicProviders.unified()
+                    .radio(getApplicationContext(), seed, exclude);
+                mHandler.post(() -> {
+                    mRadioLoading = false;
+                    if (!radio.isEmpty()) {
+                        mTracks.addAll(radio);
+                        notifyListeners();
+                    }
+                });
+            } catch (Exception ignored) {
+                mHandler.post(() -> mRadioLoading = false);
+            }
+        });
     }
 
     public void playNext(boolean fromUser) {
@@ -604,10 +669,10 @@ public class MusicPlayerService extends Service {
             mPlayWhenReady = false;
             mLastError = getString(R.string.kaimux_music_playback_error);
             mErrorStreak++;
-            // one retry of the same track, then move on; give up after a short run
-            if (mErrorStreak <= 2 && mIndex >= 0 && mIndex < mTracks.size()) {
-                playIndex(mIndex);
-            } else if (mErrorStreak < 5 && mTracks.size() > 1) {
+            // never retry the same track: a stream MediaPlayer rejects will
+            // reject again, and retrying reads as the queue stalling. Skip
+            // forward, giving up only after a long run of failures.
+            if (mErrorStreak < 10 && mIndex + 1 < mTracks.size()) {
                 playNext(true);
             } else {
                 updateSession();

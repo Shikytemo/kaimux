@@ -16,19 +16,27 @@
         android:layout_marginVertical="0dp"
         android:orientation="vertical">
 
-        <!-- Session rail. A dedicated row keeps every terminal line visible. -->
+        <!-- Dynamic navbar: session rail with a room inside for the
+             music island, which expands the panel when a track plays. -->
+        <LinearLayout
+            android:id="@+id/dynamic_navbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_alignParentTop="true"
+            android:layout_marginHorizontal="5dp"
+            android:layout_marginTop="6dp"
+            android:animateLayoutChanges="true"
+            android:background="@drawable/bg_glass_panel"
+            android:elevation="4dp"
+            android:orientation="vertical"
+            android:padding="3dp">
+
         <LinearLayout
             android:id="@+id/session_rail"
             android:layout_width="match_parent"
             android:layout_height="48dp"
-            android:layout_alignParentTop="true"
-            android:layout_marginHorizontal="5dp"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/bg_glass_panel"
-            android:elevation="4dp"
             android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="3dp">
+            android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/session_rail_home_button"
@@ -103,6 +111,17 @@
             </HorizontalScrollView>
 
             <ImageButton
+                android:id="@+id/session_rail_ai_button"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/kaimux_ai_palette"
+                android:padding="11dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_kaimux_sparkles"
+                app:tint="?attr/colorPrimary" />
+
+            <ImageButton
                 android:id="@+id/session_rail_music_button"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
@@ -125,12 +144,161 @@
                 app:tint="?attr/colorOnSurface" />
         </LinearLayout>
 
+            <View
+                android:id="@+id/terminal_mini_divider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginHorizontal="12dp"
+                android:background="@color/termux_glass_border"
+                android:visibility="gone" />
+
+            <!-- Music dynamic island: black pill under the session rail.
+                 Collapsed shows artwork, title and play/pause; tap expands. -->
+            <LinearLayout
+                android:id="@+id/terminal_mini_player"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:animateLayoutChanges="true"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:paddingStart="10dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="6dp"
+                android:paddingBottom="6dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/terminal_mini_main_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/terminal_mini_art"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:contentDescription="@null"
+                        android:scaleType="centerCrop"
+                        android:src="@drawable/ic_kaimux_music_note" />
+
+                    <LinearLayout
+                        android:id="@+id/terminal_mini_text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/terminal_mini_title"
+                            android:layout_width="150dp"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/terminal_mini_artist"
+                            android:layout_width="150dp"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <ImageButton
+                        android:id="@+id/terminal_mini_toggle"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/kaimux_mini_toggle"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_kaimux_pause"
+                        app:tint="?attr/colorPrimary" />
+
+                    <ImageButton
+                        android:id="@+id/terminal_mini_next"
+                        android:layout_width="36dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/kaimux_mini_next"
+                        android:padding="9dp"
+                        android:src="@drawable/ic_kaimux_next"
+                        app:tint="?attr/colorOnSurface" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/terminal_mini_expanded"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <ImageButton
+                        android:id="@+id/terminal_mini_volume_down"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/kaimux_mini_volume_down"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_kaimux_volume"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+
+                    <ImageButton
+                        android:id="@+id/terminal_mini_prev"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/kaimux_mini_prev"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_kaimux_prev"
+                        app:tint="?attr/colorOnSurface" />
+
+                    <ImageButton
+                        android:id="@+id/terminal_mini_volume_up"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/kaimux_mini_volume_up"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_kaimux_volume"
+                        app:tint="?attr/colorOnSurface" />
+
+                    <ImageButton
+                        android:id="@+id/terminal_mini_stop"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/kaimux_mini_stop"
+                        android:padding="12dp"
+                        android:src="@drawable/ic_kaimux_stop"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+
+                    <ImageButton
+                        android:id="@+id/terminal_mini_open"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/kaimux_nav_music"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_kaimux_music_note"
+                        app:tint="?attr/colorPrimary" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
         <androidx.drawerlayout.widget.DrawerLayout
             android:id="@+id/drawer_layout"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_above="@+id/terminal_toolbar_container"
-            android:layout_below="@+id/session_rail">
+            android:layout_below="@id/dynamic_navbar">
 
             <com.termux.view.TerminalView
                 android:id="@+id/terminal_view"

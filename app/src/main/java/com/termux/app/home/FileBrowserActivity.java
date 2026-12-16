@@ -200,8 +200,11 @@ public class FileBrowserActivity extends AppCompatActivity {
         });
 
         mPath.setText(displayPath(dir));
+        long free = mCurrentDir.getFreeSpace();
+        long total = mCurrentDir.getTotalSpace();
         mCount.setText(getResources().getQuantityString(
             R.plurals.kaimux_files_count, mFiles.size(), mFiles.size()));
+        mCount.append(" \u00b7 " + android.text.format.Formatter.formatShortFileSize(this, free) + " free of " + android.text.format.Formatter.formatShortFileSize(this, total));
         mAdapter.notifyDataSetChanged();
         mList.setSelection(0);
 

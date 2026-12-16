@@ -74,11 +74,11 @@
      Frosted chrome surfaces. Neutral so they sit on top of any dynamic Material 3
      palette. See DESIGN.md for the R-10 owner override.
     -->
-    <color name="termux_glass_surface">#DEFFFFFF</color>
-    <color name="termux_glass_surface_strong">#F2FFFFFF</color>
+    <color name="termux_glass_surface">#ADFFFFFF</color>
+    <color name="termux_glass_surface_strong">#D1FFFFFF</color>
     <color name="termux_glass_key">#FFFFFFFF</color>
     <color name="termux_glass_input">#F7FFFFFF</color>
-    <color name="termux_glass_border">#24000000</color>
+    <color name="termux_glass_border">#332E6B4F</color>
     <color name="termux_glass_highlight">#80FFFFFF</color>
     <color name="termux_glass_scrim">#66000000</color>
 </resources>

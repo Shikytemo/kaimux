@@ -3,14 +3,14 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
+    android:background="@drawable/bg_kaimux_ambient"
     android:orientation="vertical">
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/files_toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        android:background="?attr/colorSurface"
+        android:background="@android:color/transparent"
         app:navigationIcon="@drawable/ic_kaimux_arrow_back"
         app:navigationIconTint="?attr/colorOnSurface"
         app:title="@string/kaimux_files_browser_title"
@@ -54,7 +54,7 @@
         android:layout_marginEnd="12dp"
         android:layout_weight="1">
 
-        <com.google.android.material.card.MaterialCardView
+        <com.termux.app.home.KaimuxGlassCard
             style="@style/Widget.Kaimux.GlassCard"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -69,8 +69,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:clipToPadding="false"
-                    android:divider="@null"
-                    android:dividerHeight="0dp"
+                    android:divider="@drawable/bg_kaimux_divider"
+                    android:dividerHeight="1dp"
                     android:paddingTop="4dp"
                     android:paddingBottom="8dp"
                     android:scrollbars="none" />
@@ -85,11 +85,13 @@
                     android:visibility="gone">
 
                     <ImageView
-                        android:layout_width="36dp"
-                        android:layout_height="36dp"
+                        android:layout_width="56dp"
+                        android:layout_height="56dp"
+                        android:background="@drawable/bg_kaimux_icon_circle"
                         android:contentDescription="@null"
+                        android:padding="14dp"
                         android:src="@drawable/ic_kaimux_folder"
-                        android:tint="?attr/colorOnSurfaceVariant" />
+                        android:tint="?attr/colorPrimary" />
 
                     <TextView
                         android:id="@+id/files_empty_text"
@@ -102,7 +104,7 @@
                         android:textSize="13sp" />
                 </LinearLayout>
             </FrameLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </com.termux.app.home.KaimuxGlassCard>
 
         <ProgressBar
             android:id="@+id/files_progress"
@@ -148,5 +150,5 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:layout_marginEnd="8dp"
-        android:layout_marginBottom="8dp" />
+        android:layout_marginBottom="8dp"  />
 </LinearLayout>

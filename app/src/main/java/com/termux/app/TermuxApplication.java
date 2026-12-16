@@ -4,7 +4,6 @@ import android.app.Application;
 import android.content.Context;
 
 import com.termux.BuildConfig;
-import com.google.android.material.color.DynamicColors;
 import com.termux.shared.errors.Error;
 import com.termux.shared.logger.Logger;
 import com.termux.shared.termux.TermuxBootstrap;
@@ -25,11 +24,12 @@ public class TermuxApplication extends Application {
     public void onCreate() {
         super.onCreate();
 
-        // Apply the device wallpaper palette to Material 3 activities on Android 12+.
-        // Devices without dynamic color keep the tonal green palette from themes.xml.
-        DynamicColors.applyToActivitiesIfAvailable(this);
+        // Brand colour is locked to the Kaimux green tonal palette (m3_* in
+        // termux-shared). DynamicColors is deliberately not applied: wallpaper
+        // palettes replaced the brand colour on every device. See DESIGN.md.
 
         Context context = getApplicationContext();
+
 
         // Set crash handler for the app
         TermuxCrashUtils.setDefaultCrashHandler(this);

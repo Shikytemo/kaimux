@@ -125,7 +125,7 @@
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="11sp" />
 
-            <com.google.android.material.card.MaterialCardView
+            <com.termux.app.home.KaimuxGlassCard
                 style="@style/Widget.Kaimux.GlassCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -154,7 +154,7 @@
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="12sp" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            </com.termux.app.home.KaimuxGlassCard>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 </LinearLayout>
