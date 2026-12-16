@@ -292,5 +292,9 @@ public class KaimuxBottomNav extends FrameLayout {
         Intent intent = new Intent(context, target);
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         context.startActivity(intent);
+        // Instant tab switch, like a web hash route: no transition.
+        if (context instanceof android.app.Activity) {
+            ((android.app.Activity) context).overridePendingTransition(0, 0);
+        }
     }
 }

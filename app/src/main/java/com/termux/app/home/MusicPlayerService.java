@@ -13,7 +13,6 @@ import android.graphics.Bitmap;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
-import android.media.MediaPlayer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
@@ -93,7 +92,7 @@ public class MusicPlayerService extends Service {
     private final Random mRandom = new Random();
     private final Handler mHandler = new Handler(Looper.getMainLooper());
 
-    private MediaPlayer mPlayer;
+    private androidx.media3.exoplayer.ExoPlayer mPlayer;
     private MediaSession mSession;
     private AudioManager mAudioManager;
     private NotificationManager mNotificationManager;
@@ -121,7 +120,7 @@ public class MusicPlayerService extends Service {
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
             try {
                 if (mPlayer != null && mPrepared) {
-                    mPlayer.setVolume(0.25f, 0.25f);
+                    mPlayer.setVolume(0.25f);
                     mDucked = true;
                 }
             } catch (Exception ignored) {}
@@ -129,7 +128,7 @@ public class MusicPlayerService extends Service {
             if (mDucked) {
                 mDucked = false;
                 try {
-                    if (mPlayer != null && mPrepared) mPlayer.setVolume(1f, 1f);
+                    if (mPlayer != null && mPrepared) mPlayer.setVolume(1f);
                 } catch (Exception ignored) {}
             }
             if (mPausedByFocus) {
@@ -395,7 +394,7 @@ public class MusicPlayerService extends Service {
 
     public int getPosition() {
         try {
-            return mPrepared ? mPlayer.getCurrentPosition() : 0;
+            return mPrepared ? (int) mPlayer.getCurrentPosition() : 0;
         } catch (Exception e) {
             return 0;
         }
@@ -406,7 +405,7 @@ public class MusicPlayerService extends Service {
         if (mPlayer != null && mPrepared && !mDurationResolved) {
             mDurationResolved = true;
             try {
-                int duration = mPlayer.getDuration();
+                int duration = (int) mPlayer.getDuration();
                 if (duration > 0) mKnownDurationMs = duration;
             } catch (Exception ignored) {}
         }
@@ -434,7 +433,7 @@ public class MusicPlayerService extends Service {
         if (mPrepared) {
             requestFocus();
             try {
-                mPlayer.start();
+                mPlayer.play();
             } catch (Exception e) {
                 return;
             }
@@ -487,6 +486,9 @@ public class MusicPlayerService extends Service {
         if (MusicProviders.SOUNDCLOUD.equals(track.provider)) {
             // the uri is a transcoding endpoint; resolve the expiring stream
             // url off the main thread, then start if still on this track
+            // Previous track stops now, not after the stream resolves.
+            if (mPlayer != null) { mPlayer.stop(); mPlayer.clearMediaItems(); }
+            mPrepared = false;
             final int playIndex = mIndex;
             final String transcoding = track.uri;
             updateSession();
@@ -521,17 +523,12 @@ public class MusicPlayerService extends Service {
     private void startPlayback(Track track, String uri, boolean fromCache) {
         ensurePlayer();
         try {
-            mPlayer.reset();
-            mPlayer.setAudioAttributes(new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build());
-            if (fromCache) {
-                mPlayer.setDataSource(uri);
-            } else {
-                mPlayer.setDataSource(this, Uri.parse(uri));
-            }
-            mPlayer.prepareAsync();
+            mPlayer.stop();
+            mPlayer.clearMediaItems();
+            mPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(
+                fromCache ? Uri.fromFile(new File(uri)) : Uri.parse(uri)));
+            mPlayer.setPlayWhenReady(mPlayWhenReady);
+            mPlayer.prepare();
         } catch (Exception e) {
             mPrepared = false;
             mPlayWhenReady = false;
@@ -641,52 +638,54 @@ public class MusicPlayerService extends Service {
 
     private void ensurePlayer() {
         if (mPlayer != null) return;
-        mPlayer = new MediaPlayer();
-        mPlayer.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
-        mPlayer.setOnPreparedListener(player -> {
-            mPrepared = true;
-            mDurationResolved = true;
-            mErrorStreak = 0;
-            mLastError = "";
-            try {
-                int duration = player.getDuration();
-                if (duration > 0) mKnownDurationMs = duration;
-            } catch (Exception ignored) {}
-            if (mPlayWhenReady) {
-                requestFocus();
-                try {
-                    player.start();
-                    startTicker();
-                } catch (Exception ignored) {}
-            }
-            updateSession();
-            updateNotification();
-            notifyListeners();
-        });
-        mPlayer.setOnCompletionListener(player -> playNext(false));
-        mPlayer.setOnErrorListener((player, what, extra) -> {
-            mPrepared = false;
-            mPlayWhenReady = false;
-            mLastError = getString(R.string.kaimux_music_playback_error);
-            mErrorStreak++;
-            // never retry the same track: a stream MediaPlayer rejects will
-            // reject again, and retrying reads as the queue stalling. Skip
-            // forward, giving up only after a long run of failures.
-            if (mErrorStreak < 10 && mIndex + 1 < mTracks.size()) {
-                playNext(true);
-            } else {
+        mPlayer = new androidx.media3.exoplayer.ExoPlayer.Builder(this)
+            .setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                .build(), true)
+            .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
+            .build();
+        mPlayer.addListener(new androidx.media3.common.Player.Listener() {
+            @Override
+            public void onPlaybackStateChanged(int state) {
+                if (state == androidx.media3.common.Player.STATE_READY) {
+                    mPrepared = true;
+                    mDurationResolved = true;
+                    mErrorStreak = 0;
+                    mLastError = "";
+                    long duration = mPlayer.getDuration();
+                    if (duration > 0) mKnownDurationMs = (int) duration;
+                    if (mPlayWhenReady) startTicker();
+                } else if (state == androidx.media3.common.Player.STATE_ENDED) {
+                    playNext(false);
+                    return;
+                }
                 updateSession();
                 updateNotification();
                 notifyListeners();
             }
-            return true;
+
+            @Override
+            public void onPlayerError(androidx.media3.common.PlaybackException error) {
+                mPrepared = false;
+                mLastError = getString(R.string.kaimux_music_playback_error);
+                mErrorStreak++;
+                if (mErrorStreak < 3 && mIndex + 1 < mTracks.size()) {
+                    playNext(true);
+                } else {
+                    mPlayWhenReady = false;
+                    updateSession();
+                    updateNotification();
+                    notifyListeners();
+                }
+            }
         });
     }
 
     private void releasePlayer() {
         try {
             if (mPlayer != null) {
-                mPlayer.reset();
+                mPlayer.stop();
                 mPlayer.release();
             }
         } catch (Exception ignored) {}
