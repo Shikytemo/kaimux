@@ -14,588 +14,585 @@
 <resources>
 
     <string name="application_name">&TERMUX_APP_NAME;</string>
-    <string name="shared_user_label">&TERMUX_APP_NAME; user</string>
+    <string name="shared_user_label">Pengguna &TERMUX_APP_NAME;</string>
 
 
 
     <!-- Termux RUN_COMMAND permission -->
-    <string name="permission_run_command_label">Run commands in &TERMUX_APP_NAME; environment</string>
-    <string name="permission_run_command_description">execute arbitrary commands within &TERMUX_APP_NAME;
-        environment and access files</string>
+    <string name="permission_run_command_label">Jalankan perintah di lingkungan &TERMUX_APP_NAME;</string>
+    <string name="permission_run_command_description">menjalankan perintah apa pun di lingkungan &TERMUX_APP_NAME; dan mengakses file</string>
 
 
 
     <!-- Termux Bootstrap Packages Installation -->
-    <string name="bootstrap_installer_body">Installing bootstrap packages…</string>
-    <string name="bootstrap_error_title">Unable to install bootstrap</string>
-    <string name="bootstrap_error_body">&TERMUX_APP_NAME; was unable to install the bootstrap packages.</string>
-    <string name="bootstrap_error_abort">Abort</string>
-    <string name="bootstrap_error_try_again">Try again</string>
-    <string name="bootstrap_error_not_primary_user_message">&TERMUX_APP_NAME; can only be run as the primary user.
-        \nBootstrap binaries compiled for &TERMUX_APP_NAME; have hardcoded $PREFIX path and cannot be installed
-        under any path other than:\n%1$s.</string>
-    <string name="bootstrap_error_installed_on_portable_sd">&TERMUX_APP_NAME; cannot be installed on
-        portable/external/removable sd card on your device.
-        \nBootstrap binaries compiled for &TERMUX_APP_NAME; have hardcoded $PREFIX path and cannot be installed
-        under any path other than:\n%1$s.</string>
+    <string name="bootstrap_installer_body">Menyiapkan Linux di HP-mu…</string>
+    <string name="bootstrap_error_title">Penyiapan belum selesai</string>
+    <string name="bootstrap_error_body">&TERMUX_APP_NAME; belum bisa memasang paket Linux-nya. Internetnya mungkin putus di tengah jalan, atau ruang penyimpanan kurang. Tidak ada yang rusak — coba lagi, &TERMUX_APP_NAME; lanjut dari yang sudah terunduh.</string>
+    <string name="bootstrap_error_abort">Tutup</string>
+    <string name="bootstrap_error_try_again">Coba lagi</string>
+    <string name="bootstrap_error_not_primary_user_message">&TERMUX_APP_NAME; hanya bisa jalan sebagai pengguna utama.\nBinary bootstrap &TERMUX_APP_NAME; punya jalur $PREFIX tetap dan hanya bisa dipasang di:\n%1$s.</string>
+    <string name="bootstrap_error_installed_on_portable_sd">&TERMUX_APP_NAME; tidak bisa dipasang di kartu SD portabel atau eksternal di perangkatmu.\nBinary bootstrap &TERMUX_APP_NAME; punya jalur $PREFIX tetap dan hanya bisa dipasang di:\n%1$s.</string>
 
 
 
     <!-- Terminal Sidebar and Shortcuts -->
-    <string name="title_sessions">Sessions</string>
-    <string name="action_open_session_list">Open session list</string>
+    <string name="title_sessions">Sesi</string>
+    <string name="action_open_session_list">Buka daftar sesi</string>
     <plurals name="session_count">
-        <item quantity="one">%d session</item>
-        <item quantity="other">%d sessions</item>
+        <item quantity="one">%d sesi</item>
+        <item quantity="other">%d sesi</item>
     </plurals>
-    <string name="session_rail_starting">Starting session</string>
-    <string name="no_sessions">No sessions</string>
-    <string name="msg_no_sessions">No sessions yet.\nStart one with New session.</string>
-    <string name="session_chip_description">%1$s, session %2$d</string>
-    <string name="session_default_name">Session %1$d</string>
-    <string name="msg_session_rename_hint">Long press a session to rename it</string>
+    <string name="session_rail_starting">Memulai sesi</string>
+    <string name="no_sessions">Belum ada sesi</string>
+    <string name="msg_no_sessions">Belum ada sesi.\nMulai dengan Sesi baru.</string>
+    <string name="session_chip_description">%1$s, sesi %2$d</string>
+    <string name="session_default_name">Sesi %1$d</string>
+    <string name="msg_session_rename_hint">Tekan lama sesi untuk mengganti namanya</string>
 
-    <string name="action_new_session">New session</string>
-    <string name="action_new_session_failsafe">Failsafe</string>
-    <string name="title_max_terminals_reached">Max terminals reached</string>
-    <string name="msg_max_terminals_reached">Close down existing ones before creating new.</string>
+    <string name="action_new_session">Sesi baru</string>
+    <string name="action_new_session_failsafe">Sesi aman</string>
+    <string name="title_max_terminals_reached">Sesi sudah penuh</string>
+    <string name="msg_max_terminals_reached">Tutup sesi yang ada dulu sebelum membuat yang baru.</string>
 
-    <string name="title_rename_session">Set session name</string>
-    <string name="action_rename_session_confirm">Set</string>
-    <string name="title_create_named_session">New named session</string>
-    <string name="action_create_named_session_confirm">Create</string>
+    <string name="title_rename_session">Nama sesi</string>
+    <string name="action_rename_session_confirm">Simpan</string>
+    <string name="title_create_named_session">Sesi baru bernama</string>
+    <string name="action_create_named_session_confirm">Buat</string>
 
     <string name="action_toggle_soft_keyboard">Keyboard</string>
 
-    <string name="terminal_toolbar_tab_keys">Keys</string>
-    <string name="terminal_toolbar_tab_type">Type</string>
-    <string name="terminal_toolbar_text_input_hint">Type to terminal</string>
-    <string name="action_send">Send</string>
+    <string name="terminal_toolbar_tab_keys">Tombol</string>
+    <string name="terminal_toolbar_tab_type">Ketik</string>
+    <string name="terminal_toolbar_text_input_hint">Ketik ke terminal</string>
+    <string name="action_send">Kirim</string>
 
-    <string name="msg_enabling_terminal_toolbar">Enabling Terminal Toolbar</string>
-    <string name="msg_disabling_terminal_toolbar">Disabling Terminal Toolbar</string>
+    <string name="msg_enabling_terminal_toolbar">Toolbar terminal dinyalakan</string>
+    <string name="msg_disabling_terminal_toolbar">Toolbar terminal dimatikan</string>
 
 
 
     <!-- Terminal Popup -->
-    <string name="action_select_url">Select URL</string>
-    <string name="title_select_url_dialog">Click URL to copy or long press to open</string>
-    <string name="title_select_url_none_found">No URL found in the terminal.</string>
-    <string name="msg_select_url_copied_to_clipboard">URL copied to clipboard</string>
+    <string name="action_select_url">Pilih URL</string>
+    <string name="title_select_url_dialog">Ketuk URL untuk menyalin, tekan lama untuk membuka</string>
+    <string name="title_select_url_none_found">Tidak ada URL di terminal.</string>
+    <string name="msg_select_url_copied_to_clipboard">URL tersalin</string>
 
-    <string name="action_share_transcript">Share transcript</string>
-    <string name="title_share_transcript">Terminal transcript</string>
-    <string name="title_share_transcript_with">Send transcript to:</string>
+    <string name="action_share_transcript">Bagikan transkrip</string>
+    <string name="title_share_transcript">Transkrip terminal</string>
+    <string name="title_share_transcript_with">Kirim transkrip ke:</string>
 
-    <string name="action_share_selected_text">Share selected text</string>
-    <string name="title_share_selected_text">Terminal Text</string>
-    <string name="title_share_selected_text_with">Send selected text to:</string>
+    <string name="action_share_selected_text">Bagikan teks terpilih</string>
+    <string name="title_share_selected_text">Teks terminal</string>
+    <string name="title_share_selected_text_with">Kirim teks terpilih ke:</string>
 
-    <string name="action_autofill_username">Autofill username</string>
-    <string name="action_autofill_password">Autofill password</string>
+    <string name="action_autofill_username">Isi otomatis username</string>
+    <string name="action_autofill_password">Isi otomatis kata sandi</string>
 
-    <string name="action_reset_terminal">Reset</string>
-    <string name="msg_terminal_reset">Terminal reset</string>
+    <string name="action_reset_terminal">Atur ulang</string>
+    <string name="msg_terminal_reset">Terminal diatur ulang</string>
 
-    <string name="action_kill_process">Kill process (%d)</string>
-    <string name="title_confirm_kill_process">Really kill this session?</string>
+    <string name="action_kill_process">Matikan proses (%d)</string>
+    <string name="title_confirm_kill_process">Matikan sesi ini? Proses yang jalan di dalamnya ikut berhenti.</string>
 
-    <string name="action_style_terminal">Style</string>
-    <string name="action_toggle_keep_screen_on">Keep screen on</string>
-    <string name="action_open_help">Help</string>
-    <string name="action_open_settings">Settings</string>
+    <string name="action_style_terminal">Gaya</string>
+    <string name="action_toggle_keep_screen_on">Layar tetap nyala</string>
+    <string name="action_open_help">Bantuan</string>
+    <string name="action_open_settings">Pengaturan</string>
 
-    <string name="action_report_issue">Report Issue</string>
-    <string name="msg_generating_report">Generating Report</string>
-    <string name="msg_add_termux_debug_info">Add termux debug info to report?</string>
+    <string name="action_report_issue">Laporkan masalah</string>
+    <string name="msg_generating_report">Membuat laporan</string>
+    <string name="msg_add_termux_debug_info">Tambahkan info debug ke laporan?</string>
 
-    <string name="error_styling_not_installed">The &TERMUX_STYLING_APP_NAME; Plugin App is not installed.</string>
-    <string name="action_styling_install">Install</string>
+    <string name="error_styling_not_installed">App plugin &TERMUX_STYLING_APP_NAME; belum terpasang.</string>
+    <string name="action_styling_install">Pasang</string>
 
 
 
     <!-- Termux Notifications -->
-    <string name="notification_action_exit">Exit</string>
-    <string name="notification_action_wake_lock">Acquire wakelock</string>
-    <string name="notification_action_wake_unlock">Release wakelock</string>
+    <string name="notification_action_exit">Keluar</string>
+    <string name="notification_action_wake_lock">Ambil wakelock</string>
+    <string name="notification_action_wake_unlock">Lepas wakelock</string>
+    <string name="notification_sessions">%1$d sesi</string>
+    <string name="notification_tasks">, %1$d tugas</string>
+    <string name="notification_wakelock_held"> (wakelock aktif)</string>
+    <string name="toast_session_exited">%1$s - selesai</string>
+    <string name="error_extra_keys_load">Gagal memuat properti "%1$s" dari file properti: %2$s</string>
+    <string name="error_extra_keys_default">Gagal membuat extra keys bawaan</string>
 
 
 
     <!-- TermuxService -->
-    <string name="error_display_over_other_apps_permission_not_granted_to_start_terminal">&TERMUX_APP_NAME; requires
-        \"Display over other apps\" permission to start terminal sessions from background on Android >= 10.
-        Grants it from Settings -> Apps -> &TERMUX_APP_NAME; -> Advanced</string>
-    <string name="error_termux_service_invalid_execution_command_runner">Invalid execution command runner sent to the terminal service: `%1$s`</string>
-    <string name="error_termux_service_unsupported_execution_command_runner">Unsupported execution command runner sent to the terminal service: `%1$s`</string>
-    <string name="error_termux_service_unsupported_execution_command_shell_create_mode">Unsupported execution command shell create mode sent to the terminal service: `%1$s`</string>
-    <string name="error_termux_service_execution_command_shell_name_unset">Shell name not set but `%1$s` shell create mode passed</string>
+    <string name="error_display_over_other_apps_permission_not_granted_to_start_terminal">&TERMUX_APP_NAME; butuh izin \"Tampil di atas app lain\" untuk memulai sesi terminal dari latar di Android 10 ke atas. Beri izinnya dari Pengaturan -> App -> &TERMUX_APP_NAME; -> Lanjutan</string>
+    <string name="error_termux_service_invalid_execution_command_runner">Runner perintah eksekusi yang dikirim ke layanan terminal tidak valid: `%1$s`</string>
+    <string name="error_termux_service_unsupported_execution_command_runner">Runner perintah eksekusi yang dikirim ke layanan terminal tidak didukung: `%1$s`</string>
+    <string name="error_termux_service_unsupported_execution_command_shell_create_mode">Mode buat shell perintah eksekusi yang dikirim ke layanan terminal tidak didukung: `%1$s`</string>
+    <string name="error_termux_service_execution_command_shell_name_unset">Nama shell belum diisi, tapi mode buat shell `%1$s` dikirim</string>
 
 
 
     <!-- Termux RunCommandService -->
-    <string name="error_run_command_service_invalid_intent_action">Invalid intent action to RunCommandService: `%1$s`</string>
-    <string name="error_run_command_service_invalid_execution_command_runner">Invalid execution command runner to RunCommandService: `%1$s`</string>
-    <string name="error_run_command_service_mandatory_extra_missing">Mandatory extra missing to RunCommandService: \"%1$s\"</string>
-    <string name="error_run_command_service_api_help">Visit %1$s for more info on RUN_COMMAND Intent usage.</string>
+    <string name="error_run_command_service_invalid_intent_action">Aksi intent ke RunCommandService tidak valid: `%1$s`</string>
+    <string name="error_run_command_service_invalid_execution_command_runner">Runner perintah eksekusi ke RunCommandService tidak valid: `%1$s`</string>
+    <string name="error_run_command_service_mandatory_extra_missing">Extra wajib ke RunCommandService tidak ada: \"%1$s\"</string>
+    <string name="error_run_command_service_api_help">Lihat %1$s untuk info pemakaian intent RUN_COMMAND.</string>
 
 
 
     <!-- Termux File Receiver -->
-    <string name="title_file_received">Save file in ~/downloads/</string>
+    <string name="title_file_received">Simpan file di ~/downloads/</string>
     <string name="action_file_received_edit">Edit</string>
-    <string name="action_file_received_open_directory">Open directory</string>
+    <string name="action_file_received_open_directory">Buka folder</string>
 
 
 
     <!-- Miscellaneous -->
-    <string name="error_termux_service_start_failed_general">Failed to start the terminal service. Check logcat for exception message.</string>
-    <string name="error_termux_service_start_failed_bg">Failed to start the terminal service while app is in background due to android bg restrictions.</string>
+    <string name="error_termux_service_start_failed_general">Layanan terminal gagal dimulai. Cek logcat untuk pesan errornya.</string>
+    <string name="error_termux_service_start_failed_bg">Layanan terminal gagal dimulai saat app di latar karena batasan Android.</string>
 
 
 
     <!-- Termux Settings -->
-    <string name="title_activity_termux_settings">&TERMUX_APP_NAME; Settings</string>
+    <string name="title_activity_termux_settings">Pengaturan &TERMUX_APP_NAME;</string>
 
     <!-- Termux App Preferences -->
     <string name="termux_preferences_title">&TERMUX_APP_NAME;</string>
-    <string name="termux_preferences_summary">Preferences for &TERMUX_APP_NAME; app</string>
+    <string name="termux_preferences_summary">Pengaturan app &TERMUX_APP_NAME;</string>
 
         <!-- Debugging Preferences -->
-        <string name="termux_debugging_preferences_title">Debugging</string>
-        <string name="termux_debugging_preferences_summary">Preferences for debugging</string>
+        <string name="termux_debugging_preferences_title">Debug</string>
+        <string name="termux_debugging_preferences_summary">Pengaturan untuk debugging</string>
 
             <!-- Logging Category -->
-            <string name="termux_logging_header">Logging</string>
+            <string name="termux_logging_header">Log</string>
 
                 <!-- Log Level -->
-                <string name="termux_log_level_title">Log Level</string>
+                <string name="termux_log_level_title">Level log</string>
 
                 <!-- Terminal View Key Logging -->
-                <string name="termux_terminal_view_key_logging_enabled_title">Terminal View Key Logging</string>
-                <string name="termux_terminal_view_key_logging_enabled_off">Logs will not have entries for terminal view keys. (Default)</string>
-                <string name="termux_terminal_view_key_logging_enabled_on">Logcat logs will have entries for terminal view keys.
-                    These are very verbose and should be disabled under normal circumstances or will cause performance issues.</string>
+                <string name="termux_terminal_view_key_logging_enabled_title">Log tombol tampilan terminal</string>
+                <string name="termux_terminal_view_key_logging_enabled_off">Log tidak akan memuat tombol tampilan terminal. (Bawaan)</string>
+                <string name="termux_terminal_view_key_logging_enabled_on">Log logcat akan memuat tombol tampilan terminal. Isinya sangat ramai dan sebaiknya dimatikan dalam keadaan normal, atau performa akan turun.</string>
 
                 <!-- Plugin Error Notifications -->
-                <string name="termux_plugin_error_notifications_enabled_title">Plugin Error Notifications</string>
-                <string name="termux_plugin_error_notifications_enabled_off">Disable flashes and notifications for plugin errors.</string>
-                <string name="termux_plugin_error_notifications_enabled_on">Show flashes and notifications for plugin errors. (Default)</string>
+                <string name="termux_plugin_error_notifications_enabled_title">Notifikasi error plugin</string>
+                <string name="termux_plugin_error_notifications_enabled_off">Sembunyikan kilasan dan notifikasi error plugin.</string>
+                <string name="termux_plugin_error_notifications_enabled_on">Tampilkan kilasan dan notifikasi error plugin. (Bawaan)</string>
 
                 <!-- Crash Report Notifications -->
-                <string name="termux_crash_report_notifications_enabled_title">Crash Report Notifications</string>
-                <string name="termux_crash_report_notifications_enabled_off">Disable notifications for crash reports.</string>
-                <string name="termux_crash_report_notifications_enabled_on">Show notifications for crash reports. (Default)</string>
+                <string name="termux_crash_report_notifications_enabled_title">Notifikasi laporan crash</string>
+                <string name="termux_crash_report_notifications_enabled_off">Sembunyikan notifikasi laporan crash.</string>
+                <string name="termux_crash_report_notifications_enabled_on">Tampilkan notifikasi laporan crash. (Bawaan)</string>
 
 
         <!-- Terminal IO Preferences -->
         <string name="termux_terminal_io_preferences_title">Terminal I/O</string>
-        <string name="termux_terminal_io_preferences_summary">Preferences for terminal I/O</string>
+        <string name="termux_terminal_io_preferences_summary">Pengaturan I/O terminal</string>
 
             <!-- Keyboard Category -->
             <string name="termux_keyboard_header">Keyboard</string>
 
                 <!-- Soft Keyboard -->
-                <string name="termux_soft_keyboard_enabled_title">Soft Keyboard Enabled</string>
-                <string name="termux_soft_keyboard_enabled_off">Soft keyboard will be disabled.</string>
-                <string name="termux_soft_keyboard_enabled_on">Soft keyboard will be enabled. (Default)</string>
+                <string name="termux_soft_keyboard_enabled_title">Keyboard layar aktif</string>
+                <string name="termux_soft_keyboard_enabled_off">Keyboard layar akan nonaktif.</string>
+                <string name="termux_soft_keyboard_enabled_on">Keyboard layar akan aktif. (Bawaan)</string>
 
                 <!-- Soft Keyboard Only If No Hardware-->
-                <string name="termux_soft_keyboard_enabled_only_if_no_hardware_title">Soft Keyboard Only If No Hardware</string>
-                <string name="termux_soft_keyboard_enabled_only_if_no_hardware_off">Soft keyboard will be enabled even if
-                    hardware keyboard is connected. (Default)</string>
-                <string name="termux_soft_keyboard_enabled_only_if_no_hardware_on">Soft keyboard will be enabled only if
-                    no hardware keyboard is connected.</string>
+                <string name="termux_soft_keyboard_enabled_only_if_no_hardware_title">Keyboard layar hanya tanpa keyboard fisik</string>
+                <string name="termux_soft_keyboard_enabled_only_if_no_hardware_off">Keyboard layar tetap aktif walau keyboard fisik terhubung. (Bawaan)</string>
+                <string name="termux_soft_keyboard_enabled_only_if_no_hardware_on">Keyboard layar hanya aktif kalau tidak ada keyboard fisik terhubung.</string>
 
 
         <!-- Terminal View Preferences -->
-        <string name="termux_terminal_view_preferences_title">Terminal View</string>
-        <string name="termux_terminal_view_preferences_summary">Preferences for terminal view</string>
+        <string name="termux_terminal_view_preferences_title">Tampilan terminal</string>
+        <string name="termux_terminal_view_preferences_summary">Pengaturan tampilan terminal</string>
 
             <!-- View Category -->
-            <string name="termux_terminal_view_view_header">View</string>
+            <string name="termux_terminal_view_view_header">Tampilan</string>
 
                 <!-- Terminal View Margin Adjustment -->
-                <string name="termux_terminal_view_terminal_margin_adjustment_title">Terminal Margin Adjustment</string>
-                <string name="termux_terminal_view_terminal_margin_adjustment_off">Terminal margin adjustment will be disabled.</string>
-                <string name="termux_terminal_view_terminal_margin_adjustment_on">Terminal margin adjustment will be enabled.
-                    It should be enabled to try to fix the issue where soft keyboard covers part of extra keys/terminal view.
-                    If it causes screen flickering on your devices, then disable it. (Default)</string>
+                <string name="termux_terminal_view_terminal_margin_adjustment_title">Penyesuaian margin terminal</string>
+                <string name="termux_terminal_view_terminal_margin_adjustment_off">Penyesuaian margin terminal akan nonaktif.</string>
+                <string name="termux_terminal_view_terminal_margin_adjustment_on">Penyesuaian margin terminal akan aktif. Aktifkan untuk mencoba memperbaiki keyboard layar yang menutupi sebagian extra keys atau tampilan terminal. Kalau layar jadi berkedip di perangkatmu, matikan lagi. (Bawaan)</string>
 
 
 
     <!-- Termux:API App Preferences -->
     <string name="termux_api_preferences_title">&TERMUX_API_APP_NAME;</string>
-    <string name="termux_api_preferences_summary">Preferences for &TERMUX_API_APP_NAME; app</string>
+    <string name="termux_api_preferences_summary">Pengaturan app &TERMUX_API_APP_NAME;</string>
 
 
 
     <!-- Termux:Float App Preferences -->
     <string name="termux_float_preferences_title">&TERMUX_FLOAT_APP_NAME;</string>
-    <string name="termux_float_preferences_summary">Preferences for &TERMUX_FLOAT_APP_NAME; app</string>
+    <string name="termux_float_preferences_summary">Pengaturan app &TERMUX_FLOAT_APP_NAME;</string>
 
 
 
     <!-- Termux:Tasker App Preferences -->
     <string name="termux_tasker_preferences_title">&TERMUX_TASKER_APP_NAME;</string>
-    <string name="termux_tasker_preferences_summary">Preferences for &TERMUX_TASKER_APP_NAME; app</string>
+    <string name="termux_tasker_preferences_summary">Pengaturan app &TERMUX_TASKER_APP_NAME;</string>
 
 
 
     <!-- Termux:Widget App Preferences -->
     <string name="termux_widget_preferences_title">&TERMUX_WIDGET_APP_NAME;</string>
-    <string name="termux_widget_preferences_summary">Preferences for &TERMUX_WIDGET_APP_NAME; app</string>
+    <string name="termux_widget_preferences_summary">Pengaturan app &TERMUX_WIDGET_APP_NAME;</string>
 
 
 
     <!-- About Preference -->
-    <string name="about_preference_title">About</string>
-    <string name="kaimux_about_summary">Version, device info and upstream credits</string>
-    <string name="kaimux_settings_version">Version</string>
+    <string name="about_preference_title">Tentang</string>
+    <string name="kaimux_about_summary">Versi, info perangkat, dan kredit upstream</string>
+    <string name="kaimux_settings_version">Versi</string>
     <string name="kaimux_settings_developer_summary">Kaii · github.com/Shikytemo</string>
-    <string name="kaimux_settings_developer">Developer</string>
-    <string name="kaimux_settings_theme_summary">System, light or dark</string>
-    <string name="kaimux_settings_theme">Theme</string>
-    <string name="kaimux_settings_font_summary">Nerd Fonts with icons for prompts and status lines</string>
-    <string name="kaimux_settings_font">Terminal font</string>
-    <string name="kaimux_mini_volume_up">Volume up</string>
-    <string name="kaimux_mini_volume_down">Volume down</string>
-    <string name="kaimux_mini_stop">Stop music</string>
-    <string name="kaimux_mini_toggle">Play or pause</string>
-    <string name="kaimux_mini_next">Next track</string>
-    <string name="kaimux_mini_prev">Previous track</string>
-    <string name="kaimux_mini_collapse">Minimize or expand player</string>
-    <string name="kaimux_ai_palette_failed">Agnes AI could not answer. Check the key and connection.</string>
-    <string name="kaimux_ai_palette_thinking">Asking Agnes AI...</string>
-    <string name="kaimux_ai_palette_no_key">Set your Agnes API key first</string>
-    <string name="kaimux_ai_palette_run">Insert and run</string>
-    <string name="kaimux_ai_palette_insert">Insert</string>
-    <string name="kaimux_ai_palette_ask">Ask AI</string>
-    <string name="kaimux_ai_palette_hint">Describe what you want to do, e.g. find big files</string>
-    <string name="kaimux_ai_palette">AI command</string>
+    <string name="kaimux_settings_developer">Pengembang</string>
+    <string name="kaimux_settings_theme_summary">Sistem, terang, atau gelap</string>
+    <string name="kaimux_settings_theme">Tema</string>
+    <string name="kaimux_settings_font_summary">Nerd Font dengan ikon untuk prompt dan status line</string>
+    <string name="kaimux_settings_font">Font terminal</string>
+    <string name="kaimux_mini_volume_up">Naikkan volume</string>
+    <string name="kaimux_mini_volume_down">Turunkan volume</string>
+    <string name="kaimux_mini_stop">Hentikan musik</string>
+    <string name="kaimux_mini_toggle">Putar atau jeda</string>
+    <string name="kaimux_mini_next">Lagu berikutnya</string>
+    <string name="kaimux_mini_prev">Lagu sebelumnya</string>
+    <string name="kaimux_mini_collapse">Kecilkan atau besarkan pemutar</string>
+    <string name="kaimux_ai_palette_failed">Agnes AI tidak bisa menjawab. Cek key dan koneksimu.</string>
+    <string name="kaimux_ai_palette_thinking">Menanya Agnes AI…</string>
+    <string name="kaimux_ai_palette_no_key">Isi API key Agnes dulu</string>
+    <string name="kaimux_ai_palette_run">Sisipkan dan jalankan</string>
+    <string name="kaimux_ai_palette_insert">Sisipkan</string>
+    <string name="kaimux_ai_palette_ask">Tanya AI</string>
+    <string name="kaimux_ai_palette_hint">Jelaskan yang mau kamu lakukan, mis. cari file besar</string>
+    <string name="kaimux_ai_palette">Perintah AI</string>
 
     <!-- Donate Preference -->
-    <string name="donate_preference_title">Donate</string>
+    <string name="donate_preference_title">Donasi</string>
 
     <!-- Kaimux Home -->
-    <string name="kaimux_home_subtitle">Terminal workspace</string>
-    <string name="kaimux_status_ready">Ready</string>
-    <string name="kaimux_github_linked">linked</string>
-    <string name="kaimux_github_not_linked">not linked</string>
-    <string name="kaimux_github_terminal_ready">Terminal helper ready: kaimux-github whoami</string>
-    <string name="kaimux_status_github">GitHub off</string>
-    <string name="kaimux_hero_title">Your shell, one tap away</string>
-    <string name="kaimux_hero_body">A full Linux environment with sessions that keep running while the app is in the background.</string>
-    <string name="kaimux_sessions_eyebrow">SESSIONS</string>
-    <string name="kaimux_sessions_none_title">No session running</string>
-    <string name="kaimux_sessions_none_body">Start a shell. It keeps running while the app is in the background.</string>
+    <string name="kaimux_home_subtitle">Ruang kerja terminal</string>
+    <string name="kaimux_status_ready">Siap dipakai</string>
+    <string name="kaimux_github_linked">terhubung</string>
+    <string name="kaimux_github_not_linked">belum terhubung</string>
+    <string name="kaimux_github_terminal_ready">Helper terminal siap: kaimux-github whoami</string>
+    <string name="kaimux_status_github">GitHub mati</string>
+    <string name="kaimux_hero_title">Shell-mu, sekali ketuk</string>
+    <string name="kaimux_hero_body">Lingkungan Linux lengkap, sesi tetap jalan saat app di latar.</string>
+    <string name="kaimux_sessions_eyebrow">SESI</string>
+    <string name="kaimux_sessions_none_title">Tidak ada sesi jalan</string>
+    <string name="kaimux_sessions_none_body">Mulai shell. Sesi tetap jalan saat app di latar.</string>
     <plurals name="kaimux_sessions_running">
-        <item quantity="one">%1$d session running</item>
-        <item quantity="other">%1$d sessions running</item>
+        <item quantity="one">%1$d sesi jalan</item>
+        <item quantity="other">%1$d sesi jalan</item>
     </plurals>
-    <string name="kaimux_sessions_resume">Resume session</string>
-    <string name="kaimux_recent_title">Recent files</string>
-    <string name="kaimux_recent_empty">Nothing edited yet. Files you change in ~/ show up here.</string>
-    <string name="kaimux_open_terminal">Open terminal</string>
-    <string name="kaimux_open_terminal_desc">Open the terminal workspace with all sessions</string>
+    <string name="kaimux_sessions_resume">Lanjut sesi</string>
+    <string name="kaimux_tile_music_title">Musik</string>
+    <string name="kaimux_tile_music_last">Terakhir diputar: %1$s</string>
+    <string name="kaimux_tile_music_empty">Streaming tanpa akun</string>
+    <string name="kaimux_tile_ai_title">Tanya Agnes</string>
+    <string name="kaimux_tile_ai_body">Perintah terminal &amp; error, dijawab Indonesia</string>
+    <string name="kaimux_recent_title">File terakhir</string>
+    <string name="kaimux_recent_empty">Belum ada yang diubah. File yang kamu ubah di ~/ muncul di sini.</string>
+    <string name="kaimux_open_terminal">Buka terminal</string>
+    <string name="kaimux_open_terminal_desc">Buka ruang kerja terminal dengan semua sesi</string>
     <string name="kaimux_quick_terminal">Terminal</string>
-    <string name="kaimux_quick_files">Files</string>
+    <string name="kaimux_quick_files">File</string>
     <string name="kaimux_quick_github">GitHub</string>
 
-    <string name="kaimux_status_title">Device status</string>
-    <string name="kaimux_status_live">live</string>
-    <string name="kaimux_status_battery">Battery</string>
-    <string name="kaimux_status_storage">Storage</string>
-    <string name="kaimux_status_memory">Memory</string>
-    <string name="kaimux_status_network">Network</string>
-    <string name="kaimux_status_uptime">Uptime</string>
-    <string name="kaimux_status_device">Device</string>
-    <string name="kaimux_status_refresh">Refresh device status</string>
-    <string name="kaimux_status_charging">charging</string>
+    <string name="kaimux_status_title">Status perangkat</string>
+    <string name="kaimux_status_live">langsung</string>
+    <string name="kaimux_status_battery">Baterai</string>
+    <string name="kaimux_status_storage">Penyimpanan</string>
+    <string name="kaimux_status_memory">Memori</string>
+    <string name="kaimux_status_network">Jaringan</string>
+    <string name="kaimux_status_uptime">Waktu nyala</string>
+    <string name="kaimux_status_device">Perangkat</string>
+    <string name="kaimux_status_refresh">Segarkan status perangkat</string>
+    <string name="kaimux_status_charging">mengisi daya</string>
     <string name="kaimux_status_online">online</string>
     <string name="kaimux_status_offline">offline</string>
 
     <string name="kaimux_github_title">GitHub</string>
-    <string name="kaimux_github_disconnected_body">Connect a personal access token once. Your repositories appear here, and the same token is written for terminal use.</string>
-    <string name="kaimux_github_connect">Connect GitHub</string>
-    <string name="kaimux_github_connected">Connected as @%1$s</string>
-    <string name="kaimux_github_repos">Repositories</string>
-    <string name="kaimux_github_open_profile">Open profile</string>
-    <string name="kaimux_github_disconnect">Disconnect</string>
-    <string name="kaimux_github_disconnect_confirm">Remove the saved token from Kaimux and from the terminal token file?</string>
-    <string name="kaimux_github_token_hint">Terminal token: ~/.config/kaimux/github_token</string>
-    <string name="kaimux_github_token_copied">Token path copied</string>
+    <string name="kaimux_github_disconnected_body">Hubungkan personal access token sekali. Repo-mu muncul di sini, token yang sama ditulis untuk terminal.</string>
+    <string name="kaimux_github_connect">Hubungkan GitHub</string>
+    <string name="kaimux_github_connected">Terhubung sebagai @%1$s</string>
+    <string name="kaimux_github_repos">Repositori</string>
+    <string name="kaimux_github_open_profile">Buka profil</string>
+    <string name="kaimux_github_disconnect">Putuskan</string>
+    <string name="kaimux_github_disconnect_confirm">Hapus token tersimpan dari Kaimux dan file token terminal?</string>
+    <string name="kaimux_github_token_hint">Token terminal: ~/.config/kaimux/github_token</string>
+    <string name="kaimux_github_token_copied">Jalur token disalin</string>
     <plurals name="kaimux_github_repo_count">
-        <item quantity="one">%1$d public repo</item>
-        <item quantity="other">%1$d public repos</item>
+        <item quantity="one">%1$d repo publik</item>
+        <item quantity="other">%1$d repo publik</item>
     </plurals>
     <plurals name="kaimux_github_follower_count">
-        <item quantity="one">%1$d follower</item>
-        <item quantity="other">%1$d followers</item>
+        <item quantity="one">%1$d pengikut</item>
+        <item quantity="other">%1$d pengikut</item>
     </plurals>
     <string name="kaimux_github_summary">%1$s · %2$s</string>
-    <string name="kaimux_github_private">private</string>
-    <string name="kaimux_github_no_repos">No repositories returned for this token.</string>
+    <string name="kaimux_github_private">privat</string>
+    <string name="kaimux_github_no_repos">Tidak ada repo untuk token ini.</string>
     <string name="kaimux_github_load_error">GitHub: %1$s</string>
 
-    <string name="kaimux_files_title">Files</string>
-    <string name="kaimux_files_body">Browse the Kaimux home, edit text files, upload from phone storage, rename, move, delete, and share.</string>
-    <string name="kaimux_files_open">Browse files</string>
-    <string name="kaimux_files_open_item">Open</string>
-    <string name="kaimux_files_home_path">~/ Kaimux home</string>
+    <string name="kaimux_files_title">File</string>
+    <string name="kaimux_files_body">Jelajahi home Kaimux, edit file teks, unggah dari penyimpanan HP, ganti nama, pindah, hapus, dan bagikan.</string>
+    <string name="kaimux_files_open">Jelajahi file</string>
+    <string name="kaimux_files_open_item">Buka</string>
+    <string name="kaimux_files_home_path">~/ rumah Kaimux</string>
 
-    <string name="kaimux_app_title">App</string>
+    <string name="kaimux_app_title">Aplikasi</string>
     <string name="kaimux_appearance_title">Wallpaper</string>
-    <string name="kaimux_wallpaper_summary">Image behind the home dashboard. Terminal colors are not affected.</string>
-    <string name="kaimux_wallpaper_pick">Choose</string>
+    <string name="kaimux_wallpaper_summary">Gambar di belakang dashboard Home. Warna terminal tidak terpengaruh.</string>
+    <string name="kaimux_wallpaper_pick">Pilih</string>
     <string name="kaimux_wallpaper_reset">Reset wallpaper</string>
-    <string name="kaimux_wallpaper_failed">Could not load that image.</string>
-    <string name="kaimux_settings">Settings</string>
-    <string name="kaimux_settings_summary">Terminal, keyboard, and theme preferences</string>
-    <string name="kaimux_update_title">Upstream release</string>
-    <string name="kaimux_update_summary">Installed %1$s. Kaimux tracks the Termux release feed for base updates.</string>
-    <string name="kaimux_check_update">Check</string>
-    <string name="kaimux_checking">Checking…</string>
-    <string name="kaimux_update_latest">Latest upstream: %1$s</string>
-    <string name="kaimux_update_none">No newer upstream release.</string>
+    <string name="kaimux_wallpaper_failed">Gambar itu tidak bisa dimuat.</string>
+    <string name="kaimux_settings">Pengaturan</string>
+    <string name="kaimux_settings_summary">Preferensi terminal, keyboard, dan tema</string>
+    <string name="kaimux_update_title">Rilis upstream</string>
+    <string name="kaimux_update_summary">Terpasang %1$s. Kaimux mengikuti feed rilis Termux untuk pembaruan dasar.</string>
+    <string name="kaimux_check_update">Cek</string>
+    <string name="kaimux_checking">Mengecek…</string>
+    <string name="kaimux_update_latest">Upstream terbaru: %1$s</string>
+    <string name="kaimux_update_none">Tidak ada rilis upstream lebih baru.</string>
     <string name="kaimux_update_upstream">Termux %1$s upstream</string>
-    <string name="kaimux_update_available">The upstream Termux base released %1$s. Kaimux builds pick up these changes in later versions.</string>
-    <string name="kaimux_update_error">Could not check: %1$s</string>
-    <string name="kaimux_update_open">Release notes</string>
-    <string name="kaimux_footer">Kaimux · based on Termux 0.118.0</string>
+    <string name="kaimux_update_available">Basis Termux upstream merilis %1$s. Build Kaimux mengambil perubahan ini di versi berikutnya.</string>
+    <string name="kaimux_update_error">Tidak bisa mengecek: %1$s</string>
+    <string name="kaimux_update_open">Catatan rilis</string>
+    <string name="kaimux_footer">Kaimux · berbasis Termux 0.118.0</string>
 
     <!-- GitHub connect -->
-    <string name="kaimux_github_connect_title">Connect GitHub</string>
-    <string name="kaimux_github_connect_body">Paste a personal access token. Kaimux validates it with GitHub, keeps it in private app storage, and copies it to the terminal so git and curl work too.</string>
+    <string name="kaimux_github_connect_title">Hubungkan GitHub</string>
+    <string name="kaimux_github_connect_body">Tempel personal access token. Kaimux memvalidasinya ke GitHub, menyimpannya di penyimpanan privat app, dan menyalinnya ke terminal supaya git dan curl ikut jalan.</string>
     <string name="kaimux_github_token_label">Personal access token</string>
-    <string name="kaimux_github_token_placeholder">ghp_… or github_pat_…</string>
-    <string name="kaimux_github_token_required">Enter a token first.</string>
-    <string name="kaimux_github_connecting">Checking token…</string>
-    <string name="kaimux_github_connect_failed">Could not connect: %1$s</string>
-    <string name="kaimux_github_create_token">Create a token</string>
-    <string name="kaimux_github_scope_note">For private repositories, include the repo scope. For public read-only work, no scopes are needed. Fine-grained tokens must allow the repositories you want to see.</string>
-    <string name="kaimux_github_terminal_title">Terminal access</string>
-    <string name="kaimux_github_terminal_body">After connecting, run kaimux-github whoami, kaimux-github repos, kaimux-github api user, or kaimux-github clone owner/repo. The raw token lives in ~/.config/kaimux/github_token with owner-only permissions.</string>
+    <string name="kaimux_github_token_placeholder">ghp_… atau github_pat_…</string>
+    <string name="kaimux_github_token_required">Masukkan token dulu.</string>
+    <string name="kaimux_github_connecting">Mengecek token…</string>
+    <string name="kaimux_github_connect_failed">Tidak bisa terhubung: %1$s</string>
+    <string name="kaimux_github_create_token">Buat token</string>
+    <string name="kaimux_github_scope_note">Untuk repo privat, sertakan scope repo. Untuk kerja publik read-only, tidak perlu scope. Token fine-grained harus mengizinkan repo yang mau kamu lihat.</string>
+    <string name="kaimux_github_terminal_title">Akses terminal</string>
+    <string name="kaimux_github_terminal_body">Setelah terhubung, jalankan kaimux-github whoami, kaimux-github repos, kaimux-github api user, atau kaimux-github clone owner/repo. Token mentah tinggal di ~/.config/kaimux/github_token dengan izin khusus pemilik.</string>
 
     <!-- GitHub browser -->
-    <string name="kaimux_github_browser_title">Repositories</string>
-    <string name="kaimux_github_search">Filter repositories</string>
-    <string name="kaimux_github_refresh">Refresh repositories</string>
-    <string name="kaimux_github_copy_clone">Copy clone URL</string>
-    <string name="kaimux_github_copy_name">Copy full name</string>
-    <string name="kaimux_github_open_browser">Open in browser</string>
-    <string name="kaimux_github_copied">Copied</string>
-    <string name="kaimux_github_avatar">GitHub avatar</string>
-    <string name="kaimux_github_meta">%1$s · updated %2$s</string>
+    <string name="kaimux_github_browser_title">Repositori</string>
+    <string name="kaimux_github_search">Saring repositori</string>
+    <string name="kaimux_github_refresh">Muat ulang repositori</string>
+    <string name="kaimux_github_copy_clone">Salin URL clone</string>
+    <string name="kaimux_github_copy_name">Salin nama lengkap</string>
+    <string name="kaimux_github_open_browser">Buka di browser</string>
+    <string name="kaimux_github_copied">Disalin</string>
+    <string name="kaimux_github_avatar">Avatar GitHub</string>
+    <string name="kaimux_github_meta">%1$s · diperbarui %2$s</string>
     <string name="kaimux_github_stars">★ %1$d</string>
     <string name="kaimux_github_repo_actions">%1$s</string>
-    <string name="kaimux_github_connected_toast">Connected as @%1$s</string>
-    <string name="kaimux_github_disconnected">Disconnected</string>
+    <string name="kaimux_github_connected_toast">Terhubung sebagai @%1$s</string>
+    <string name="kaimux_github_disconnected">Terputus</string>
 
     <!-- Files -->
-    <string name="kaimux_files_browser_title">Files</string>
-    <string name="kaimux_files_path">Path</string>
+    <string name="kaimux_files_browser_title">File</string>
+    <string name="kaimux_files_path">Jalur</string>
     <plurals name="kaimux_files_count">
         <item quantity="one">%1$d item</item>
-        <item quantity="other">%1$d items</item>
+        <item quantity="other">%1$d item</item>
     </plurals>
-    <string name="kaimux_files_empty">Nothing here yet.\nNew creates a folder, Upload adds files from your phone.</string>
-    <string name="kaimux_files_error">Cannot read this folder.</string>
-    <string name="kaimux_files_new">New</string>
+    <string name="kaimux_files_empty">Belum ada apa-apa di sini.\nBaru membuat folder, Unggah menambah file dari HP-mu.</string>
+    <string name="kaimux_files_error">Tidak bisa membaca folder ini.</string>
+    <string name="kaimux_files_new">Baru</string>
     <string name="kaimux_files_new_folder">Folder</string>
-    <string name="kaimux_files_new_file">Text file</string>
-    <string name="kaimux_files_upload">Upload</string>
-    <string name="kaimux_files_refresh">Refresh</string>
-    <string name="kaimux_files_go_home">Kaimux home</string>
-    <string name="kaimux_files_go_downloads">Downloads</string>
-    <string name="kaimux_files_go_storage">Internal storage</string>
-    <string name="kaimux_files_go_up">Parent folder</string>
-    <string name="kaimux_files_folder_name">Folder name</string>
-    <string name="kaimux_files_file_name">File name</string>
-    <string name="kaimux_files_invalid_name">Use a name without slashes.</string>
-    <string name="kaimux_files_exists">That name already exists.</string>
-    <string name="kaimux_files_create_failed">Could not create it.</string>
-    <string name="kaimux_files_rename">Rename</string>
-    <string name="kaimux_files_move">Move</string>
-    <string name="kaimux_files_move_hint">Destination folder, absolute or relative to this folder</string>
-    <string name="kaimux_files_delete">Delete</string>
-    <string name="kaimux_files_delete_confirm">Delete “%1$s”? Folders are deleted with everything inside.</string>
+    <string name="kaimux_files_new_file">File teks</string>
+    <string name="kaimux_files_upload">Unggah</string>
+    <string name="kaimux_files_refresh">Muat ulang</string>
+    <string name="kaimux_files_go_home">Beranda Kaimux</string>
+    <string name="kaimux_files_go_downloads">Unduhan</string>
+    <string name="kaimux_files_go_storage">Penyimpanan internal</string>
+    <string name="kaimux_files_go_up">Folder induk</string>
+    <string name="kaimux_files_folder_name">Nama folder</string>
+    <string name="kaimux_files_file_name">Nama file</string>
+    <string name="kaimux_files_invalid_name">Pakai nama tanpa garis miring.</string>
+    <string name="kaimux_files_exists">Nama itu sudah ada.</string>
+    <string name="kaimux_files_create_failed">Tidak bisa membuatnya.</string>
+    <string name="kaimux_files_rename">Ganti nama</string>
+    <string name="kaimux_files_move">Pindah</string>
+    <string name="kaimux_files_move_hint">Folder tujuan, absolut atau relatif dari folder ini</string>
+    <string name="kaimux_files_delete">Hapus</string>
+    <string name="kaimux_files_delete_confirm">Hapus “%1$s”? Folder dihapus beserta semua isinya.</string>
     <string name="kaimux_files_edit">Edit</string>
-    <string name="kaimux_files_open_with">Open with</string>
-    <string name="kaimux_files_share">Share</string>
-    <string name="kaimux_files_info">Details</string>
-    <string name="kaimux_files_rename_failed">Rename failed.</string>
-    <string name="kaimux_files_move_failed">Move failed. Cross-storage moves may need a copy.</string>
-    <string name="kaimux_files_move_into_self">Cannot move a folder inside itself.</string>
-    <string name="kaimux_files_not_directory">That destination is not a folder.</string>
-    <string name="kaimux_files_delete_failed">Delete failed.</string>
-    <string name="kaimux_files_deleted">Deleted</string>
-    <string name="kaimux_files_upload_failed">Upload failed: %1$s</string>
+    <string name="kaimux_files_open_with">Buka dengan</string>
+    <string name="kaimux_files_share">Bagikan</string>
+    <string name="kaimux_files_info">Detail</string>
+    <string name="kaimux_files_rename_failed">Ganti nama gagal.</string>
+    <string name="kaimux_files_move_failed">Pindah gagal. Pindah antar-penyimpanan mungkin perlu disalin.</string>
+    <string name="kaimux_files_move_into_self">Tidak bisa memindah folder ke dalam dirinya sendiri.</string>
+    <string name="kaimux_files_not_directory">Tujuan itu bukan folder.</string>
+    <string name="kaimux_files_delete_failed">Hapus gagal.</string>
+    <string name="kaimux_files_deleted">Terhapus</string>
+    <string name="kaimux_files_upload_failed">Unggah gagal: %1$s</string>
     <plurals name="kaimux_files_upload_done">
-        <item quantity="one">Uploaded %1$d file</item>
-        <item quantity="other">Uploaded %1$d files</item>
+        <item quantity="one">%1$d file terunggah</item>
+        <item quantity="other">%1$d file terunggah</item>
     </plurals>
-    <string name="kaimux_files_uploading">Copying files…</string>
+    <string name="kaimux_files_uploading">Menyalin file…</string>
     <string name="kaimux_files_size">%1$s · %2$s</string>
     <string name="kaimux_files_folder">Folder</string>
-    <string name="kaimux_files_details">%1$s
-
-Size: %2$s
-Modified: %3$s
-Readable: %4$s · Writable: %5$s</string>
-    <string name="kaimux_files_no_app">No app can open this file. Try sharing it instead.</string>
+    <string name="kaimux_files_details">%1$s\n\nUkuran: %2$s\nDiubah: %3$s\nBisa dibaca: %4$s · Bisa ditulis: %5$s</string>
+    <string name="kaimux_files_no_app">Tidak ada app yang bisa membuka file ini. Coba bagikan saja.</string>
 
     <!-- Editor -->
     <string name="kaimux_editor_title">Editor</string>
-    <string name="kaimux_editor_save">Save</string>
-    <string name="kaimux_editor_wrap">Word wrap</string>
-    <string name="kaimux_editor_saved">Saved</string>
-    <string name="kaimux_editor_save_failed">Could not save the file.</string>
-    <string name="kaimux_editor_too_large">This file is larger than 2 MB. Open it in the terminal instead.</string>
-    <string name="kaimux_editor_binary">This looks like a binary file. Open it in the terminal instead.</string>
-    <string name="kaimux_editor_read_failed">Could not read the file.</string>
-    <string name="kaimux_editor_unsaved_title">Unsaved changes</string>
-    <string name="kaimux_editor_unsaved_body">Save before leaving?</string>
-    <string name="kaimux_editor_discard">Discard</string>
-    <string name="kaimux_editor_cancel">Cancel</string>
-    <string name="kaimux_editor_new_file">New file</string>
+    <string name="kaimux_editor_save">Simpan</string>
+    <string name="kaimux_editor_wrap">Bungkus baris</string>
+    <string name="kaimux_editor_saved">Tersimpan</string>
+    <string name="kaimux_editor_save_failed">Tidak bisa menyimpan file.</string>
+    <string name="kaimux_editor_too_large">File ini lebih besar dari 2 MB. Buka di terminal saja.</string>
+    <string name="kaimux_editor_binary">Ini kelihatannya file biner. Buka di terminal saja.</string>
+    <string name="kaimux_editor_read_failed">Tidak bisa membaca file.</string>
+    <string name="kaimux_editor_unsaved_title">Perubahan belum tersimpan</string>
+    <string name="kaimux_editor_unsaved_body">Simpan sebelum keluar?</string>
+    <string name="kaimux_editor_discard">Buang</string>
+    <string name="kaimux_editor_cancel">Batal</string>
+    <string name="kaimux_editor_new_file">File baru</string>
     <plurals name="kaimux_editor_status">
-        <item quantity="one">UTF-8 · %1$d line · %2$s</item>
-        <item quantity="other">UTF-8 · %1$d lines · %2$s</item>
+        <item quantity="one">UTF-8 · %1$d baris · %2$s</item>
+        <item quantity="other">UTF-8 · %1$d baris · %2$s</item>
     </plurals>
-    <string name="kaimux_editor_file_missing">This file no longer exists.</string>
+    <string name="kaimux_editor_file_missing">File ini sudah tidak ada.</string>
     <string name="kaimux_editor_title_named">%1$s</string>
 
     <!-- Kaimux bottom navigation -->
-    <string name="kaimux_nav_home">Home</string>
-    <string name="kaimux_nav_files">Files</string>
+    <string name="kaimux_nav_home">Beranda</string>
+    <string name="kaimux_nav_files">File</string>
     <string name="kaimux_nav_github">GitHub</string>
-    <string name="kaimux_nav_music">Music</string>
+    <string name="kaimux_nav_music">Musik</string>
     <string name="kaimux_nav_terminal">Terminal</string>
-    <string name="kaimux_back">Back</string>
+    <string name="kaimux_back">Kembali</string>
 
-    <string name="title_files">Files</string>
+    <string name="title_files">File</string>
     <string name="title_editor">Editor</string>
 
     <!-- Kaimux Music -->
-    <string name="kaimux_music_title">Music</string>
-    <string name="kaimux_music_library_label">Music</string>
-    <string name="kaimux_music_now_playing_label">Now playing</string>
-    <string name="kaimux_music_greeting_morning">Good morning</string>
-    <string name="kaimux_music_greeting_afternoon">Good afternoon</string>
-    <string name="kaimux_music_greeting_evening">Good evening</string>
-    <string name="kaimux_music_greeting_night">Late night</string>
-    <string name="kaimux_music_name_title">Your name</string>
-    <string name="kaimux_music_name_hint">Shown in the greeting</string>
-    <string name="kaimux_music_name_save">Save</string>
-    <string name="kaimux_music_love">Love</string>
-    <string name="kaimux_music_unlove">Remove from loved</string>
-    <string name="kaimux_music_download">Download</string>
-    <string name="kaimux_music_download_started">Downloading %1$s</string>
-    <string name="kaimux_music_download_done">Saved %1$s to Music</string>
-    <string name="kaimux_music_download_failed">Download failed</string>
-    <string name="kaimux_music_playback_error">Playback error</string>
-    <string name="kaimux_music_renew_session">Renew session</string>
-    <string name="kaimux_music_loved">Loved</string>
-    <string name="kaimux_music_history">History</string>
-    <string name="kaimux_music_downloads">Downloads</string>
-    <string name="kaimux_music_loved_empty">No loved songs yet. Tap the heart on any song.</string>
-    <string name="kaimux_music_history_empty">Nothing played yet.</string>
-    <string name="kaimux_music_downloads_empty">No downloads yet. Tap download in the player.</string>
-    <string name="kaimux_music_subtitle">On this device</string>
-    <string name="kaimux_music_more_songs">More songs</string>
-    <string name="kaimux_music_subtitle_radio_label">Live radio stations</string>
-    <string name="kaimux_music_subtitle_streaming">Streaming library</string>
-    <string name="kaimux_music_search">Search songs, artists, albums</string>
-    <string name="kaimux_music_recently_added">Recently added</string>
-    <string name="kaimux_music_suggested_for_you">Suggested for you</string>
-    <string name="kaimux_music_trending_now">Trending now</string>
-    <string name="kaimux_music_random_picks">Random picks</string>
-    <string name="kaimux_music_top_stations">Top stations</string>
-    <string name="kaimux_music_top_songs">Top songs</string>
-    <string name="kaimux_music_free_music">Free music</string>
-    <string name="kaimux_music_play_all">Play all</string>
-    <string name="kaimux_music_songs">Songs</string>
+    <string name="kaimux_music_title">Musik</string>
+    <string name="kaimux_music_library_label">Musik</string>
+    <string name="kaimux_music_now_playing_label">Sedang diputar</string>
+    <string name="kaimux_music_greeting_morning">Selamat pagi</string>
+    <string name="kaimux_music_greeting_afternoon">Selamat siang</string>
+    <string name="kaimux_music_greeting_evening">Selamat malam</string>
+    <string name="kaimux_music_greeting_night">Belum tidur?</string>
+    <string name="kaimux_music_name_title">Namamu</string>
+    <string name="kaimux_music_name_hint">Tampil di sapaan</string>
+    <string name="kaimux_music_name_save">Simpan</string>
+    <string name="kaimux_music_love">Sukai</string>
+    <string name="kaimux_music_unlove">Hapus dari kesayangan</string>
+    <string name="kaimux_music_download">Unduh</string>
+    <string name="kaimux_music_download_started">Mengunduh %1$s</string>
+    <string name="kaimux_music_download_done">%1$s tersimpan ke Musik</string>
+    <string name="kaimux_music_download_failed">Unduhan gagal</string>
+    <string name="kaimux_music_playback_error">Gagal memutar</string>
+    <string name="kaimux_music_renew_session">Perbarui sesi</string>
+    <string name="kaimux_music_loved">Kesayangan</string>
+    <string name="kaimux_music_history">Riwayat</string>
+    <string name="kaimux_music_downloads">Unduhan</string>
+    <string name="kaimux_music_loved_empty">Belum ada lagu kesayangan. Ketuk hati di lagu yang kamu suka, nanti kumpul di sini.</string>
+    <string name="kaimux_music_history_empty">Belum ada yang diputar. Putar satu lagu, riwayatnya muncul di sini.</string>
+    <string name="kaimux_music_downloads_empty">Belum ada unduhan. Ketuk unduh di pemutar.</string>
+    <string name="kaimux_music_subtitle">Di perangkat ini</string>
+    <string name="kaimux_music_more_songs">Lagu lainnya</string>
+    <string name="kaimux_music_subtitle_radio_label">Stasiun radio langsung</string>
+    <string name="kaimux_music_subtitle_streaming">Katalog streaming</string>
+    <string name="kaimux_music_search">Cari lagu, artis, album</string>
+    <string name="kaimux_music_recently_added">Baru ditambahkan</string>
+    <string name="kaimux_music_suggested_for_you">Usulan buatmu</string>
+    <string name="kaimux_music_trending_now">Lagi ramai</string>
+    <string name="kaimux_music_random_picks">Pilihan acak</string>
+    <string name="kaimux_music_top_stations">Stasiun teratas</string>
+    <string name="kaimux_music_top_songs">Lagu teratas</string>
+    <string name="kaimux_music_free_music">Musik gratis</string>
+    <string name="kaimux_music_play_all">Putar semua</string>
+    <string name="kaimux_music_songs">Lagu</string>
     <plurals name="kaimux_music_song_count">
-        <item quantity="one">%1$d song</item>
-        <item quantity="other">%1$d songs</item>
+        <item quantity="one">%1$d lagu</item>
+        <item quantity="other">%1$d lagu</item>
     </plurals>
-    <string name="kaimux_music_empty">No music found. Copy audio files into ~/Music or your phone Music folder, then rescan.</string>
-    <string name="kaimux_music_no_matches">No songs match that search.</string>
-    <string name="kaimux_music_loading">Scanning your library…</string>
-    <string name="kaimux_music_loading_remote">Loading…</string>
-    <string name="kaimux_music_search_hint">Search %1$s to start listening.</string>
-    <string name="kaimux_music_permission_title">Storage access</string>
-    <string name="kaimux_music_permission_body">Kaimux reads audio files on this device to build the library. Nothing is uploaded.</string>
-    <string name="kaimux_music_permission_button">Allow access</string>
-    <string name="kaimux_music_permission_denied">Access denied. Enable Music and audio permission in Android app settings.</string>
-    <string name="kaimux_music_rescan">Rescan library</string>
-    <string name="kaimux_music_retry">Try again</string>
-    <string name="kaimux_music_unknown_artist">Unknown artist</string>
-    <string name="kaimux_music_unknown_album">Unknown album</string>
-    <string name="kaimux_music_artwork">Album artwork</string>
-    <string name="kaimux_music_now_playing">Now playing</string>
-    <string name="kaimux_music_play">Play</string>
-    <string name="kaimux_music_pause">Pause</string>
-    <string name="kaimux_music_next">Next song</string>
-    <string name="kaimux_music_previous">Previous song</string>
-    <string name="kaimux_music_shuffle">Shuffle</string>
-    <string name="kaimux_music_repeat_off">Repeat off</string>
-    <string name="kaimux_music_repeat_all">Repeat all</string>
-    <string name="kaimux_music_repeat_one">Repeat one</string>
-    <string name="kaimux_music_queue">Queue</string>
+    <string name="kaimux_music_empty">Musik tidak ditemukan. Salin file audio ke ~/Music atau folder Musik HP, lalu pindai ulang.</string>
+    <string name="kaimux_music_no_matches">Tidak ada lagu yang cocok.</string>
+    <string name="kaimux_music_loading">Memindai koleksimu…</string>
+    <string name="kaimux_music_loading_remote">Memuat…</string>
+    <string name="kaimux_music_search_hint">Cari lagu untuk mulai mendengarkan.</string>
+    <string name="kaimux_music_permission_title">Akses penyimpanan</string>
+    <string name="kaimux_music_permission_body">Kaimux membaca file audio di perangkat ini untuk membangun koleksi. Tidak ada yang diunggah.</string>
+    <string name="kaimux_music_permission_button">Izinkan akses</string>
+    <string name="kaimux_music_permission_denied">Akses ditolak. Aktifkan izin Musik dan audio di pengaturan aplikasi Android.</string>
+    <string name="kaimux_music_rescan">Pindai ulang koleksi</string>
+    <string name="kaimux_music_retry">Coba lagi</string>
+    <string name="kaimux_music_unknown_artist">Artis tidak diketahui</string>
+    <string name="kaimux_music_unknown_album">Album tidak diketahui</string>
+    <string name="kaimux_music_artwork">Sampul album</string>
+    <string name="kaimux_music_now_playing">Sedang diputar</string>
+    <string name="kaimux_music_play">Putar</string>
+    <string name="kaimux_music_pause">Jeda</string>
+    <string name="kaimux_music_next">Lagu berikutnya</string>
+    <string name="kaimux_music_previous">Lagu sebelumnya</string>
+    <string name="kaimux_music_shuffle">Acak</string>
+    <string name="kaimux_music_repeat_off">Ulang mati</string>
+    <string name="kaimux_music_repeat_all">Ulang semua</string>
+    <string name="kaimux_music_repeat_one">Ulang satu</string>
+    <string name="kaimux_music_queue">Antrean</string>
     <plurals name="kaimux_music_queue_title">
-        <item quantity="one">Queue · %1$d song</item>
-        <item quantity="other">Queue · %1$d songs</item>
+        <item quantity="one">Antrean · %1$d lagu</item>
+        <item quantity="other">Antrean · %1$d lagu</item>
     </plurals>
-    <string name="kaimux_music_lyrics">Lyrics</string>
-    <string name="kaimux_music_lyrics_title">Lyrics</string>
-    <string name="kaimux_music_lyrics_none">No lyrics found for this song, online or on this device.</string>
-    <string name="kaimux_music_search_clear">Clear search</string>
-    <string name="kaimux_music_results_for">Results for "%1$s"</string>
-    <string name="kaimux_music_recent_searches">Recent</string>
-    <string name="kaimux_music_popular_searches">Popular</string>
-    <string name="kaimux_music_search_on">Search %1$s</string>
-    <string name="kaimux_music_all_songs">All songs</string>
-    <string name="kaimux_music_more_from">More from %1$s</string>
-    <string name="kaimux_music_stations">Stations</string>
-    <string name="kaimux_music_no_results_body">Nothing matches. Try a different spelling, or search by artist or album.</string>
-    <string name="kaimux_music_search_min_chars">Type at least 2 characters to search.</string>
-    <string name="kaimux_music_searching_provider">Searching %1$s…</string>
-    <string name="kaimux_music_lyrics_loading">Finding lyrics…</string>
-    <string name="kaimux_music_lyrics_instrumental">This track is instrumental.</string>
-    <string name="kaimux_music_lyrics_error">Could not load lyrics. Check your connection.</string>
-    <string name="kaimux_music_lyrics_source_online">Lyrics via LRCLIB</string>
-    <string name="kaimux_music_hide_lyrics">Hide lyrics</string>
-    <string name="kaimux_music_seek_position">Seek position</string>
-    <string name="kaimux_music_lyrics_unsynced">Unsynced lyrics</string>
-    <string name="kaimux_music_share">Share song</string>
-    <string name="kaimux_music_share_failed">Could not share this track.</string>
-    <string name="kaimux_music_open_music">Open music</string>
-    <string name="kaimux_music_home_body">Play songs on this device, connect Navidrome, or stream JioSaavn, Audius, and internet radio. Queue, background controls, and synced .lrc lyrics.</string>
-    <string name="kaimux_music_channel_name">Music playback</string>
-    <string name="kaimux_music_channel_desc">Playback controls for Kaimux Music</string>
-    <string name="kaimux_music_error">Cannot play this track.</string>
-    <string name="kaimux_music_no_track">Nothing is playing.</string>
-    <string name="kaimux_music_track_missing">This track is no longer available.</string>
-    <string name="kaimux_music_added_queue">Added to queue</string>
-    <string name="kaimux_music_more">More actions</string>
-    <string name="kaimux_music_close">Close player</string>
-    <string name="kaimux_music_search_icon">Search</string>
-    <string name="kaimux_music_refresh">Refresh music</string>
-    <string name="kaimux_music_footer">Visual language inspired by Mochy Music · GPL-3.0</string>
-    <string name="kaimux_music_provider_label">Source</string>
-    <string name="kaimux_music_provider_local">Local library</string>
-    <string name="kaimux_music_provider_local_summary">Songs on this device</string>
+    <string name="kaimux_music_lyrics">Lirik</string>
+    <string name="kaimux_music_lyrics_title">Lirik</string>
+    <string name="kaimux_music_lyrics_none">Lirik lagu ini tidak ditemukan, online maupun di perangkat ini.</string>
+    <string name="kaimux_music_search_clear">Bersihkan pencarian</string>
+    <string name="kaimux_music_results_for">Hasil untuk "%1$s"</string>
+    <string name="kaimux_music_recent_searches">Pencarian terakhir</string>
+    <string name="kaimux_music_popular_searches">Lagi populer</string>
+    <string name="kaimux_music_search_on">Cari lagu</string>
+    <string name="kaimux_music_all_songs">Semua lagu</string>
+    <string name="kaimux_music_more_from">Lainnya dari %1$s</string>
+    <string name="kaimux_music_stations">Stasiun</string>
+    <string name="kaimux_music_no_results_body">Tidak ada yang cocok. Coba ejaan lain, atau cari dari artis/album.</string>
+    <string name="kaimux_music_search_min_chars">Ketik minimal 2 huruf untuk mencari.</string>
+    <string name="kaimux_music_searching_provider">Mencari…</string>
+    <string name="kaimux_music_lyrics_loading">Mencari lirik…</string>
+    <string name="kaimux_music_lyrics_instrumental">Lagu ini instrumental.</string>
+    <string name="kaimux_music_lyrics_error">Lirik tidak bisa dimuat. Cek koneksimu.</string>
+    <string name="kaimux_music_lyrics_source_online">Lirik dari LRCLIB</string>
+    <string name="kaimux_music_hide_lyrics">Sembunyikan lirik</string>
+    <string name="kaimux_music_seek_position">Posisi putar</string>
+    <string name="kaimux_music_lyrics_unsynced">Lirik tanpa sinkron</string>
+    <string name="kaimux_music_share">Bagikan lagu</string>
+    <string name="kaimux_music_share_failed">Lagu ini tidak bisa dibagikan.</string>
+    <string name="kaimux_music_open_music">Buka musik</string>
+    <string name="kaimux_music_home_body">Putar lagu di perangkat ini atau streaming tanpa akun. Antrean, kontrol latar, dan lirik tersinkron.</string>
+    <string name="kaimux_music_channel_name">Pemutaran musik</string>
+    <string name="kaimux_music_channel_desc">Kontrol pemutaran Musik Kaimux</string>
+    <string name="kaimux_music_error">Lagu ini tidak bisa diputar.</string>
+    <string name="kaimux_music_no_track">Tidak ada yang diputar.</string>
+    <string name="kaimux_music_track_missing">Lagu ini sudah tidak tersedia.</string>
+    <string name="kaimux_music_added_queue">Ditambah ke antrean</string>
+    <string name="kaimux_music_more">Aksi lainnya</string>
+    <string name="kaimux_music_close">Tutup pemutar</string>
+    <string name="kaimux_music_search_icon">Cari</string>
+    <string name="kaimux_music_refresh">Segarkan musik</string>
+    <string name="kaimux_music_footer">Bahasa visual terinspirasi Mochy Music · GPL-3.0</string>
+    <string name="kaimux_music_provider_label">Sumber</string>
+    <string name="kaimux_music_provider_local">Koleksi lokal</string>
+    <string name="kaimux_music_provider_local_summary">Lagu di perangkat ini</string>
     <string name="kaimux_music_provider_navidrome">Navidrome / Subsonic</string>
-    <string name="kaimux_music_provider_unconfigured">Not configured</string>
+    <string name="kaimux_music_provider_unconfigured">Belum diatur</string>
     <string name="kaimux_music_provider_radio">Radio Browser</string>
-    <string name="kaimux_music_provider_radio_summary">Public internet radio directory</string>
+    <string name="kaimux_music_provider_radio_summary">Direktori radio internet publik</string>
     <string name="kaimux_music_provider_jiosaavn">JioSaavn</string>
-    <string name="kaimux_music_provider_jiosaavn_summary">Full catalog, no account</string>
+    <string name="kaimux_music_provider_jiosaavn_summary">Katalog lengkap, tanpa akun</string>
     <string name="kaimux_music_provider_audius">Audius</string>
-    <string name="kaimux_music_provider_audius_summary">Free artist catalog, no account</string>
+    <string name="kaimux_music_provider_audius_summary">Katalog artis gratis, tanpa akun</string>
     <string name="kaimux_music_provider_monochrome">Monochrome</string>
-    <string name="kaimux_music_made_for_you">Made for you</string>
+    <string name="kaimux_music_made_for_you">Buat kamu</string>
+    <string name="kaimux_music_reason_related_loved">Mirip lagu kesayanganmu</string>
+    <string name="kaimux_music_reason_related_history">Mirip yang baru kamu putar</string>
+    <string name="kaimux_music_reason_discovery">Penemuan hari ini</string>
     <string name="kaimux_music_taste_lofi">Lofi</string>
     <string name="kaimux_music_taste_dangdut">Dangdut</string>
     <string name="kaimux_music_taste_phonk">Phonk</string>
@@ -604,78 +601,78 @@ Readable: %4$s · Writable: %5$s</string>
     <string name="kaimux_music_taste_dj">DJ</string>
     <string name="kaimux_music_taste_western">Western</string>
     <string name="kaimux_music_taste_indo">Indo</string>
-    <string name="kaimux_music_taste_title">Your taste</string>
-    <string name="kaimux_music_ai_save">Save</string>
+    <string name="kaimux_music_taste_title">Seleramu</string>
+    <string name="kaimux_music_ai_save">Simpan</string>
     <string name="kaimux_music_ai_base_url">Base URL</string>
     <string name="kaimux_music_ai_model">Model</string>
     <string name="kaimux_music_ai_key">Agnes API key</string>
-    <string name="kaimux_music_ai_body">Agnes AI picks artists for Made for you and autoplay radio, adapted to your taste and history. Use your own API key; it stays on this device. Without a key, local recommendations still work.</string>
-    <string name="kaimux_music_ai_title">AI recommendations</string>
-    <string name="kaimux_ai_error">Agnes AI could not be reached. %1$s</string>
-    <string name="kaimux_ai_thinking">Thinking…</string>
-    <string name="kaimux_ai_clear">Clear chat</string>
-    <string name="kaimux_ai_copied">Copied</string>
-    <string name="kaimux_ai_copy">Copy</string>
-    <string name="kaimux_ai_send">Send</string>
-    <string name="kaimux_ai_hint">Ask Agnes AI</string>
-    <string name="kaimux_ai_empty">Ask anything, or pick a mode: terminal commands, error explanations, summaries, translation. The same key powers music recommendations.</string>
-    <string name="kaimux_ai_key_saved">API key saved</string>
-    <string name="kaimux_ai_key_title">Connect your Agnes AI key</string>
-    <string name="kaimux_ai_key_body">One key powers chat, terminal commands, error explanations, summaries, translation and music recommendations. It stays on this device.</string>
-    <string name="kaimux_ai_mode_translate">Translate</string>
-    <string name="kaimux_ai_mode_summary">Summarize</string>
-    <string name="kaimux_ai_mode_error">Explain error</string>
+    <string name="kaimux_music_ai_body">Agnes memilih artis untuk Buat kamu dan radio autoplay, menyesuaikan selera dan riwayatmu. Pakai key-mu sendiri; key tinggal di perangkat ini. Tanpa key, rekomendasi lokal tetap jalan.</string>
+    <string name="kaimux_music_ai_title">Rekomendasi AI</string>
+    <string name="kaimux_ai_error">Agnes AI tidak terjangkau. %1$s</string>
+    <string name="kaimux_ai_thinking">Berpikir…</string>
+    <string name="kaimux_ai_clear">Bersihkan obrolan</string>
+    <string name="kaimux_ai_copied">Disalin</string>
+    <string name="kaimux_ai_copy">Salin</string>
+    <string name="kaimux_ai_send">Kirim</string>
+    <string name="kaimux_ai_hint">Tanya Agnes AI</string>
+    <string name="kaimux_ai_empty">Tanya apa saja, atau pilih mode: perintah terminal, penjelasan error, ringkasan, terjemahan. Key yang sama menghidupkan rekomendasi musik.</string>
+    <string name="kaimux_ai_key_saved">API key tersimpan</string>
+    <string name="kaimux_ai_key_title">Hubungkan API key Agnes AI</string>
+    <string name="kaimux_ai_key_body">Satu key untuk obrolan, perintah terminal, penjelasan error, ringkasan, terjemahan, dan rekomendasi musik. Key tinggal di perangkat ini.</string>
+    <string name="kaimux_ai_mode_translate">Terjemahan</string>
+    <string name="kaimux_ai_mode_summary">Ringkasan</string>
+    <string name="kaimux_ai_mode_error">Jelaskan error</string>
     <string name="kaimux_ai_mode_terminal">Terminal</string>
-    <string name="kaimux_ai_mode_chat">Chat</string>
+    <string name="kaimux_ai_mode_chat">Obrolan</string>
     <string name="kaimux_ai_title">Agnes AI</string>
-    <string name="kaimux_music_unified_error">Music could not be loaded. %1$s</string>
-    <string name="kaimux_music_soundcloud_error">SoundCloud could not be reached. %1$s</string>
-    <string name="kaimux_music_provider_soundcloud_summary">Remixes, DJ sets and independent artists</string>
+    <string name="kaimux_music_unified_error">Musik tidak bisa dimuat. %1$s</string>
+    <string name="kaimux_music_soundcloud_error">Katalog streaming tidak terjangkau. %1$s</string>
+    <string name="kaimux_music_provider_soundcloud_summary">Remix, DJ set, dan artis independen</string>
     <string name="kaimux_music_provider_soundcloud">SoundCloud</string>
-    <string name="kaimux_music_provider_kaimux_summary">Monochrome FLAC and SoundCloud in one catalog</string>
+    <string name="kaimux_music_provider_kaimux_summary">Katalog gabungan, tanpa akun</string>
     <string name="kaimux_music_provider_kaimux">Kaimux</string>
-    <string name="kaimux_music_provider_monochrome_summary">Full-length FLAC, no account</string>
+    <string name="kaimux_music_provider_monochrome_summary">Lagu lengkap kualitas tinggi, tanpa akun</string>
     <string name="kaimux_music_provider_openverse">Openverse</string>
-    <string name="kaimux_music_provider_openverse_summary">Creative Commons audio, full tracks</string>
-    <string name="kaimux_music_sources_title">Music source</string>
-    <string name="kaimux_music_sources_body">Pick where Kaimux looks for songs. Local reads this device; the network sources stream straight from the server.</string>
-    <string name="kaimux_music_navidrome_settings">Server settings</string>
-    <string name="kaimux_music_navidrome_missing">Add your Navidrome server URL, username and password first.</string>
-    <string name="kaimux_music_navidrome_body">Sign in to a Navidrome or Subsonic-compatible server. Credentials stay on this device.</string>
-    <string name="kaimux_music_navidrome_unreachable">Cannot reach the server (%1$s).</string>
-    <string name="kaimux_music_navidrome_error">Server error: %1$s</string>
-    <string name="kaimux_music_radio_error">Radio directory error: %1$s</string>
-    <string name="kaimux_music_jiosaavn_error">JioSaavn error: %1$s</string>
-    <string name="kaimux_music_audius_error">Audius error: %1$s</string>
-    <string name="kaimux_music_monochrome_error">Monochrome error: %1$s</string>
-    <string name="kaimux_music_openverse_error">Openverse error: %1$s</string>
-    <string name="kaimux_music_navidrome_url">Server URL</string>
+    <string name="kaimux_music_provider_openverse_summary">Audio Creative Commons, lagu lengkap</string>
+    <string name="kaimux_music_sources_title">Sumber musik</string>
+    <string name="kaimux_music_sources_body">Pilih dari mana Kaimux mencari lagu. Lokal membaca perangkat ini; sumber jaringan streaming langsung dari server.</string>
+    <string name="kaimux_music_navidrome_settings">Pengaturan server</string>
+    <string name="kaimux_music_navidrome_missing">Isi URL server, username, dan password dulu.</string>
+    <string name="kaimux_music_navidrome_body">Masuk ke server musikmu. Kredensial tinggal di perangkat ini.</string>
+    <string name="kaimux_music_navidrome_unreachable">Server tidak terjangkau (%1$s).</string>
+    <string name="kaimux_music_navidrome_error">Error server: %1$s</string>
+    <string name="kaimux_music_radio_error">Error direktori radio: %1$s</string>
+    <string name="kaimux_music_jiosaavn_error">Error katalog: %1$s</string>
+    <string name="kaimux_music_audius_error">Error katalog: %1$s</string>
+    <string name="kaimux_music_monochrome_error">Error katalog: %1$s</string>
+    <string name="kaimux_music_openverse_error">Error katalog: %1$s</string>
+    <string name="kaimux_music_navidrome_url">URL server</string>
     <string name="kaimux_music_navidrome_user">Username</string>
     <string name="kaimux_music_navidrome_password">Password</string>
-    <string name="kaimux_music_navidrome_save">Save</string>
-    <string name="kaimux_music_provider_open_settings">Open server settings</string>
-    <string name="kaimux_music_source_chip">Source · %1$s</string>
-    <string name="kaimux_music_live">LIVE</string>
-    <string name="kaimux_music_subtitle_stream">Server not set</string>
-    <string name="kaimux_music_subtitle_radio">radio-browser.info</string>
-    <string name="kaimux_music_subtitle_saavn">jiosaavn.com</string>
-    <string name="kaimux_music_subtitle_audius">audius.co</string>
-    <string name="kaimux_music_subtitle_monochrome">tracks.monochrome.st</string>
-    <string name="kaimux_music_subtitle_openverse">openverse.org</string>
-    <string name="kaimux_music_monochrome_check_title">Verify with Monochrome</string>
-    <string name="kaimux_music_monochrome_check_action">Verify</string>
-    <string name="kaimux_music_monochrome_check_body">Monochrome runs a quick Cloudflare check before it streams. Complete it once and Kaimux keeps the session.</string>
-    <string name="kaimux_music_monochrome_check_waiting">Waiting for the check…</string>
-    <string name="kaimux_music_monochrome_check_verifying">Verifying…</string>
-    <string name="kaimux_music_monochrome_check_failed">The check did not pass. Try again.</string>
-    <string name="kaimux_music_monochrome_check_retry">Try again</string>
-    <string name="kaimux_music_monochrome_check_later">Not now</string>
-    <string name="kaimux_music_empty_remote">Nothing came back from this source. Try another search or switch source.</string>
+    <string name="kaimux_music_navidrome_save">Simpan</string>
+    <string name="kaimux_music_provider_open_settings">Buka pengaturan server</string>
+    <string name="kaimux_music_source_chip">Sumber · %1$s</string>
+    <string name="kaimux_music_live">LANGSUNG</string>
+    <string name="kaimux_music_subtitle_stream">Server belum diatur</string>
+    <string name="kaimux_music_subtitle_radio">Radio internet</string>
+    <string name="kaimux_music_subtitle_saavn">Katalog streaming</string>
+    <string name="kaimux_music_subtitle_audius">Katalog artis</string>
+    <string name="kaimux_music_subtitle_monochrome">Katalog streaming</string>
+    <string name="kaimux_music_subtitle_openverse">Audio bebas lisensi</string>
+    <string name="kaimux_music_monochrome_check_title">Verifikasi sebentar</string>
+    <string name="kaimux_music_monochrome_check_action">Verifikasi</string>
+    <string name="kaimux_music_monochrome_check_body">Katalog streaming menjalankan cek keamanan singkat sebelum memutar. Selesaikan sekali, Kaimux menyimpan sesinya.</string>
+    <string name="kaimux_music_monochrome_check_waiting">Menunggu cek…</string>
+    <string name="kaimux_music_monochrome_check_verifying">Memverifikasi…</string>
+    <string name="kaimux_music_monochrome_check_failed">Ceknya belum lolos. Coba lagi.</string>
+    <string name="kaimux_music_monochrome_check_retry">Coba lagi</string>
+    <string name="kaimux_music_monochrome_check_later">Nanti saja</string>
+    <string name="kaimux_music_empty_remote">Tidak ada hasil dari sumber ini. Coba pencarian lain atau ganti sumber.</string>
 
     <string-array name="kaimux_theme_entries">
-        <item>System</item>
-        <item>Light</item>
-        <item>Dark</item>
+        <item>Sistem</item>
+        <item>Terang</item>
+        <item>Gelap</item>
     </string-array>
     <string-array name="kaimux_theme_values">
         <item>system</item>
@@ -683,7 +680,7 @@ Readable: %4$s · Writable: %5$s</string>
         <item>true</item>
     </string-array>
     <string-array name="kaimux_font_entries">
-        <item>System monospace</item>
+        <item>Monospace sistem</item>
         <item>JetBrains Mono</item>
         <item>Fira Code</item>
         <item>Cascadia Code</item>
@@ -704,4 +701,76 @@ Readable: %4$s · Writable: %5$s</string>
         <item>roboto-mono</item>
         <item>inconsolata</item>
     </string-array>
+
+    <!-- Kaimux onboarding + AI empty state (draft copy Xu Mu, 17 Dec 2026) -->
+    <string name="kaimux_onboarding_welcome_title">Selamat datang di Kaimux</string>
+    <string name="kaimux_onboarding_welcome_body">Terminal Linux lengkap di HP-mu, plus file, musik, dan GitHub dalam satu app.</string>
+    <string name="kaimux_onboarding_setup_body">Sekali ini saja Kaimux menyiapkan Linux-nya. Butuh internet dan beberapa menit — layar boleh ditinggal, jangan tutup app-nya.</string>
+    <string name="kaimux_onboarding_progress_download">Mengunduh paket Linux…</string>
+    <string name="kaimux_onboarding_progress_unpack">Membuka paket…</string>
+    <string name="kaimux_onboarding_progress_terminal">Menyiapkan terminal…</string>
+    <string name="kaimux_onboarding_progress_almost">Hampir siap…</string>
+    <string name="kaimux_onboarding_setup_failed_title">Penyiapan belum selesai</string>
+    <string name="kaimux_onboarding_setup_failed_body">Internetnya putus di tengah jalan, atau ruang penyimpanan kurang. Tidak ada yang rusak — coba lagi, Kaimux lanjut dari yang sudah terunduh.</string>
+    <string name="kaimux_onboarding_retry">Coba lagi</string>
+    <string name="kaimux_onboarding_close">Tutup</string>
+    <string name="kaimux_onboarding_name_title">Panggil kamu siapa?</string>
+    <string name="kaimux_onboarding_name_body">Buat sapaan di Home dan Musik. Boleh nama panggilan saja, bisa diganti kapan pun.</string>
+    <string name="kaimux_onboarding_name_hint">Nama panggilan</string>
+    <string name="kaimux_onboarding_name_save">Simpan</string>
+    <string name="kaimux_onboarding_name_skip">Lewati dulu</string>
+    <string name="kaimux_onboarding_start_title">Mau mulai dari mana?</string>
+    <string name="kaimux_onboarding_start_terminal">Buka terminal</string>
+    <string name="kaimux_onboarding_start_terminal_body">Shell Linux siap pakai, sesi tetap jalan di latar.</string>
+    <string name="kaimux_onboarding_start_music">Putar musik</string>
+    <string name="kaimux_onboarding_start_music_body">Streaming musik tanpa akun.</string>
+    <string name="kaimux_onboarding_start_github">Hubungkan GitHub</string>
+    <string name="kaimux_onboarding_start_github_body">Repo-mu di app dan di terminal, satu token.</string>
+    <string name="kaimux_onboarding_start_skip">Nanti saja, ke Home</string>
+    <string name="kaimux_onboarding_storage_button">Izinkan akses file</string>
+    <string name="kaimux_onboarding_storage_body">Biar Kaimux bisa membaca folder Download dan Musik di HP-mu.</string>
+    <string name="kaimux_ai_empty_title">Agnes, teman terminalmu</string>
+    <string name="kaimux_ai_empty_body">Tanya perintah, jelaskan error, ringkas teks, atau terjemahkan. Agnes menjawab dalam bahasa Indonesia.</string>
+    <string name="kaimux_ai_empty_connected_title">Mau tanya apa?</string>
+    <string name="kaimux_ai_empty_connected_body">Pilih mode di atas, atau langsung tulis. Mode Terminal menjawab perintah persisnya dulu, baru penjelasannya.</string>
+    <string name="kaimux_ai_example_file_size">Cara lihat file terbesar di folder ini?</string>
+    <string name="kaimux_ai_example_install_python">Install Python dan pip, gimana?</string>
+    <string name="kaimux_ai_example_permission">permission denied saat ./script.sh, kenapa?</string>
+    <string name="kaimux_ai_example_summarize">Ringkas teks ini jadi 3 poin: …</string>
+    <string name="kaimux_ai_example_translate">Terjemahkan: \"the build failed again\"</string>
+    <string name="kaimux_ai_key_title_id">Hubungkan key Agnes-mu</string>
+    <string name="kaimux_ai_key_body_id">Satu key buat chat, perintah terminal, penjelasan error, dan rekomendasi musik. Key tinggal di HP ini, tidak dikirim ke mana-mana selain ke Agnes. Belum punya key? Musik tetap jalan tanpa key.</string>
+    <string name="kaimux_ai_key_get">Ambil key Agnes</string>
+    <string name="kaimux_ai_key_paste">Tempel key</string>
+    <string name="kaimux_ai_key_hint">Tempel key di sini</string>
+    <string name="kaimux_ai_key_saved_id">Key tersimpan. Agnes siap.</string>
+    <string name="kaimux_ai_key_save_id">Simpan</string>
+    <string name="kaimux_ai_hint_id">Tanya Agnes…</string>
+    <string name="kaimux_ai_key_failed">Key-nya belum diterima Agnes. Cek lagi tidak ada spasi nyasar, atau ambil key baru.</string>
+    <string name="kaimux_ai_error_title">Agnes belum bisa dihubungi</string>
+    <string name="kaimux_ai_error_network">Internetnya lagi tidak nyambung. Pesanmu tidak hilang — coba kirim lagi.</string>
+    <string name="kaimux_ai_error_key">Key Agnes ditolak. Mungkin sudah kedaluwarsa atau salah tempel. Perbarui di pengaturan AI.</string>
+    <string name="kaimux_ai_error_retry">Kirim lagi</string>
+    <string name="kaimux_ai_error_update_key">Perbarui key</string>
+    <string name="kaimux_ai_error_detail">Detail</string>
+    <string name="kaimux_ai_mode_chat_id">Ngobrol</string>
+    <string name="kaimux_ai_mode_terminal_id">Perintah</string>
+    <string name="kaimux_ai_mode_error_id">Jelaskan error</string>
+    <string name="kaimux_ai_mode_summary_id">Ringkas</string>
+    <string name="kaimux_ai_mode_translate_id">Terjemah</string>
+    <string name="kaimux_music_reason_because_artist">Karena kamu suka %1$s</string>
+    <string name="kaimux_music_reason_taste">Dari selera yang kamu pilih: %1$s</string>
+    <string name="kaimux_music_reason_frequent">Sering kamu putar minggu ini</string>
+    <string name="kaimux_music_reason_agnes">Pilihan Agnes buatmu</string>
+    <string name="kaimux_music_picks_honest">Lagu pilihan</string>
+    <string name="kaimux_music_greeting_late_id">Belum tidur?</string>
+    <string name="kaimux_music_search_hint_id">Cari lagu, artis, album</string>
+    <string name="kaimux_yes">ya</string>
+    <string name="kaimux_no">tidak</string>
+    <string name="kaimux_github_unexpected">respons tidak terduga</string>
+    <string name="kaimux_files_free_of"> · %1$s bebas dari %2$s</string>
+    <string name="kaimux_cancel">Batal</string>
+    <string name="kaimux_ok">OK</string>
+    <string name="kaimux_now_playing">Sedang diputar: %1$s</string>
+    <string name="kaimux_null_session">Sesi kosong</string>
 </resources>

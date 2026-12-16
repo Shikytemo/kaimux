@@ -138,7 +138,7 @@ public final class GitHubAuth {
     private static void ensureParent(File file) throws IOException {
         File parent = file.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs())
-            throw new IOException("Cannot create " + parent.getAbsolutePath());
+            throw new IOException("Tidak bisa membuat " + parent.getAbsolutePath());
     }
 
     private static void writePrivate(File file, String content, boolean executable) throws IOException {

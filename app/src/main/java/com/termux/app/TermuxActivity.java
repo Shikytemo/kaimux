@@ -763,7 +763,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 .setNeutralButton(R.string.kaimux_ai_palette_insert, (d, w) -> {
                     if (command[0] != null) insertIntoTerminal(command[0], false);
                 })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setNegativeButton(R.string.kaimux_cancel, null)
                 .create();
         dialog.setOnShowListener(d -> {
             android.widget.Button insert = dialog.getButton(
@@ -1248,7 +1248,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                     }
                 });
             }
-            mIslandPreview.setText("Now Playing: " + mIslandTitle);
+            mIslandPreview.setText(getString(R.string.kaimux_now_playing, mIslandTitle));
             mIslandDetail.setText(mIslandTitle + "\n" + mIslandSubtitle);
             mIslandControls.setVisibility(View.VISIBLE);
             mIslandToggle.setImageResource(mMusicService.isPlaying()
@@ -1587,11 +1587,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         final AlertDialog.Builder b = new AlertDialog.Builder(this);
         b.setIcon(android.R.drawable.ic_dialog_alert);
         b.setMessage(R.string.title_confirm_kill_process);
-        b.setPositiveButton(android.R.string.yes, (dialog, id) -> {
+        b.setPositiveButton(R.string.kaimux_yes, (dialog, id) -> {
             dialog.dismiss();
             session.finishIfRunning();
         });
-        b.setNegativeButton(android.R.string.no, null);
+        b.setNegativeButton(R.string.kaimux_no, null);
         b.show();
     }
 
@@ -1616,7 +1616,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             new AlertDialog.Builder(this).setMessage(getString(R.string.error_styling_not_installed))
                 .setPositiveButton(R.string.action_styling_install,
                     (dialog, which) -> ActivityUtils.startActivity(this, new Intent(Intent.ACTION_VIEW, Uri.parse(TermuxConstants.TERMUX_STYLING_FDROID_PACKAGE_URL))))
-                .setNegativeButton(android.R.string.cancel, null).show();
+                .setNegativeButton(R.string.kaimux_cancel, null).show();
         }
     }
     private void toggleKeepScreenOn() {

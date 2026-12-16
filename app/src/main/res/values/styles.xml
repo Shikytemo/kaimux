@@ -101,7 +101,7 @@
     </style>
 
     <style name="Widget.Kaimux.HeroCard" parent="">
-        <item name="cardBackgroundColor">#C40D120E</item>
+        <item name="cardBackgroundColor">#E60D120E</item>
         <item name="strokeColor">#26FFFFFF</item>
         <item name="strokeWidth">1dp</item>
         <item name="cardCornerRadius">20dp</item>

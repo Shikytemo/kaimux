@@ -194,7 +194,7 @@ public class SettingsActivity extends AppCompatActivity {
                     String version = context.getPackageManager()
                         .getPackageInfo(context.getPackageName(), 0).versionName;
                     versionPreference.setSummary("Kaimux " + version
-                        + " · by Kaii (Shikytemo)");
+                        + " · oleh Kaii (Shikytemo)");
                 } catch (Exception ignored) {
                 }
             }
@@ -258,10 +258,10 @@ public class SettingsActivity extends AppCompatActivity {
                     new Thread() {
                         @Override
                         public void run() {
-                            String title = "About";
+                            String title = "Tentang";
 
                             StringBuilder aboutString = new StringBuilder();
-                            aboutString.append("Kaimux by Kaii (Shikytemo)\n")
+                            aboutString.append("Kaimux oleh Kaii (Shikytemo)\n")
                                 .append("https://github.com/Shikytemo/kaimux\n\n");
                             aboutString.append(TermuxUtils.getAppInfoMarkdownString(context, TermuxUtils.AppInfoMode.TERMUX_AND_PLUGIN_PACKAGES));
                             aboutString.append("\n\n").append(AndroidUtils.getDeviceInfoMarkdownString(context, true));

@@ -78,6 +78,7 @@ public final class KaimuxIsland {
 
         // One island, one icon. Swipe changes the icon, tap opens it.
         String[] names = {"Home", "Files", "Music", "Terminal", "GitHub", "AI", "Settings"};
+        String[] labels = {"Beranda", "File", "Musik", "Terminal", "GitHub", "AI", "Pengaturan"};
         int[] icons = {R.drawable.ic_kaimux_home, R.drawable.ic_kaimux_files,
             R.drawable.ic_kaimux_music_note, R.drawable.ic_kaimux_terminal,
             R.drawable.ic_kaimux_github, R.drawable.ic_kaimux_sparkles,
@@ -107,7 +108,7 @@ public final class KaimuxIsland {
         java.util.function.IntConsumer show = i -> {
             index[0] = (i + names.length) % names.length;
             icon.setImageResource(icons[index[0]]);
-            icon.setContentDescription(names[index[0]]);
+            icon.setContentDescription(labels[index[0]]);
             StringBuilder sb = new StringBuilder();
             for (int d = 0; d < names.length; d++) {
                 sb.append(d == index[0] ? "\u25CF" : "\u25CB");

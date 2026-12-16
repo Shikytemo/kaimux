@@ -64,6 +64,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private LinearLayout mSessionRows;
     private LinearLayout mRecentRows;
     private TextView mRecentEmpty;
+    private TextView mTileMusicBody;
     private MaterialButton mOpenTerminal;
     private MaterialButton mGitHubConnect;
     private MaterialButton mGitHubRepos;
@@ -112,6 +113,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mSessionRows = findViewById(R.id.home_session_rows);
         mRecentRows = findViewById(R.id.home_recent_rows);
         mRecentEmpty = findViewById(R.id.home_recent_empty);
+        mTileMusicBody = findViewById(R.id.home_tile_music_body);
         mOpenTerminal = findViewById(R.id.home_open_terminal);
         mGitHubConnect = findViewById(R.id.home_github_connect);
         mGitHubRepos = findViewById(R.id.home_github_repos);
@@ -125,6 +127,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mOpenTerminal.setOnClickListener(v -> openTerminal());
         findViewById(R.id.home_ai).setOnClickListener(v ->
             startActivity(new android.content.Intent(this, AiActivity.class)));
+        findViewById(R.id.home_tile_music).setOnClickListener(v -> openMusic());
+        findViewById(R.id.home_tile_ai).setOnClickListener(v ->
+            startActivity(new Intent(this, AiActivity.class)));
         findViewById(R.id.home_files_open).setOnClickListener(v -> openFiles());
         findViewById(R.id.home_github_connect).setOnClickListener(v -> openGitHub());
         findViewById(R.id.home_github_repos).setOnClickListener(v -> openGitHub());
@@ -142,6 +147,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
         mBottomNav.setActive(R.id.nav_home);
 
+        maybeShowOnboarding();
         loadWallpaper();
         refreshUpdateSummary();
     }
@@ -169,6 +175,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         // Shell manager may bind after Home resumes; refresh once more.
         if (mSessionRows != null) mSessionRows.postDelayed(this::refreshSessions, 800);
         refreshRecentFiles();
+        refreshMusicTile();
         refreshGitHub();
         refreshStatus();
         new Thread(() -> GitHubAuth.syncTerminalToken(getApplicationContext()),
@@ -180,6 +187,26 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         moveTaskToBack(true);
     }
 
+    /**
+     * First-run gate: a fresh install sees the welcome once. Anyone with a
+     * sign of prior use (nickname, wallpaper, GitHub link, installed
+     * bootstrap) is an existing user and never sees it.
+     */
+    private void maybeShowOnboarding() {
+        if (homePrefs().getBoolean(OnboardingActivity.PREF_ONBOARDING_DONE, false)) return;
+        String name = MusicProviders.prefs(this).getString("profile_name", "");
+        boolean existingUser = (name != null && !name.trim().isEmpty())
+            || homePrefs().contains(PREF_WALLPAPER)
+            || GitHubAuth.isConnected(this)
+            || new File(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH).isDirectory();
+        if (existingUser) {
+            homePrefs().edit()
+                .putBoolean(OnboardingActivity.PREF_ONBOARDING_DONE, true).apply();
+            return;
+        }
+        startActivity(new Intent(this, OnboardingActivity.class));
+    }
+
     private void refreshGreeting() {
         TextView greeting = findViewById(R.id.home_greeting);
         if (greeting == null) return;
@@ -188,7 +215,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             : hour < 12 ? R.string.kaimux_music_greeting_morning
             : hour < 18 ? R.string.kaimux_music_greeting_afternoon
             : R.string.kaimux_music_greeting_evening;
-        String name = MusicProviders.prefs(this).getString("profile_name", "Kaii");
+        String name = MusicProviders.prefs(this).getString("profile_name", "");
         String text = getString(base);
         if (name != null && !name.trim().isEmpty()) text = text + ", " + name.trim();
         greeting.setText(text);
@@ -200,6 +227,24 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
     private void openMusic() {
         startActivity(new Intent(this, MusicActivity.class));
+    }
+
+    /**
+     * Music tile body: the real last-played track from play history, or the
+     * honest catalog line when nothing has been played yet. No invented data.
+     */
+    private void refreshMusicTile() {
+        if (mTileMusicBody == null) return;
+        List<Track> history = MusicHistory.all(this);
+        if (history.isEmpty()) {
+            mTileMusicBody.setText(R.string.kaimux_tile_music_empty);
+            return;
+        }
+        Track last = history.get(0);
+        String label = last.displayTitle();
+        String artist = last.displayArtist();
+        if (!artist.isEmpty()) label = label + " — " + artist;
+        mTileMusicBody.setText(getString(R.string.kaimux_tile_music_last, label));
     }
 
     private void openFiles() {
@@ -390,7 +435,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             if (background != null) {
                 boolean offline = false;
                 for (DeviceStatus.Item item : items) {
-                    if ("Network".equals(item.label) && item.value.contains("offline"))
+                    if (getString(R.string.kaimux_status_network).equals(item.label) && item.value.contains("offline"))
                         offline = true;
                 }
                 background.setTint(offline ? error : primary);

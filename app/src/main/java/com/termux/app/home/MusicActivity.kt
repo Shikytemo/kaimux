@@ -43,11 +43,13 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -91,6 +93,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -237,7 +241,7 @@ class MusicActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        mUserName = MusicProviders.prefs(this).getString("profile_name", "Kaii") ?: ""
+        mUserName = MusicProviders.prefs(this).getString("profile_name", "") ?: ""
         mGreeting = greetingForHour()
         setContent { MusicScreen() }
         showState(getString(R.string.kaimux_music_loading), "", false)
@@ -818,8 +822,17 @@ class MusicActivity : AppCompatActivity() {
     private fun subtitleText(): String =
         getString(R.string.kaimux_music_subtitle_streaming)
 
-    private fun recentHeadingText(): String =
-        getString(R.string.kaimux_music_made_for_you)
+    private fun recentHeadingText(): String {
+        // Cold start has no personal signal yet; do not promise "Made for
+        // you" over neutral starter picks.
+        val starter = getString(R.string.kaimux_music_picks_honest)
+        val personal = visibleCardTracks().any { track ->
+            val reason = track.reason?.trim().orEmpty()
+            reason.isNotEmpty() && reason != starter
+        }
+        return if (personal) getString(R.string.kaimux_music_made_for_you)
+        else starter
+    }
 
     private fun songsHeadingText(): String {
         if (mCollection.isNotEmpty()) return collectionTitle()
@@ -875,9 +888,15 @@ class MusicActivity : AppCompatActivity() {
         else -> R.drawable.ic_kaimux_device
     }
 
+    /** Cards must carry a real title; cover+duration alone is not a card. */
+    private fun visibleCardTracks(): List<Track> = mCardTracks.filter { track ->
+        val title = track.title?.trim().orEmpty()
+        title.isNotEmpty() && !title.equals("Untitled", ignoreCase = true)
+    }
+
     private fun cardsVisible(): Boolean {
         if (mCollection.isNotEmpty()) return false
-        if (currentQuery().trim().isNotEmpty() || mCardTracks.isEmpty()) return false
+        if (currentQuery().trim().isNotEmpty() || visibleCardTracks().isEmpty()) return false
         val local = MusicProviders.LOCAL.equals(MusicProviders.activeId(this))
         return local || mAll.size >= 12
     }
@@ -936,11 +955,18 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 Column(Modifier.fillMaxSize()) {
                     TopBar()
                     SearchBar()
-                    LibraryChips()
-                    ChipsRow()
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         if (mStateVisible) {
-                            StateOverlay()
+                            // Library chips stay reachable here: they are
+                            // the way out of an empty-collection state.
+                            // In the list they are a LazyColumn item, so
+                            // the fixed header cannot squeeze chips/cards.
+                            Column(Modifier.fillMaxSize()) {
+                                LibraryChips()
+                                Box(Modifier.fillMaxWidth().weight(1f)) {
+                                    StateOverlay()
+                                }
+                            }
                         } else {
                             TrackList()
                         }
@@ -1024,7 +1050,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             Icon(
                 painterResource(R.drawable.ic_kaimux_search),
                 contentDescription = getString(R.string.kaimux_music_search_icon),
-                tint = Color(0xFFA1A1AA),
+                tint = Color(0xFFC4C4CC),
                 modifier = Modifier.size(18.dp)
             )
             BasicTextField(
@@ -1044,7 +1070,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         if (query.isEmpty()) {
                             Text(
                                 text = getString(R.string.kaimux_music_search),
-                                color = Color(0xFFA1A1AA),
+                                color = Color(0xFFC4C4CC),
                                 fontSize = 15.sp
                             )
                         }
@@ -1054,17 +1080,17 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             )
             if (mSearchLoading) {
                 CircularProgressIndicator(
-                    color = Color(0xFFA1A1AA),
+                    color = Color(0xFFC4C4CC),
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(18.dp).padding(end = 2.dp)
                 )
             }
             if (query.trim().isNotEmpty()) {
-                IconButton(onClick = { clearSearch() }, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = { clearSearch() }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         painterResource(R.drawable.ic_kaimux_close),
                         contentDescription = getString(R.string.kaimux_music_search_clear),
-                        tint = Color(0xFFA1A1AA),
+                        tint = Color(0xFFC4C4CC),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1072,32 +1098,34 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         }
     }
 
+    // Recent searches and popular suggestions are different things, so each
+    // gets its own labelled LazyColumn item in TrackList instead of one
+    // mixed row under a single heading. A popular term already in recent
+    // is not repeated.
+    private fun popularChipTerms(): List<String> = mPopularChips.filter { term ->
+        mRecentChips.none { it.equals(term, ignoreCase = true) }
+    }
+
+    // Label and chip row are separate LazyColumn items (see TrackList):
+    // as one Column item the overflowing popular row was measured 49dp
+    // and its 48dp chips dumped clipped at 43dp.
     @Composable
-    private fun ChipsRow() {
-        if (currentQuery().trim().isNotEmpty()) return
-        if (mRecentChips.isEmpty() && mPopularChips.isEmpty()) return
-        Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-            ChipLabel(
-                if (mRecentChips.isNotEmpty()) {
-                    getString(R.string.kaimux_music_recent_searches)
-                } else {
-                    getString(R.string.kaimux_music_popular_searches)
-                }
-            )
-            Row(
-                Modifier.fillMaxWidth().fadingEdge().horizontalScroll(rememberScrollState())
-                    .padding(start = 16.dp, top = 6.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                for (term in mRecentChips) {
-                    SearchChip(term, R.drawable.ic_kaimux_search)
-                }
-                for (term in mPopularChips) {
-                    if (mRecentChips.none { it.equals(term, ignoreCase = true) }) {
-                        SearchChip(term, R.drawable.ic_kaimux_equalizer)
-                    }
-                }
-            }
+    private fun ChipGroupLabel(label: String) {
+        Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)) { ChipLabel(label) }
+    }
+
+    @Composable
+    private fun ChipGroupRow(terms: List<String>, iconRes: Int) {
+        // LazyRow, not Row+horizontalScroll, and 60dp tall: at 48dp the
+        // overflowing popular row measured short inside the LazyColumn
+        // and its chips dumped clipped at 43dp; at 60dp the chip bounds
+        // are a real 48dp (uiautomator-verified on the VM).
+        LazyRow(
+            Modifier.fillMaxWidth().height(60.dp).fadingEdge(),
+            contentPadding = PaddingValues(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items(terms) { term -> SearchChip(term, iconRes) }
         }
     }
 
@@ -1126,8 +1154,9 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     if (active) Color.Transparent else glassBorder,
                     RoundedCornerShape(999.dp)
                 )
-                .clickable { toggleCollection(id) }
-                .defaultMinSize(minHeight = 40.dp)
+                .semantics { selected = active }
+                .clickable(role = Role.Button) { toggleCollection(id) }
+                .height(48.dp)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1166,12 +1195,12 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             Modifier.padding(end = 8.dp).clip(RoundedCornerShape(999.dp))
                 .background(glassBrush())
                 .border(1.dp, glassBorder, RoundedCornerShape(999.dp))
-                .clickable {
+                .clickable(role = Role.Button) {
                     mSearchValue = TextFieldValue(term, selection = androidx.compose.ui.text.TextRange(term.length))
                     commitSearch()
                 }
-                .defaultMinSize(minHeight = 40.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .height(48.dp)
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -1194,36 +1223,61 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     @Composable
     private fun TrackList() {
         val showCards = cardsVisible()
+        val cardTracks = visibleCardTracks()
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 bottom = if (mMiniTrack != null) 176.dp else 32.dp
             )
         ) {
-            item {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        text = greetingLine(),
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.fillMaxWidth()
-                            .clickable {
-                                mNameDraft = mUserName
-                                mShowNameDialog = true
-                            }
-                            .padding(start = 18.dp, end = 18.dp, top = 14.dp)
-                    )
-                    Text(
-                        text = subtitleText(),
-                        color = Color(0xFFA1A1AA),
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 2.dp)
-                    )
+            // Chips are separate items, not part of the fixed header: as
+            // fixed header rows they ate the viewport and the cards below
+            // were clipped to a sliver above the bottom nav, and chip
+            // bounds dumped below their coded 48dp.
+            if (currentQuery().trim().isEmpty()) {
+                item(key = "library-chips") { LibraryChips() }
+                if (mRecentChips.isNotEmpty()) {
+                    item(key = "recent-label") {
+                        ChipGroupLabel(getString(R.string.kaimux_music_recent_searches))
+                    }
+                    item(key = "recent-chips") {
+                        ChipGroupRow(mRecentChips, R.drawable.ic_kaimux_search)
+                    }
                 }
+                val popular = popularChipTerms()
+                if (popular.isNotEmpty()) {
+                    item(key = "popular-label") {
+                        ChipGroupLabel(getString(R.string.kaimux_music_popular_searches))
+                    }
+                    item(key = "popular-chips") {
+                        ChipGroupRow(popular, R.drawable.ic_kaimux_equalizer)
+                    }
+                }
+            }
+            item(key = "greeting") {
+                Text(
+                    text = greetingLine(),
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable {
+                            mNameDraft = mUserName
+                            mShowNameDialog = true
+                        }
+                        .padding(start = 18.dp, end = 18.dp, top = 14.dp)
+                )
+            }
+            item(key = "subtitle") {
+                Text(
+                    text = subtitleText(),
+                    color = Color(0xFFA1A1AA),
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 2.dp)
+                )
             }
             if (showCards) {
                 item {
@@ -1238,18 +1292,18 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
                         )
-                        Box(
+                        if (mLoaded && cardTracks.isNotEmpty()) Box(
                             Modifier.clip(RoundedCornerShape(999.dp))
                                 .background(glassBrush())
                                 .border(1.dp, glassBorder, RoundedCornerShape(999.dp))
                                 .clickable {
-                                    if (currentQuery().trim().isEmpty() && mCardTracks.isNotEmpty()) {
-                                        play(mCardTracks, 0)
+                                    if (currentQuery().trim().isEmpty() && cardTracks.isNotEmpty()) {
+                                        play(cardTracks, 0)
                                     } else if (mShown.isNotEmpty()) {
                                         play(mShown, 0)
                                     }
                                 }
-                                .defaultMinSize(minHeight = 44.dp)
+                                .heightIn(min = 48.dp)
                                 .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1269,8 +1323,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         contentPadding = PaddingValues(start = 18.dp, end = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        itemsIndexed(mCardTracks) { index, track ->
-                            RecentCard(track) { play(mCardTracks, index) }
+                        itemsIndexed(cardTracks) { index, track ->
+                            RecentCard(track) { play(cardTracks, index) }
                         }
                     }
                 }
@@ -1319,17 +1373,24 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
 
     @Composable
     private fun RecentCard(track: Track, onClick: () -> Unit) {
+        val cardArtist = track.displayArtist().ifEmpty {
+            getString(R.string.kaimux_music_unknown_artist)
+        }
+        val cardReason = track.reason?.trim().orEmpty()
+        val cardLabel = listOf(track.displayTitle(), cardArtist, cardReason)
+            .filter { it.isNotEmpty() }.joinToString(", ")
         Column(
             Modifier.width(137.dp).clip(RoundedCornerShape(14.dp))
                 .background(glassBrush())
                 .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
-                .clickable(onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = cardLabel }
+                .clickable(role = Role.Button, onClick = onClick)
         ) {
             Box(Modifier.size(137.dp)) {
-                TrackArt(track, Modifier.fillMaxSize(), RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp), iconSize = 56.dp)
+                TrackArt(track, Modifier.fillMaxSize(), RoundedCornerShape(14.dp), iconSize = 56.dp)
                 if (track.durationMs > 0) {
                     Box(
-                        Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
+                        Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 8.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.Black.copy(alpha = 0.7f))
                             .padding(horizontal = 7.dp, vertical = 3.dp)
@@ -1337,34 +1398,54 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         Text(
                             text = MusicLibrary.formatDuration(track.durationMs),
                             color = Color.White,
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace
                         )
                     }
                 }
+                Column(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                            )
+                        )
+                        .padding(start = 12.dp, end = 12.dp, top = 28.dp, bottom = 10.dp)
+                ) {
+                    Text(
+                        text = track.displayTitle(),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val artist = track.displayArtist()
+                    Text(
+                        text = if (TextUtils.isEmpty(artist)) {
+                            getString(R.string.kaimux_music_unknown_artist)
+                        } else {
+                            artist
+                        },
+                        color = Color(0xFFD4D4D8),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 1.dp)
+                    )
+                    val reason = track.reason?.trim().orEmpty()
+                    if (reason.isNotEmpty()) {
+                        Text(
+                            text = reason,
+                            color = Color(0xFFA7F3D0),
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                }
             }
-            Text(
-                text = track.displayTitle(),
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp)
-            )
-            val artist = track.displayArtist()
-            Text(
-                text = if (TextUtils.isEmpty(artist)) {
-                    getString(R.string.kaimux_music_unknown_artist)
-                } else {
-                    artist
-                },
-                color = Color(0xFFA1A1AA),
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 1.dp, bottom = 12.dp)
-            )
         }
     }
 
@@ -1427,7 +1508,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     MusicFavorites.toggle(this@MusicActivity, track)
                     if (mCollection == "loved") showCollection() else mLoveTick++
                 },
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_heart),
@@ -1475,7 +1556,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_art_note),
                     contentDescription = null,
-                    tint = Color(0xFF77777F),
+                    tint = Color(0xFFA1A1AA),
                     modifier = Modifier.size(iconSize)
                 )
             }
@@ -1535,7 +1616,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         containerColor = Color(0xFF2A2A2E),
                         contentColor = Color.White
                     ),
-                    modifier = Modifier.padding(top = 20.dp).defaultMinSize(minHeight = 44.dp)
+                    modifier = Modifier.padding(top = 20.dp).heightIn(min = 48.dp)
                 ) {
                     Text(text = action, fontSize = 14.sp)
                 }
@@ -1698,7 +1779,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         openNavidrome()
                     },
                     shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).defaultMinSize(minHeight = 48.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 48.dp)
                 ) {
                     Text(getString(R.string.kaimux_music_navidrome_settings))
                 }

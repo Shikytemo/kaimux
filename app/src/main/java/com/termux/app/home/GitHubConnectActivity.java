@@ -76,7 +76,7 @@ public class GitHubConnectActivity extends AppCompatActivity {
             public void onSuccess(Object result) {
                 if (!(result instanceof JSONObject)) {
                     setBusy(false);
-                    showError(getString(R.string.kaimux_github_connect_failed, "Unexpected response"));
+                    showError(getString(R.string.kaimux_github_connect_failed, getString(R.string.kaimux_github_unexpected)));
                     return;
                 }
                 String exportError = GitHubAuth.save(GitHubConnectActivity.this, token, (JSONObject) result);

@@ -17,6 +17,8 @@ public class Track implements Serializable {
     public long durationMs;
     public String provider = "local";
     public String artUrl = "";
+    /** Why this track was recommended; empty when there is no honest reason. */
+    public String reason = "";
 
     public Track() {}
 

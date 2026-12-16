@@ -84,6 +84,12 @@
         </activity>
 
         <activity
+            android:name=".app.home.OnboardingActivity"
+            android:exported="false"
+            android:label="@string/application_name"
+            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
+
+        <activity
             android:name=".app.home.FileBrowserActivity"
             android:exported="false"
             android:label="@string/title_files"

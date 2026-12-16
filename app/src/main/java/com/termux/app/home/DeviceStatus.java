@@ -12,6 +12,7 @@ import android.os.StatFs;
 import android.os.SystemClock;
 import android.text.format.Formatter;
 
+import com.termux.R;
 import com.termux.shared.termux.TermuxConstants;
 
 import java.util.ArrayList;
@@ -48,8 +49,8 @@ public final class DeviceStatus {
                 boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
                     || status == BatteryManager.BATTERY_STATUS_FULL;
                 String label = percent + "%";
-                if (charging) label += " · charging";
-                items.add(new Item("Battery", label, percent));
+                if (charging) label += " · " + context.getString(R.string.kaimux_status_charging);
+                items.add(new Item(context.getString(R.string.kaimux_status_battery), label, percent));
             }
         } catch (Exception ignored) {}
 
@@ -59,7 +60,7 @@ public final class DeviceStatus {
             long free = stat.getAvailableBlocksLong() * stat.getBlockSizeLong();
             long used = total - free;
             int percent = total > 0 ? (int) Math.round(used * 100d / total) : 0;
-            items.add(new Item("Storage", formatBytes(context, used) + " / " + formatBytes(context, total), percent));
+            items.add(new Item(context.getString(R.string.kaimux_status_storage), formatBytes(context, used) + " / " + formatBytes(context, total), percent));
         } catch (Exception ignored) {}
 
         try {
@@ -69,7 +70,7 @@ public final class DeviceStatus {
                 manager.getMemoryInfo(info);
                 long used = info.totalMem - info.availMem;
                 int percent = info.totalMem > 0 ? (int) Math.round(used * 100d / info.totalMem) : 0;
-                items.add(new Item("Memory", formatBytes(context, used) + " / " + formatBytes(context, info.totalMem), percent));
+                items.add(new Item(context.getString(R.string.kaimux_status_memory), formatBytes(context, used) + " / " + formatBytes(context, info.totalMem), percent));
             }
         } catch (Exception ignored) {}
 
@@ -80,12 +81,12 @@ public final class DeviceStatus {
             NetworkInfo info = manager == null ? null : manager.getActiveNetworkInfo();
             if (info != null && info.isConnected()) {
                 String type = info.getTypeName();
-                if (type == null || type.isEmpty()) type = "network";
+                if (type == null || type.isEmpty()) type = "jaringan";
                 if (info.getType() == ConnectivityManager.TYPE_VPN) type = "VPN";
                 network = type.toLowerCase() + " · online";
             }
         } catch (Exception ignored) {}
-        items.add(new Item("Network", network, -1));
+        items.add(new Item(context.getString(R.string.kaimux_status_network), network, -1));
 
         long uptime = SystemClock.elapsedRealtime() / 1000;
         long days = uptime / 86400;
@@ -94,10 +95,10 @@ public final class DeviceStatus {
         StringBuilder up = new StringBuilder();
         if (days > 0) up.append(days).append("d ");
         up.append(String.format(java.util.Locale.US, "%02dh %02dm", hours, minutes));
-        items.add(new Item("Uptime", up.toString(), -1));
+        items.add(new Item(context.getString(R.string.kaimux_status_uptime), up.toString(), -1));
 
         String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "";
-        items.add(new Item("Device",
+        items.add(new Item(context.getString(R.string.kaimux_status_device),
             capitalized(Build.MANUFACTURER) + " " + Build.MODEL + " · Android " + Build.VERSION.RELEASE,
             -1));
 

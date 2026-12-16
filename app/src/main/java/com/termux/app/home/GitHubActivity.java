@@ -260,7 +260,7 @@ public class GitHubActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
             .setTitle(R.string.kaimux_github_disconnect)
             .setMessage(R.string.kaimux_github_disconnect_confirm)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.kaimux_cancel, null)
             .setPositiveButton(R.string.kaimux_github_disconnect, (dialog, which) -> {
                 GitHubAuth.disconnect(this);
                 Toast.makeText(this, R.string.kaimux_github_disconnected, Toast.LENGTH_SHORT).show();

@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,6 +52,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -86,11 +92,11 @@ class AiActivity : AppCompatActivity() {
 
     private fun modeLabel(mode: String): String = getString(
         when (mode) {
-            "terminal" -> R.string.kaimux_ai_mode_terminal
-            "error" -> R.string.kaimux_ai_mode_error
-            "summary" -> R.string.kaimux_ai_mode_summary
-            "translate" -> R.string.kaimux_ai_mode_translate
-            else -> R.string.kaimux_ai_mode_chat
+            "terminal" -> R.string.kaimux_ai_mode_terminal_id
+            "error" -> R.string.kaimux_ai_mode_error_id
+            "summary" -> R.string.kaimux_ai_mode_summary_id
+            "translate" -> R.string.kaimux_ai_mode_translate_id
+            else -> R.string.kaimux_ai_mode_chat_id
         }
     )
 
@@ -136,9 +142,12 @@ class AiActivity : AppCompatActivity() {
     private fun saveKey() {
         AgnesAi.saveSettings(this, mKeyDraft, AgnesAi.model(this), AgnesAi.baseUrl(this))
         mConfigured = AgnesAi.isConfigured(this)
-        if (mConfigured) {
-            Toast.makeText(this, R.string.kaimux_ai_key_saved, Toast.LENGTH_SHORT).show()
-        }
+        Toast.makeText(
+            this,
+            if (mConfigured) R.string.kaimux_ai_key_saved_id
+            else R.string.kaimux_ai_key_failed,
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun copy(text: String) {
@@ -186,8 +195,12 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 Column(Modifier.fillMaxSize()) {
                     TopBar()
                     ModeChips()
-                    if (!mConfigured) KeyCard()
-                    MessageList(Modifier.weight(1f))
+                    if (mMessages.isEmpty() && !mSending) {
+                        EmptyState(Modifier.weight(1f))
+                    } else {
+                        if (!mConfigured) KeyCard()
+                        MessageList(Modifier.weight(1f))
+                    }
                     InputBar()
                 }
             }
@@ -252,7 +265,9 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             if (active) Color.White else Color(0x33FFFFFF),
                             RoundedCornerShape(999.dp)
                         )
-                        .clickable { mMode = mode }
+                        .semantics { selected = active }
+                        .clickable(role = Role.RadioButton) { mMode = mode }
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 14.dp, vertical = 9.dp)
                 ) {
                     Text(
@@ -267,22 +282,94 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         }
     }
 
+    private data class Example(val mode: String, val textRes: Int)
+
+    private val examples = listOf(
+        Example("terminal", R.string.kaimux_ai_example_file_size),
+        Example("terminal", R.string.kaimux_ai_example_install_python),
+        Example("error", R.string.kaimux_ai_example_permission),
+        Example("summary", R.string.kaimux_ai_example_summarize),
+        Example("translate", R.string.kaimux_ai_example_translate)
+    )
+
+    /** Examples first, key second: a new user sees the value before the form. */
     @Composable
-    private fun KeyCard() {
+    private fun EmptyState(modifier: Modifier) {
+        LazyColumn(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            item {
+                Text(
+                    text = getString(
+                        if (mConfigured) R.string.kaimux_ai_empty_connected_title
+                        else R.string.kaimux_ai_empty_title
+                    ),
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    modifier = Modifier.padding(top = 20.dp)
+                )
+                Text(
+                    text = getString(
+                        if (mConfigured) R.string.kaimux_ai_empty_connected_body
+                        else R.string.kaimux_ai_empty_body
+                    ),
+                    color = Color(0xFFC4C4CC),
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
+                )
+            }
+            itemsIndexed(examples) { _, example ->
+                val prompt = getString(example.textRes)
+                Column(
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF121316))
+                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = modeLabel(example.mode) + ": " + prompt
+                        }
+                        .clickable(role = Role.Button) {
+                            // Fill mode + text only; the user decides when to send.
+                            mMode = example.mode
+                            mInput = prompt
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = modeLabel(example.mode).uppercase(),
+                        color = Color(0xFF96D5AF),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.2.sp
+                    )
+                    Text(
+                        text = prompt,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+            }
+            if (!mConfigured) {
+                item { KeyCard(Modifier.padding(top = 6.dp, bottom = 16.dp)) }
+            }
+        }
+    }
+
+    @Composable
+    private fun KeyCard(modifier: Modifier = Modifier.padding(16.dp)) {
         Column(
-            Modifier.fillMaxWidth().padding(16.dp)
+            modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFF121316))
                 .border(1.dp, Color(0x4096D5AF), RoundedCornerShape(16.dp))
                 .padding(16.dp)
         ) {
             Text(
-                text = getString(R.string.kaimux_ai_key_title),
+                text = getString(R.string.kaimux_ai_key_title_id),
                 color = Color.White,
                 fontSize = 16.sp
             )
             Text(
-                text = getString(R.string.kaimux_ai_key_body),
+                text = getString(R.string.kaimux_ai_key_body_id),
                 color = Color(0xFFC4C4CC),
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 6.dp)
@@ -290,7 +377,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             OutlinedTextField(
                 value = mKeyDraft,
                 onValueChange = { mKeyDraft = it },
-                label = { Text(getString(R.string.kaimux_music_ai_key)) },
+                label = { Text(getString(R.string.kaimux_ai_key_hint)) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
@@ -299,7 +386,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 onClick = { saveKey() },
                 modifier = Modifier.align(Alignment.End).padding(top = 6.dp)
             ) {
-                Text(getString(R.string.kaimux_music_ai_save))
+                Text(getString(R.string.kaimux_ai_key_save_id))
             }
         }
     }
@@ -315,16 +402,6 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             modifier.fillMaxWidth().padding(horizontal = 16.dp),
             state = listState
         ) {
-            if (mMessages.isEmpty()) {
-                item {
-                    Text(
-                        text = getString(R.string.kaimux_ai_empty),
-                        color = Color(0xFFA1A1AA),
-                        fontSize = 14.sp,
-                        modifier = Modifier.padding(top = 24.dp)
-                    )
-                }
-            }
             itemsIndexed(mMessages) { _, message ->
                 Column(
                     Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -406,7 +483,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     Box {
                         if (mInput.isEmpty()) {
                             Text(
-                                text = getString(R.string.kaimux_ai_hint),
+                                text = getString(R.string.kaimux_ai_hint_id),
                                 color = Color(0xFFA1A1AA),
                                 fontSize = 15.sp
                             )

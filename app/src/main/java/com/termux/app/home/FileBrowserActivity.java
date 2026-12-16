@@ -204,7 +204,9 @@ public class FileBrowserActivity extends AppCompatActivity {
         long total = mCurrentDir.getTotalSpace();
         mCount.setText(getResources().getQuantityString(
             R.plurals.kaimux_files_count, mFiles.size(), mFiles.size()));
-        mCount.append(" \u00b7 " + android.text.format.Formatter.formatShortFileSize(this, free) + " free of " + android.text.format.Formatter.formatShortFileSize(this, total));
+        mCount.append(getString(R.string.kaimux_files_free_of,
+            android.text.format.Formatter.formatShortFileSize(this, free),
+            android.text.format.Formatter.formatShortFileSize(this, total)));
         mAdapter.notifyDataSetChanged();
         mList.setSelection(0);
 
@@ -403,7 +405,7 @@ public class FileBrowserActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
             .setTitle(R.string.kaimux_files_delete)
             .setMessage(getString(R.string.kaimux_files_delete_confirm, file.getName()))
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.kaimux_cancel, null)
             .setPositiveButton(R.string.kaimux_files_delete, (dialog, which) -> {
                 if (deleteRecursive(file)) {
                     toast(R.string.kaimux_files_deleted);
@@ -434,7 +436,8 @@ public class FileBrowserActivity extends AppCompatActivity {
         String modified = mDate.format(new Date(file.lastModified()));
         String message = getString(R.string.kaimux_files_details,
             file.getAbsolutePath(), size, modified,
-            file.canRead() ? "yes" : "no", file.canWrite() ? "yes" : "no");
+            file.canRead() ? getString(R.string.kaimux_yes) : getString(R.string.kaimux_no),
+            file.canWrite() ? getString(R.string.kaimux_yes) : getString(R.string.kaimux_no));
         new MaterialAlertDialogBuilder(this)
             .setTitle(R.string.kaimux_files_info)
             .setMessage(message)
@@ -457,7 +460,7 @@ public class FileBrowserActivity extends AppCompatActivity {
                     File target = uniqueFile(destinationDir, name);
                     try (InputStream in = getContentResolver().openInputStream(uri);
                          OutputStream out = new FileOutputStream(target)) {
-                        if (in == null) throw new IOException("Cannot open source");
+                        if (in == null) throw new IOException("Tidak bisa membuka sumber");
                         byte[] buffer = new byte[8192];
                         int read;
                         while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
@@ -528,7 +531,7 @@ public class FileBrowserActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
             .setTitle(titleRes)
             .setView(container)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.kaimux_cancel, null)
             .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                 String value = input.getText() == null ? "" : input.getText().toString().trim();
                 if (TextUtils.isEmpty(value) || (!allowPath && value.contains("/"))
@@ -599,7 +602,7 @@ public class FileBrowserActivity extends AppCompatActivity {
     private void copyRecursive(File source, File target) throws IOException {
         if (source.isDirectory()) {
             if (!target.exists() && !target.mkdirs())
-                throw new IOException("Cannot create " + target);
+                throw new IOException("Tidak bisa membuat " + target);
             File[] children = source.listFiles();
             if (children != null) {
                 for (File child : children)
@@ -608,7 +611,7 @@ public class FileBrowserActivity extends AppCompatActivity {
         } else {
             File parent = target.getParentFile();
             if (parent != null && !parent.exists() && !parent.mkdirs())
-                throw new IOException("Cannot create " + parent);
+                throw new IOException("Tidak bisa membuat " + parent);
             try (InputStream in = new FileInputStream(source);
                  OutputStream out = new FileOutputStream(target)) {
                 byte[] buffer = new byte[8192];
