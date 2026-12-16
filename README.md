@@ -40,6 +40,12 @@ under `/data/data/com.kaimux`.
    `adb install Kaimux-arm64-v8a.apk`. Enable installation from unknown sources when asked.
    `Kaimux-universal.apk` is the fallback for other architectures.
 
+Screenshots (emulator, build b43):
+
+| Home | Music | Player |
+| --- | --- | --- |
+| ![Home](docs/screenshots/home.png) | ![Music](docs/screenshots/music.png) | ![Player](docs/screenshots/player.png) |
+
 Current build artifacts (debug, v0.118.0):
 
 | File | Size | SHA-256 |
