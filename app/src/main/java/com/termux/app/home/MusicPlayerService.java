@@ -60,6 +60,7 @@ public class MusicPlayerService extends Service {
     private final java.util.concurrent.ExecutorService mCacheExecutor =
         java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final long STREAM_CACHE_LIMIT = 1024L * 1024L * 1024L;
+    private String mLastError = "";
     public static final String EXTRA_SEEK_MS = "seek_ms";
 
     public static final int REPEAT_OFF = 0;
@@ -337,6 +338,10 @@ public class MusicPlayerService extends Service {
         return new ArrayList<>(mTracks);
     }
 
+    public String getLastError() {
+        return mLastError;
+    }
+
     public Track getCurrentTrack() {
         return mIndex >= 0 && mIndex < mTracks.size() ? mTracks.get(mIndex) : null;
     }
@@ -429,10 +434,12 @@ public class MusicPlayerService extends Service {
         if (mTracks.isEmpty()) return;
         mIndex = Math.max(0, Math.min(index, mTracks.size() - 1));
         mPrepared = false;
+        mLastError = "";
         mKnownDurationMs = 0;
         mDurationResolved = false;
         mPlayWhenReady = true;
         Track track = mTracks.get(mIndex);
+        mCacheExecutor.execute(() -> MusicHistory.record(getApplicationContext(), track));
         ensurePlayer();
         File cached = cacheFileFor(track.uri);
         boolean fromCache = cached != null && cached.exists();
@@ -452,6 +459,7 @@ public class MusicPlayerService extends Service {
         } catch (Exception e) {
             mPrepared = false;
             mPlayWhenReady = false;
+            mLastError = getString(R.string.kaimux_music_playback_error);
         }
         updateSession();
         updateNotification();
@@ -555,6 +563,7 @@ public class MusicPlayerService extends Service {
         mPlayer.setOnErrorListener((player, what, extra) -> {
             mPrepared = false;
             mPlayWhenReady = false;
+            mLastError = getString(R.string.kaimux_music_playback_error);
             updateSession();
             updateNotification();
             notifyListeners();

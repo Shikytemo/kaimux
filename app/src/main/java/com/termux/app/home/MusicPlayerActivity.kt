@@ -112,6 +112,7 @@ class MusicPlayerActivity : AppCompatActivity() {
     private var mShowQueue by mutableStateOf(false)
     private var mQueueTracks by mutableStateOf<List<Track>>(emptyList())
     private var mQueueCurrent by mutableStateOf(-1)
+    private var mLastError by mutableStateOf("")
     private var mLoveTick by mutableStateOf(0)
 
     // lyrics state
@@ -147,6 +148,11 @@ class MusicPlayerActivity : AppCompatActivity() {
 
     private val mConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            if (!mBound) {
+                // the activity stopped before the async bind completed; do not
+                // attach a listener that would retain it inside the service
+                return
+            }
             mService = (binder as MusicPlayerService.LocalBinder).service
             mService?.addListener(mListener)
             render()
@@ -215,11 +221,17 @@ class MusicPlayerActivity : AppCompatActivity() {
             artist
         }
         if (!TextUtils.isEmpty(album)) artistLine += " \u00B7 " + album
+        mLastError = service.lastError
+        if (!TextUtils.isEmpty(mLastError)) artistLine += " \u00B7 " + mLastError
         mArtistLine = artistLine
 
         mPlaying = service.isPlaying
         mShuffle = service.isShuffle
         mRepeat = service.repeat
+        if (mShowQueue) {
+            mQueueTracks = service.tracks
+            mQueueCurrent = service.currentIndex
+        }
         mDurationMs = service.getDuration()
         updateProgress()
 
@@ -864,6 +876,12 @@ class MusicPlayerActivity : AppCompatActivity() {
                         info.viewportSize.height / 2 + item.size / 2
                     listState.animateScrollToItem(active, scrollOffset)
                 }
+                LaunchedEffect(listState.isScrollInProgress) {
+                    if (listState.isScrollInProgress) {
+                        // reading ahead: do not yank the list back to the active line
+                        mLyricsHoldUntil = SystemClock.uptimeMillis() + 4000L
+                    }
+                }
                     LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(top = halfPadding, bottom = halfPadding),
@@ -889,7 +907,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                                     .defaultMinSize(minHeight = 42.dp)
                                     .clickable {
                                         if (line.timeMs >= 0) {
-                                            mLyricsHoldUntil = 0L
+                                            mLyricsHoldUntil = SystemClock.uptimeMillis() + 4000L
                                             mActiveLine = -1
                                             mService?.seekTo(line.timeMs.toInt())
                                         }

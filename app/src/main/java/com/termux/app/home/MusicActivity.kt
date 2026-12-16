@@ -165,6 +165,7 @@ class MusicActivity : AppCompatActivity() {
     private var mShowSources by mutableStateOf(false)
     private var mShowNavidrome by mutableStateOf(false)
     private var mLoveTick by mutableStateOf(0)
+    private var mCollection by mutableStateOf("")
     private var mUserName by mutableStateOf("")
     private var mNameDraft by mutableStateOf("")
     private var mShowNameDialog by mutableStateOf(false)
@@ -439,6 +440,7 @@ class MusicActivity : AppCompatActivity() {
         mLoading = false
         mLoaded = true
         mSearchLoading = false
+        mCollection = ""
         mEmptyHint = null
         mAll.clear()
         mAll.addAll(tracks)
@@ -624,6 +626,7 @@ class MusicActivity : AppCompatActivity() {
 
     private fun onQueryChanged(value: TextFieldValue) {
         mSearchValue = value
+        if (mCollection.isNotEmpty()) mCollection = ""
         val query = value.text
         val trimmed = query.trim()
         if (MusicProviders.LOCAL.equals(MusicProviders.activeId(this))) {
@@ -750,6 +753,7 @@ class MusicActivity : AppCompatActivity() {
         MusicProviders.setActiveId(this, providerId)
         mShowSources = false
         mProviderId = providerId
+        mCollection = ""
         mSearchValue = TextFieldValue("")
         mAll.clear()
         mShown = emptyList()
@@ -811,6 +815,7 @@ class MusicActivity : AppCompatActivity() {
     }
 
     private fun songsHeadingText(): String {
+        if (mCollection.isNotEmpty()) return collectionTitle()
         val query = currentQuery().trim()
         if (query.isNotEmpty()) return getString(R.string.kaimux_music_results_for, query)
         val providerId = MusicProviders.activeId(this)
@@ -824,6 +829,44 @@ class MusicActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleCollection(id: String) {
+        mCollection = if (mCollection == id) "" else id
+        if (mCollection.isEmpty()) {
+            applyFilter(currentQuery())
+        } else {
+            showCollection()
+        }
+    }
+
+    private fun showCollection() {
+        val tracks = when (mCollection) {
+            "loved" -> MusicFavorites.all(this)
+            "history" -> MusicHistory.all(this)
+            "downloads" -> MusicDownloads.downloaded(this)
+            else -> ArrayList()
+        }
+        // downloaded entries already point at local files; the others carry
+        // stream uris that need the current session re-attached
+        val list = if (mCollection == "downloads") tracks else rehydrate(tracks)
+        mShown = list
+        mStateVisible = false
+        mEmptyHint = if (list.isEmpty()) collectionEmptyHint() else null
+    }
+
+    private fun collectionTitle(): String = when (mCollection) {
+        "loved" -> getString(R.string.kaimux_music_loved)
+        "history" -> getString(R.string.kaimux_music_history)
+        "downloads" -> getString(R.string.kaimux_music_downloads)
+        else -> ""
+    }
+
+    private fun collectionEmptyHint(): String = when (mCollection) {
+        "loved" -> getString(R.string.kaimux_music_loved_empty)
+        "history" -> getString(R.string.kaimux_music_history_empty)
+        "downloads" -> getString(R.string.kaimux_music_downloads_empty)
+        else -> ""
+    }
+
     private fun providerIcon(providerId: String): Int = when (providerId) {
         MusicProviders.RADIO -> R.drawable.ic_kaimux_music_note
         MusicProviders.NAVIDROME, MusicProviders.MONOCHROME -> R.drawable.ic_kaimux_equalizer
@@ -833,6 +876,7 @@ class MusicActivity : AppCompatActivity() {
     }
 
     private fun cardsVisible(): Boolean {
+        if (mCollection.isNotEmpty()) return false
         if (currentQuery().trim().isNotEmpty() || mCardTracks.isEmpty()) return false
         val local = MusicProviders.LOCAL.equals(MusicProviders.activeId(this))
         return local || mAll.size >= 12
@@ -859,6 +903,7 @@ class MusicActivity : AppCompatActivity() {
                     TopBar()
                     SearchBar()
                     ChipsRow()
+                    LibraryChips()
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         if (mStateVisible) {
                             StateOverlay()
@@ -1010,6 +1055,46 @@ class MusicActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun LibraryChips() {
+        if (currentQuery().trim().isNotEmpty()) return
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 6.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LibraryChip(getString(R.string.kaimux_music_loved), "loved")
+            LibraryChip(getString(R.string.kaimux_music_history), "history")
+            LibraryChip(getString(R.string.kaimux_music_downloads), "downloads")
+        }
+    }
+
+    @Composable
+    private fun LibraryChip(label: String, id: String) {
+        val active = mCollection == id
+        Box(
+            Modifier.padding(end = 8.dp).clip(RoundedCornerShape(999.dp))
+                .background(if (active) Color.White else Color.White.copy(alpha = 0.08f))
+                .border(
+                    1.dp,
+                    if (active) Color.Transparent else Color(0xFF2A2A2E),
+                    RoundedCornerShape(999.dp)
+                )
+                .clickable { toggleCollection(id) }
+                .defaultMinSize(minHeight = 40.dp)
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label.uppercase(),
+                color = if (active) Color(0xFF070708) else Color.White,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.8.sp
+            )
         }
     }
 
@@ -1279,7 +1364,7 @@ class MusicActivity : AppCompatActivity() {
             IconButton(
                 onClick = {
                     MusicFavorites.toggle(this@MusicActivity, track)
-                    mLoveTick++
+                    if (mCollection == "loved") showCollection() else mLoveTick++
                 },
                 modifier = Modifier.size(40.dp)
             ) {
@@ -1393,25 +1478,6 @@ class MusicActivity : AppCompatActivity() {
                 ) {
                     Text(text = action, fontSize = 14.sp)
                 }
-            }
-            Box(
-                Modifier.padding(top = 14.dp).clip(RoundedCornerShape(999.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(999.dp))
-                    .clickable { mShowSources = true }
-                    .defaultMinSize(minHeight = 44.dp)
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = getString(
-                        R.string.kaimux_music_source_chip, providerLabel()
-                    ).uppercase(),
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 0.5.sp
-                )
             }
         }
     }

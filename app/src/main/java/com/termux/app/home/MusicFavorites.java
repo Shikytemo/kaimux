@@ -61,16 +61,7 @@ public final class MusicFavorites {
         for (int i = 0; i < array.length(); i++) {
             JSONObject item = array.optJSONObject(i);
             if (item == null) continue;
-            Track track = new Track();
-            track.id = item.optLong("id");
-            track.title = item.optString("title");
-            track.artist = item.optString("artist");
-            track.album = item.optString("album");
-            track.uri = item.optString("uri");
-            track.durationMs = item.optLong("durationMs");
-            track.artUrl = item.optString("artUrl");
-            track.provider = item.optString("provider");
-            out.add(track);
+            out.add(fromRecord(item));
         }
         return out;
     }
@@ -98,5 +89,19 @@ public final class MusicFavorites {
         } catch (Exception ignored) {
         }
         return item;
+    }
+
+    /** Shared record format for loved tracks, history and downloads. */
+    public static Track fromRecord(JSONObject item) {
+        Track track = new Track();
+        track.id = item.optLong("id");
+        track.title = item.optString("title");
+        track.artist = item.optString("artist");
+        track.album = item.optString("album");
+        track.uri = item.optString("uri");
+        track.durationMs = item.optLong("durationMs");
+        track.artUrl = item.optString("artUrl");
+        track.provider = item.optString("provider");
+        return track;
     }
 }

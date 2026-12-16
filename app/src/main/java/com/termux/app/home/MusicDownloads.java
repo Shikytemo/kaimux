@@ -12,6 +12,9 @@ import android.widget.Toast;
 
 import com.termux.R;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -19,6 +22,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Saves a track into the public Music folder (Music/Kaimux). */
 public final class MusicDownloads {
@@ -51,6 +56,7 @@ public final class MusicDownloads {
                     }
                 }
                 sink.finish();
+                remember(app, track, name);
                 main.post(() -> Toast.makeText(app, app.getString(
                     R.string.kaimux_music_download_done, name), Toast.LENGTH_SHORT).show());
             } catch (Exception e) {
@@ -169,5 +175,63 @@ public final class MusicDownloads {
             }
         }
         throw new Exception("too many redirects");
+    }
+
+    // ------------------------------------------------------------ downloads list
+
+    private static final String KEY = "downloaded_tracks";
+
+    private static void remember(Context context, Track track, String name) {
+        JSONArray array = read(context);
+        JSONArray next = new JSONArray();
+        String key = MusicFavorites.key(track);
+        JSONObject item = new JSONObject();
+        try {
+            item.put("key", key);
+            item.put("id", track.id);
+            item.put("title", track.title);
+            item.put("artist", track.artist);
+            item.put("album", track.album);
+            item.put("uri", track.uri == null ? "" : track.uri.split("\\?")[0]);
+            item.put("durationMs", track.durationMs);
+            item.put("artUrl", track.artUrl);
+            item.put("provider", track.provider);
+            item.put("file", name);
+        } catch (Exception ignored) {
+        }
+        next.put(item);
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject old = array.optJSONObject(i);
+            if (old == null || key.equals(old.optString("key"))) continue;
+            next.put(old);
+        }
+        MusicProviders.prefs(context).edit().putString(KEY, next.toString()).apply();
+    }
+
+    /** Saved tracks whose file still exists, newest first. */
+    public static List<Track> downloaded(Context context) {
+        List<Track> out = new ArrayList<>();
+        JSONArray array = read(context);
+        File dir = new File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Kaimux");
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject item = array.optJSONObject(i);
+            if (item == null) continue;
+            File file = new File(dir, item.optString("file"));
+            if (!file.isFile()) continue;
+            Track track = MusicFavorites.fromRecord(item);
+            track.path = file.getAbsolutePath();
+            track.uri = Uri.fromFile(file).toString();
+            out.add(track);
+        }
+        return out;
+    }
+
+    private static JSONArray read(Context context) {
+        try {
+            return new JSONArray(MusicProviders.prefs(context).getString(KEY, "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
     }
 }
