@@ -87,6 +87,7 @@
                                 android:textSize="24sp" />
 
                             <TextView
+                                android:id="@+id/home_greeting"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="1dp"
@@ -725,17 +726,12 @@
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
 
-        <com.google.android.material.bottomnavigation.BottomNavigationView
+        <com.termux.app.home.KaimuxBottomNav
             android:id="@+id/home_bottom_nav"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_glass_toolbar_bottom"
-            android:elevation="8dp"
-            android:minHeight="64dp"
-            app:itemIconTint="@color/kaimux_nav_item"
-            app:itemRippleColor="?attr/colorControlHighlight"
-            app:itemTextColor="@color/kaimux_nav_item"
-            app:labelVisibilityMode="labeled"
-            app:menu="@menu/menu_kaimux_bottom_nav" />
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:layout_marginBottom="8dp" />
     </LinearLayout>
 </FrameLayout>

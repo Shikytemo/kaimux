@@ -69,6 +69,8 @@ public class GitHubActivity extends AppCompatActivity {
             return;
         }
 
+        ((KaimuxBottomNav) findViewById(R.id.github_bottom_nav)).setActive(R.id.nav_github);
+
         MaterialToolbar toolbar = findViewById(R.id.github_toolbar);
         toolbar.setNavigationOnClickListener(v -> finish());
         toolbar.inflateMenu(R.menu.menu_kaimux_github);

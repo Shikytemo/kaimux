@@ -677,6 +677,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         findViewById(R.id.session_rail_home_button).setOnClickListener(v -> goHome());
         findViewById(R.id.session_rail_menu_button).setOnClickListener(v -> getDrawer().openDrawer(Gravity.LEFT));
+        findViewById(R.id.session_rail_music_button).setOnClickListener(v ->
+            startActivity(new Intent(this, com.termux.app.home.MusicActivity.class)));
 
         View newSessionButton = findViewById(R.id.session_rail_new_button);
         newSessionButton.setOnClickListener(v -> mTermuxTerminalSessionActivityClient.addNewSession(false, null));

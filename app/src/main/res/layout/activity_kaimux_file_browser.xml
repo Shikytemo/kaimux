@@ -141,4 +141,12 @@
             android:text="@string/kaimux_files_upload"
             app:icon="@drawable/ic_kaimux_upload" />
     </LinearLayout>
+
+    <com.termux.app.home.KaimuxBottomNav
+        android:id="@+id/files_bottom_nav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_marginBottom="8dp" />
 </LinearLayout>

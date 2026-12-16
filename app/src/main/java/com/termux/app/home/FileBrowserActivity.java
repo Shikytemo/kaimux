@@ -90,6 +90,7 @@ public class FileBrowserActivity extends AppCompatActivity {
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
         setContentView(R.layout.activity_kaimux_file_browser);
         KaimuxSystemBars.apply(this);
+        ((KaimuxBottomNav) findViewById(R.id.files_bottom_nav)).setActive(R.id.nav_files);
 
         mToolbar = findViewById(R.id.files_toolbar);
         mList = findViewById(R.id.files_list);

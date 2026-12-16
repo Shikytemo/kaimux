@@ -27,6 +27,7 @@ import android.text.TextUtils;
 
 import com.termux.R;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -39,8 +40,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public class MusicPlayerService extends Service {
 
-    public static final String ACTION_PLAY_QUEUE = "com.termux.kaimux.music.PLAY_QUEUE";
-    public static final String ACTION_TOGGLE = "com.termux.kaimux.music.TOGGLE";
+    public static final String ACTION_PLAY_QUEUE = "com.termux.kaimux.music.PLAY_QUEUE";    public static final String ACTION_TOGGLE = "com.termux.kaimux.music.TOGGLE";
     public static final String ACTION_PLAY = "com.termux.kaimux.music.PLAY";
     public static final String ACTION_PAUSE = "com.termux.kaimux.music.PAUSE";
     public static final String ACTION_NEXT = "com.termux.kaimux.music.NEXT";
@@ -50,6 +50,16 @@ public class MusicPlayerService extends Service {
 
     public static final String EXTRA_TRACKS = "tracks";
     public static final String EXTRA_INDEX = "index";
+
+    private static final Object QUEUE_LOCK = new Object();
+    private static List<Track> sPendingQueue;
+    private static int sPendingIndex;
+
+    // Streamed tracks are kept on disk after the first play, so replaying a song
+    // never downloads it again (and works after the Monochrome session expires).
+    private final java.util.concurrent.ExecutorService mCacheExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final long STREAM_CACHE_LIMIT = 1024L * 1024L * 1024L;
     public static final String EXTRA_SEEK_MS = "seek_ms";
 
     public static final int REPEAT_OFF = 0;
@@ -129,15 +139,101 @@ public class MusicPlayerService extends Service {
 
     public static void playQueue(Context context, List<Track> tracks, int index) {
         if (tracks == null || tracks.isEmpty()) return;
+        // A full library queue overflows the Binder transaction buffer when it
+        // rides in Intent extras; hand it over in-process and keep the intent small.
+        synchronized (QUEUE_LOCK) {
+            sPendingQueue = new ArrayList<>(tracks);
+            sPendingIndex = index;
+        }
         Intent intent = new Intent(context, MusicPlayerService.class)
             .setAction(ACTION_PLAY_QUEUE)
-            .putExtra(EXTRA_TRACKS, new ArrayList<>(tracks))
             .putExtra(EXTRA_INDEX, index);
         context.startService(intent);
     }
 
     public static void command(Context context, String action) {
         context.startService(new Intent(context, MusicPlayerService.class).setAction(action));
+    }
+
+    // ------------------------------------------------------- stream cache
+
+    private File cacheDir() {
+        File dir = new File(getCacheDir(), "streams");
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
+    /** Null for local files; a stable per-uri file for streamed tracks. */
+    private File cacheFileFor(String uri) {
+        File file = cachedStreamFile(this, uri);
+        if (file == null) return null;
+        File dir = file.getParentFile();
+        if (dir != null && !dir.exists()) dir.mkdirs();
+        return file;
+    }
+
+    public static File cachedStreamFile(Context context, String uri) {
+        if (uri == null || !uri.startsWith("http")) return null;
+        String base = uri.split("\\?")[0];
+        String name;
+        try {
+            java.security.MessageDigest digest =
+                java.security.MessageDigest.getInstance("SHA-1");
+            byte[] hash = digest.digest(base.getBytes("UTF-8"));
+            StringBuilder builder = new StringBuilder();
+            for (int i = 0; i < 12; i++) builder.append(String.format(Locale.US, "%02x", hash[i]));
+            name = builder.toString();
+        } catch (Exception e) {
+            name = Integer.toHexString(base.hashCode());
+        }
+        return new File(new File(context.getCacheDir(), "streams"), name + ".audio");
+    }
+
+    private void cacheStream(final String uri, final File target) {
+        mCacheExecutor.execute(() -> {
+            if (target.exists()) return;
+            File temp = new File(target.getParentFile(), target.getName() + ".part");
+            java.net.HttpURLConnection connection = null;
+            java.io.InputStream input = null;
+            java.io.OutputStream output = null;
+            try {
+                connection = (java.net.HttpURLConnection) new java.net.URL(uri).openConnection();
+                connection.setConnectTimeout(20000);
+                connection.setReadTimeout(30000);
+                connection.setRequestProperty("User-Agent", "Kaimux");
+                int code = connection.getResponseCode();
+                if (code < 200 || code >= 300) return;
+                input = connection.getInputStream();
+                output = new java.io.FileOutputStream(temp);
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = input.read(buffer)) > 0) output.write(buffer, 0, read);
+                output.close();
+                output = null;
+                if (target.exists() || !temp.renameTo(target)) temp.delete();
+                trimStreamCache();
+            } catch (Exception ignored) {
+            } finally {
+                try { if (output != null) output.close(); } catch (Exception ignored) {}
+                try { if (input != null) input.close(); } catch (Exception ignored) {}
+                if (connection != null) connection.disconnect();
+            }
+        });
+    }
+
+    private void trimStreamCache() {
+        File[] files = cacheDir().listFiles();
+        if (files == null) return;
+        long total = 0;
+        for (File file : files) total += file.length();
+        if (total <= STREAM_CACHE_LIMIT) return;
+        java.util.Arrays.sort(files,
+            (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        for (File file : files) {
+            if (total <= STREAM_CACHE_LIMIT) break;
+            total -= file.length();
+            file.delete();
+        }
     }
 
     @Override
@@ -159,13 +255,21 @@ public class MusicPlayerService extends Service {
         switch (action) {
             case ACTION_PLAY_QUEUE: {
                 List<Track> incoming = null;
-                try {
-                    incoming = (List<Track>) intent.getSerializableExtra(EXTRA_TRACKS);
-                } catch (Exception ignored) {}
+                synchronized (QUEUE_LOCK) {
+                    if (sPendingQueue != null) {
+                        incoming = sPendingQueue;
+                        sPendingQueue = null;
+                    }
+                }
+                if (incoming == null) {
+                    try {
+                        incoming = (List<Track>) intent.getSerializableExtra(EXTRA_TRACKS);
+                    } catch (Exception ignored) {}
+                }
                 if (incoming != null && !incoming.isEmpty()) {
                     mTracks.clear();
                     mTracks.addAll(incoming);
-                    int index = intent.getIntExtra(EXTRA_INDEX, 0);
+                    int index = intent.getIntExtra(EXTRA_INDEX, sPendingIndex);
                     mPlayWhenReady = true;
                     playIndex(index);
                 }
@@ -330,14 +434,21 @@ public class MusicPlayerService extends Service {
         mPlayWhenReady = true;
         Track track = mTracks.get(mIndex);
         ensurePlayer();
+        File cached = cacheFileFor(track.uri);
+        boolean fromCache = cached != null && cached.exists();
         try {
             mPlayer.reset();
             mPlayer.setAudioAttributes(new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build());
-            mPlayer.setDataSource(this, Uri.parse(track.uri));
+            if (fromCache) {
+                mPlayer.setDataSource(cached.getAbsolutePath());
+            } else {
+                mPlayer.setDataSource(this, Uri.parse(track.uri));
+            }
             mPlayer.prepareAsync();
+            if (!fromCache && cached != null) cacheStream(track.uri, cached);
         } catch (Exception e) {
             mPrepared = false;
             mPlayWhenReady = false;

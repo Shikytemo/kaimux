@@ -27,7 +27,6 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.navigation.NavigationBarView;
 import com.termux.R;
 import com.termux.app.TermuxActivity;
 import com.termux.app.activities.SettingsActivity;
@@ -36,6 +35,7 @@ import com.termux.shared.termux.TermuxConstants;
 import com.termux.shared.theme.NightMode;
 
 import java.io.InputStream;
+import java.util.Calendar;
 import java.util.List;
 
 /**
@@ -59,7 +59,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private MaterialButton mGitHubRepos;
     private MaterialButton mUpdateCheck;
     private MaterialButton mWallpaperReset;
-    private NavigationBarView mBottomNav;
+    private KaimuxBottomNav mBottomNav;
 
     private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
         @Override
@@ -105,6 +105,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mBottomNav = findViewById(R.id.home_bottom_nav);
 
         mStatusChip.setText(getString(R.string.kaimux_status_ready));
+        refreshGreeting();
 
         findViewById(R.id.home_open_terminal).setOnClickListener(v -> openTerminal());
         findViewById(R.id.home_quick_terminal).setOnClickListener(v -> openTerminal());
@@ -125,28 +126,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mGitHubHint.setOnClickListener(v -> copyGitHubTokenPath());
         mUpdateCheck.setOnClickListener(v -> checkUpdates());
 
-        mBottomNav.setOnItemSelectedListener(item -> {
-            int id = item.getItemId();
-            if (id == R.id.nav_home) return true;
-            if (id == R.id.nav_files) {
-                openFiles();
-                return false;
-            }
-            if (id == R.id.nav_music) {
-                openMusic();
-                return false;
-            }
-            if (id == R.id.nav_github) {
-                openGitHub();
-                return false;
-            }
-            if (id == R.id.nav_terminal) {
-                openTerminal();
-                return false;
-            }
-            return false;
-        });
-        mBottomNav.setSelectedItemId(R.id.nav_home);
+        mBottomNav.setActive(R.id.nav_home);
 
         loadWallpaper();
         refreshUpdateSummary();
@@ -169,7 +149,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (mBottomNav != null) mBottomNav.setSelectedItemId(R.id.nav_home);
+        if (mBottomNav != null) mBottomNav.setActive(R.id.nav_home);
+        refreshGreeting();
         refreshGitHub();
         refreshStatus();
         new Thread(() -> GitHubAuth.syncTerminalToken(getApplicationContext()),
@@ -179,6 +160,20 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     @Override
     public void onBackPressed() {
         moveTaskToBack(true);
+    }
+
+    private void refreshGreeting() {
+        TextView greeting = findViewById(R.id.home_greeting);
+        if (greeting == null) return;
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        int base = hour < 5 ? R.string.kaimux_music_greeting_night
+            : hour < 12 ? R.string.kaimux_music_greeting_morning
+            : hour < 18 ? R.string.kaimux_music_greeting_afternoon
+            : R.string.kaimux_music_greeting_evening;
+        String name = MusicProviders.prefs(this).getString("profile_name", "");
+        String text = getString(base);
+        if (name != null && !name.trim().isEmpty()) text = text + ", " + name.trim();
+        greeting.setText(text);
     }
 
     private void openTerminal() {

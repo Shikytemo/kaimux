@@ -103,6 +103,17 @@
             </HorizontalScrollView>
 
             <ImageButton
+                android:id="@+id/session_rail_music_button"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/kaimux_nav_music"
+                android:padding="11dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_kaimux_music_note"
+                app:tint="?attr/colorOnSurface" />
+
+            <ImageButton
                 android:id="@+id/session_rail_new_button"
                 android:layout_width="44dp"
                 android:layout_height="44dp"

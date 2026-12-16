@@ -74,8 +74,12 @@ public final class LyricsLoader {
     }
 
     public static void clearNegativeCache(Context context, Track track) {
+        clearNegativeCache(context, track, 0);
+    }
+
+    public static void clearNegativeCache(Context context, Track track, int durationHintMs) {
         File dir = new File(context.getApplicationContext().getCacheDir(), "lyrics");
-        String hash = cacheKey(track, durationSeconds(track, 0));
+        String hash = cacheKey(track, durationSeconds(track, durationHintMs));
         File miss = new File(dir, hash + ".miss");
         if (miss.isFile()) miss.delete();
     }

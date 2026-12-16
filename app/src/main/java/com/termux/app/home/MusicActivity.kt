@@ -19,6 +19,12 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,7 +81,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -88,6 +96,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.termux.R
 import org.json.JSONArray
 import java.util.ArrayList
@@ -113,6 +122,10 @@ class MusicActivity : AppCompatActivity() {
         const val ACTION_NAVIDROME = 2
         const val ACTION_RETRY = 3
         const val ACTION_MONOCHROME = 4
+        const val CACHE_TTL_MS = 10 * 60 * 1000L
+        // browse/search replies kept per provider+query so reopening Music and
+        // retyping a query does not hit the network again within the TTL
+        val browseCache = HashMap<String, Pair<Long, List<Track>>>()
     }
 
     private val mExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -121,7 +134,8 @@ class MusicActivity : AppCompatActivity() {
     private var mBound = false
     private var mLoaded = false
     private var mDenied = false
-    private var mLoading = false
+    private var mLoading by mutableStateOf(false)
+    private var mForceRefresh = false
     private var mStateActionMode = ACTION_PERMISSION
     private var mLoadedProvider = ""
     private var mSearchSeq = 0
@@ -150,6 +164,10 @@ class MusicActivity : AppCompatActivity() {
     private var mPopularChips by mutableStateOf<List<String>>(emptyList())
     private var mShowSources by mutableStateOf(false)
     private var mShowNavidrome by mutableStateOf(false)
+    private var mLoveTick by mutableStateOf(0)
+    private var mUserName by mutableStateOf("")
+    private var mNameDraft by mutableStateOf("")
+    private var mShowNameDialog by mutableStateOf(false)
     private var mNavUrl by mutableStateOf("")
     private var mNavUser by mutableStateOf("")
     private var mNavPass by mutableStateOf("")
@@ -171,7 +189,7 @@ class MusicActivity : AppCompatActivity() {
             mLoading = false
             val session = MusicProviders.monochromeSession(this)
             val pending = mPendingQueue
-            if (pending != null && session.isNotEmpty()) {
+            if (pending != null && pending.isNotEmpty() && session.isNotEmpty()) {
                 for (track in pending) {
                     val base = if (track.uri == null) "" else track.uri.split("\\?")[0]
                     track.uri = base + "?s=" + MusicProviders.encode(session)
@@ -208,6 +226,7 @@ class MusicActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        mUserName = MusicProviders.prefs(this).getString("profile_name", "") ?: ""
         mGreeting = greetingForHour()
         setContent { MusicScreen() }
         showState(getString(R.string.kaimux_music_loading), "", false)
@@ -256,6 +275,7 @@ class MusicActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mMain.removeCallbacks(mRemoteSearch)
         mExecutor.shutdownNow()
         super.onDestroy()
     }
@@ -274,6 +294,30 @@ class MusicActivity : AppCompatActivity() {
             hour < 18 -> getString(R.string.kaimux_music_greeting_afternoon)
             else -> getString(R.string.kaimux_music_greeting_evening)
         }
+    }
+
+    private fun greetingLine(): String {
+        val name = mUserName.trim()
+        return if (name.isEmpty()) mGreeting else "$mGreeting, $name"
+    }
+
+    private fun saveName() {
+        mUserName = mNameDraft.trim()
+        MusicProviders.prefs(this).edit().putString("profile_name", mUserName).apply()
+        mShowNameDialog = false
+    }
+
+    // cached Monochrome tracks carry the session they were parsed with; re-attach
+    // the current one (or strip it) so playback never uses an expired token
+    private fun rehydrate(tracks: List<Track>): List<Track> {
+        val session = MusicProviders.monochromeSession(this)
+        for (track in tracks) {
+            if (!MusicProviders.MONOCHROME.equals(track.provider)) continue
+            val base = if (track.uri == null) "" else track.uri.split("\\?")[0]
+            track.uri = if (session.isEmpty()) base
+                else base + "?s=" + MusicProviders.encode(session)
+        }
+        return tracks
     }
 
     private fun loadLibrary() {
@@ -327,9 +371,20 @@ class MusicActivity : AppCompatActivity() {
             return
         }
         if (requestQuery.isNotEmpty() && requestQuery.length < 2) {
+            mLoading = false
             mSearchLoading = false
             mEmptyHint = getString(R.string.kaimux_music_search_min_chars)
             return
+        }
+        val cacheKey = providerId + "\u0000" + requestQuery
+        val force = mForceRefresh
+        mForceRefresh = false
+        if (!force) {
+            val hit = browseCache[cacheKey]
+            if (hit != null && System.currentTimeMillis() - hit.first < CACHE_TTL_MS) {
+                applyLibrary(rehydrate(hit.second))
+                return
+            }
         }
         mLoading = true
         mSearchLoading = true
@@ -367,7 +422,13 @@ class MusicActivity : AppCompatActivity() {
                         )
                         mStateActionMode = if (navidrome) ACTION_NAVIDROME else ACTION_RETRY
                     } else {
-                        applyLibrary(tracks ?: ArrayList())
+                        val tracks = tracks ?: ArrayList()
+                        browseCache[cacheKey] = System.currentTimeMillis() to ArrayList(tracks)
+                        if (browseCache.size > 40) {
+                            val oldest = browseCache.minByOrNull { it.value.first }?.key
+                            if (oldest != null) browseCache.remove(oldest)
+                        }
+                        applyLibrary(tracks)
                     }
                 }
             }
@@ -466,6 +527,7 @@ class MusicActivity : AppCompatActivity() {
     }
 
     private fun rescan() {
+        mForceRefresh = true
         mDenied = false
         mLoading = false
         showState(getString(R.string.kaimux_music_loading), "", false)
@@ -577,6 +639,7 @@ class MusicActivity : AppCompatActivity() {
                     mMain.postDelayed(mRemoteSearch, 400L)
                 }
                 else -> {
+                    mLoading = false
                     mSearchLoading = false
                     mEmptyHint = getString(R.string.kaimux_music_search_min_chars)
                 }
@@ -807,10 +870,18 @@ class MusicActivity : AppCompatActivity() {
                             MiniPlayer(mini, Modifier.align(Alignment.BottomCenter))
                         }
                     }
+                    AndroidView(
+                        factory = { context ->
+                            KaimuxBottomNav(context).apply { setActive(R.id.nav_music) }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                    )
                 }
             }
             if (mShowSources) SourcesSheet()
             if (mShowNavidrome) NavidromeDialog()
+            if (mShowNameDialog) NameDialog()
         }
     }
 
@@ -836,6 +907,14 @@ class MusicActivity : AppCompatActivity() {
                 letterSpacing = 1.4.sp,
                 modifier = Modifier.weight(1f).padding(start = 6.dp)
             )
+            IconButton(onClick = { mShowSources = true }) {
+                Icon(
+                    painterResource(providerIcon(mProviderId)),
+                    contentDescription = getString(R.string.kaimux_music_sources_title),
+                    tint = Color(0xFFA1A1AA),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
             IconButton(onClick = { rescan() }) {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_refresh),
@@ -980,11 +1059,16 @@ class MusicActivity : AppCompatActivity() {
             item {
                 Column(Modifier.fillMaxWidth()) {
                     Text(
-                        text = mGreeting,
+                        text = greetingLine(),
                         color = Color.White,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp)
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable {
+                                mNameDraft = mUserName
+                                mShowNameDialog = true
+                            }
+                            .padding(start = 18.dp, end = 18.dp, top = 14.dp)
                     )
                     Text(
                         text = subtitleText(),
@@ -993,7 +1077,6 @@ class MusicActivity : AppCompatActivity() {
                         fontFamily = FontFamily.Monospace,
                         modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 2.dp)
                     )
-                    ProviderPill()
                 }
             }
             if (showCards) {
@@ -1089,40 +1172,6 @@ class MusicActivity : AppCompatActivity() {
     }
 
     @Composable
-    private fun ProviderPill() {
-        Row(
-            Modifier.padding(start = 18.dp, top = 10.dp).clip(RoundedCornerShape(999.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(999.dp))
-                .clickable { mShowSources = true }
-                .defaultMinSize(minHeight = 44.dp)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                painterResource(providerIcon(mProviderId)),
-                contentDescription = getString(R.string.kaimux_music_provider_label),
-                tint = Color(0xFFA1A1AA),
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = providerLabel().uppercase(),
-                color = Color.White,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 0.5.sp,
-                modifier = Modifier.padding(start = 8.dp)
-            )
-            Icon(
-                painterResource(R.drawable.ic_kaimux_chevron_right),
-                contentDescription = getString(R.string.kaimux_music_sources_title),
-                tint = Color(0xFFA1A1AA),
-                modifier = Modifier.size(14.dp).padding(start = 2.dp)
-            )
-        }
-    }
-
-    @Composable
     private fun RecentCard(track: Track, onClick: () -> Unit) {
         Column(
             Modifier.width(137.dp).clip(RoundedCornerShape(18.dp))
@@ -1176,6 +1225,7 @@ class MusicActivity : AppCompatActivity() {
     @Composable
     private fun TrackRow(track: Track, index: Int) {
         val current = mMiniTrack != null && mMiniTrack!!.stableKey() == track.stableKey()
+        mLoveTick // recompose the heart when the loved set changes
         Row(
             Modifier.fillMaxWidth().clickable { play(mShown, index) }
                 .defaultMinSize(minHeight = 68.dp)
@@ -1225,6 +1275,23 @@ class MusicActivity : AppCompatActivity() {
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(start = 8.dp)
             )
+            val loved = MusicFavorites.isLoved(this@MusicActivity, track)
+            IconButton(
+                onClick = {
+                    MusicFavorites.toggle(this@MusicActivity, track)
+                    mLoveTick++
+                },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_kaimux_heart),
+                    contentDescription = getString(
+                        if (loved) R.string.kaimux_music_unlove else R.string.kaimux_music_love
+                    ),
+                    tint = if (loved) Color.White else Color(0xFFA1A1AA),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 
@@ -1283,12 +1350,16 @@ class MusicActivity : AppCompatActivity() {
                     .padding(18.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_kaimux_music_note),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(36.dp)
-                )
+                if (mLoading) {
+                    LoopingLoader(Modifier.size(36.dp))
+                } else {
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_music_note),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
             }
             Text(
                 text = mStateTitle,
@@ -1343,6 +1414,63 @@ class MusicActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    @Composable
+    private fun LoopingLoader(modifier: Modifier = Modifier) {
+        val transition = rememberInfiniteTransition(label = "loader")
+        val angle by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
+            label = "angle"
+        )
+        Canvas(modifier) {
+            val stroke = 3.dp.toPx()
+            drawArc(
+                color = Color.White.copy(alpha = 0.15f),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width = stroke)
+            )
+            drawArc(
+                color = Color.White,
+                startAngle = angle,
+                sweepAngle = 100f,
+                useCenter = false,
+                style = Stroke(width = stroke, cap = StrokeCap.Round)
+            )
+        }
+    }
+
+    @Composable
+    private fun NameDialog() {
+        AlertDialog(
+            onDismissRequest = { mShowNameDialog = false },
+            containerColor = Color(0xFF1A1A1D),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFA1A1AA),
+            title = { Text(getString(R.string.kaimux_music_name_title)) },
+            text = {
+                OutlinedTextField(
+                    value = mNameDraft,
+                    onValueChange = { mNameDraft = it.take(24) },
+                    singleLine = true,
+                    placeholder = { Text(getString(R.string.kaimux_music_name_hint)) }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { saveName() }) {
+                    Text(getString(R.string.kaimux_music_name_save), color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { mShowNameDialog = false }) {
+                    Text(getString(R.string.kaimux_editor_cancel), color = Color(0xFFA1A1AA))
+                }
+            }
+        )
     }
 
     @Composable

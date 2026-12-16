@@ -44,6 +44,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -111,6 +112,7 @@ class MusicPlayerActivity : AppCompatActivity() {
     private var mShowQueue by mutableStateOf(false)
     private var mQueueTracks by mutableStateOf<List<Track>>(emptyList())
     private var mQueueCurrent by mutableStateOf(-1)
+    private var mLoveTick by mutableStateOf(0)
 
     // lyrics state
     private var mLyricsLines by mutableStateOf<List<LyricsParser.Line>>(emptyList())
@@ -164,12 +166,16 @@ class MusicPlayerActivity : AppCompatActivity() {
         super.onStart()
         bindService(Intent(this, MusicPlayerService::class.java), mConnection, Context.BIND_AUTO_CREATE)
         mBound = true
+        // a load invalidated by onStop never restarts on its own; re-arm it
+        if (mLyricsOpen && mLyricsLines.isEmpty() && mLyricsResult == null) mLyricsKey = ""
         mHandler.removeCallbacks(mTicker)
         mHandler.post(mTicker)
     }
 
     override fun onStop() {
         mHandler.removeCallbacks(mTicker)
+        mHandler.removeCallbacks(mFinishIfEmpty)
+        mUserSeeking = false
         mLyricsGen++
         if (mBound) {
             try {
@@ -298,8 +304,10 @@ class MusicPlayerActivity : AppCompatActivity() {
         mLyricsStatus = getString(R.string.kaimux_music_lyrics_loading)
         mLyricsRetry = false
         mLyricsSource = null
-        if (clearNegativeCache) LyricsLoader.clearNegativeCache(this, track)
         val hint = mService?.getDuration() ?: 0
+        if (clearNegativeCache) {
+            LyricsLoader.clearNegativeCache(this, track, hint)
+        }
         LyricsLoader.load(this, track, hint) { result ->
             if (generation != mLyricsGen || isFinishing || isDestroyed) return@load
             val current = mService?.currentTrack ?: return@load
@@ -389,15 +397,28 @@ class MusicPlayerActivity : AppCompatActivity() {
             return
         }
         try {
-            val uri: Uri = if (track.uri != null && track.uri.startsWith("content:")) {
-                Uri.parse(track.uri)
-            } else {
-                FileProvider.getUriForFile(this, packageName + ".fileprovider", File(track.path))
-            }
             val intent = Intent(Intent.ACTION_SEND)
-            intent.type = "audio/*"
-            intent.putExtra(Intent.EXTRA_STREAM, uri)
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val path = track.path
+            if (!path.isNullOrEmpty() && File(path).isFile) {
+                intent.type = "audio/*"
+                intent.putExtra(
+                    Intent.EXTRA_STREAM,
+                    FileProvider.getUriForFile(this, packageName + ".fileprovider", File(path))
+                )
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } else if (track.uri != null && track.uri.startsWith("content:")) {
+                intent.type = "audio/*"
+                intent.putExtra(Intent.EXTRA_STREAM, Uri.parse(track.uri))
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } else {
+                // streamed track: there is no local file to hand over, so share the link
+                intent.type = "text/plain"
+                val url = (track.uri ?: "").split("?").first()
+                intent.putExtra(
+                    Intent.EXTRA_TEXT,
+                    track.displayTitle() + " - " + track.displayArtist() + "\n" + url
+                )
+            }
             intent.putExtra(Intent.EXTRA_TITLE, track.displayTitle())
             startActivity(Intent.createChooser(intent, getString(R.string.kaimux_music_share)))
         } catch (e: Exception) {
@@ -410,7 +431,21 @@ class MusicPlayerActivity : AppCompatActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun PlayerScreen() {
-        MaterialTheme {
+        MaterialTheme(
+            colorScheme = darkColorScheme(
+                primary = Color.White,
+                onPrimary = Color.Black,
+                secondary = Color(0xFFA1A1AA),
+                onSecondary = Color.Black,
+                background = Color(0xFF070708),
+                onBackground = Color(0xFFF4F4F5),
+                surface = Color(0xFF111113),
+                onSurface = Color(0xFFF4F4F5),
+                surfaceVariant = Color(0xFF1A1A1D),
+                onSurfaceVariant = Color(0xFFA1A1AA),
+                outline = Color(0xFFA1A1AA)
+            )
+        ) {
             Box(Modifier.fillMaxSize().background(Color(0xFF070708))) {
                 // ambient backdrop: the artwork itself, blurred where the platform allows
                 val bitmap = mCover
@@ -567,6 +602,34 @@ class MusicPlayerActivity : AppCompatActivity() {
                             ),
                             active = mLyricsOpen,
                             onClick = { toggleLyrics() }
+                        )
+                        Spacer(Modifier.size(16.dp))
+                        mLoveTick
+                        val track = mService?.currentTrack
+                        val loved = track != null && MusicFavorites.isLoved(this@MusicPlayerActivity, track)
+                        CircleAction(
+                            icon = R.drawable.ic_kaimux_heart,
+                            description = getString(
+                                if (loved) R.string.kaimux_music_unlove else R.string.kaimux_music_love
+                            ),
+                            active = loved,
+                            onClick = {
+                                if (track != null) {
+                                    MusicFavorites.toggle(this@MusicPlayerActivity, track)
+                                    mLoveTick++
+                                }
+                            }
+                        )
+                        Spacer(Modifier.size(16.dp))
+                        CircleAction(
+                            icon = R.drawable.ic_kaimux_download,
+                            description = getString(R.string.kaimux_music_download),
+                            active = false,
+                            onClick = {
+                                if (track != null) {
+                                    MusicDownloads.download(this@MusicPlayerActivity, track)
+                                }
+                            }
                         )
                         Spacer(Modifier.size(16.dp))
                         CircleAction(
@@ -813,7 +876,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                             val lineColor = when {
                                 isActive -> Color.White
                                 near -> Color(0xFFA1A1AA).copy(alpha = 0.85f)
-                                else -> Color(0xFFA1A1AA).copy(alpha = 0.5f)
+                                else -> Color(0xFFA1A1AA).copy(alpha = 0.7f)
                             }
                             Text(
                                 text = if (empty) " " else line.text,

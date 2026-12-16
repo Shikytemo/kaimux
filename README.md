@@ -44,9 +44,8 @@ Current build artifacts (debug, v0.118.0):
 
 | File | Size | SHA-256 |
 | --- | --- | --- |
-| Monochrome | Default source. Full-length FLAC; browsing is free, playback asks a one-time Cloudflare check per session |
-| `Kaimux-arm64-v8a.apk` | 69,351,657 B | `34be4bd3eb76170245ff73d4b72ce81040e9c0f09d4b0e74eee31956e263fe27` |
-| `Kaimux-universal.apk` | 155,784,460 B | `e3840087168789a559596b887265205da7851c16c08e7c7e5022c9813bfdeb81` |
+| `Kaimux-arm64-v8a.apk` | 69,351,973 B | `5c2a5f6169167d3d7bee8fe7bcdb6164f237ab0c98fd00325404d42f3c09b0cb` |
+| `Kaimux-universal.apk` | 155,784,776 B | `e7067a1daefb2df3c93f7ea528404ae9c3969e40b6f5807bebe9cfa3b6a98ac5` |
 2. Launch Kaimux and let the first-run screen download the official bootstrap. It is a large
    download; keep the screen open until the shell prompt appears.
 3. Run `termux-setup-storage` if you want access to shared storage.

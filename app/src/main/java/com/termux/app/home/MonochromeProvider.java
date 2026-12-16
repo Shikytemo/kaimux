@@ -36,8 +36,10 @@ public class MonochromeProvider extends MusicProvider {
 
     @Override public boolean supportsBrowse() { return true; }
 
-    // the streamer API is search-only, so the suggested list merges a few broad searches
-    private static final String[] SEEDS = {"love", "you", "night", "music"};
+    // the streamer API is search-only (no charts endpoint), so the suggested list
+    // merges searches for perennial chart-topping artists instead of generic words
+    private static final String[] SEEDS = {"Taylor Swift", "Drake", "Billie Eilish",
+        "Ed Sheeran", "The Weeknd", "Bad Bunny", "Bruno Mars", "Ariana Grande"};
 
     @Override
     public void search(Context context, String query, Result callback) {
@@ -48,14 +50,36 @@ public class MonochromeProvider extends MusicProvider {
             List<Track> tracks = new ArrayList<>();
             if (needle.isEmpty()) {
                 Set<String> seen = new HashSet<>();
+                // fetch the seeds in parallel: sequential searches made the home
+                // tab wait for the sum of all eight requests
+                List<java.util.concurrent.Callable<List<Track>>> tasks = new ArrayList<>();
                 for (String seed : SEEDS) {
-                    for (Track track : fetch(seed, session)) {
-                        String key = track.uri.split("\\?")[0];
-                        if (seen.add(key)) tracks.add(track);
+                    tasks.add(() -> fetch(seed, session, 8));
+                }
+                java.util.concurrent.ExecutorService pool =
+                    java.util.concurrent.Executors.newFixedThreadPool(4);
+                try {
+                    Exception firstError = null;
+                    for (java.util.concurrent.Future<List<Track>> future
+                        : pool.invokeAll(tasks)) {
+                        try {
+                            for (Track track : future.get()) {
+                                String key = track.uri.split("\\?")[0];
+                                if (seen.add(key)) tracks.add(track);
+                            }
+                        } catch (java.util.concurrent.ExecutionException e) {
+                            if (firstError == null) {
+                                firstError = e.getCause() instanceof Exception
+                                    ? (Exception) e.getCause() : e;
+                            }
+                        }
                     }
+                    if (tracks.isEmpty() && firstError != null) throw firstError;
+                } finally {
+                    pool.shutdownNow();
                 }
             } else {
-                tracks.addAll(fetch(needle, session));
+                tracks.addAll(fetch(needle, session, 40));
             }
             callback.onResult(tracks, null);
         } catch (Exception e) {
@@ -65,8 +89,8 @@ public class MonochromeProvider extends MusicProvider {
         }
     }
 
-    private List<Track> fetch(String query, String session) throws Exception {
-        String address = SEARCH + "?q=" + MusicProviders.encode(query) + "&limit=40";
+    private List<Track> fetch(String query, String session, int limit) throws Exception {
+        String address = SEARCH + "?q=" + MusicProviders.encode(query) + "&limit=" + limit;
         JSONObject root = new JSONObject(MusicProviders.readUrl(address));
         JSONArray items = root.optJSONArray("tracks");
         List<Track> tracks = new ArrayList<>();

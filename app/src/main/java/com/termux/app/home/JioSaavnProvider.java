@@ -2,6 +2,7 @@ package com.termux.app.home;
 
 import android.content.Context;
 import android.text.Html;
+import androidx.core.text.HtmlCompat;
 import android.util.Base64;
 
 import com.termux.R;
@@ -52,11 +53,34 @@ public class JioSaavnProvider extends MusicProvider {
             List<Track> tracks = new ArrayList<>();
             if (needle.isEmpty()) {
                 JSONArray items = new JSONArray(body);
+                java.util.Set<Long> seen = new java.util.HashSet<>();
                 for (int i = 0; i < items.length(); i++) {
                     JSONObject song = items.optJSONObject(i);
                     if (song == null || !"song".equals(song.optString("type"))) continue;
                     Track track = parse(song);
-                    if (track != null) tracks.add(track);
+                    if (track != null && seen.add(track.id)) tracks.add(track);
+                }
+                // getTrending is mostly albums/playlists: expand the first few
+                // playlists into their songs so browse looks like a real chart
+                int expanded = 0;
+                for (int i = 0; i < items.length() && expanded < 3 && tracks.size() < 60; i++) {
+                    JSONObject entity = items.optJSONObject(i);
+                    if (entity == null || !"playlist".equals(entity.optString("type"))) continue;
+                    String listId = entity.optString("id");
+                    if (listId.isEmpty()) continue;
+                    expanded++;
+                    try {
+                        String detail = MusicProviders.readUrl(API
+                            + "?__call=playlist.getDetails&_format=json&_marker=0"
+                            + "&api_version=4&ctx=android&listid="
+                            + MusicProviders.encode(listId));
+                        JSONArray songs = new JSONObject(detail).optJSONArray("list");
+                        if (songs == null) continue;
+                        for (int j = 0; j < songs.length() && tracks.size() < 60; j++) {
+                            Track track = parse(songs.optJSONObject(j));
+                            if (track != null && seen.add(track.id)) tracks.add(track);
+                        }
+                    } catch (Exception ignored) {}
                 }
             } else {
                 JSONArray items = new JSONObject(body).optJSONArray("results");
@@ -138,7 +162,7 @@ public class JioSaavnProvider extends MusicProvider {
 
     private static String text(String value) {
         if (value == null || value.isEmpty()) return "";
-        return Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY).toString().trim();
+        return HtmlCompat.fromHtml(value, HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim();
     }
 
     private static String decrypt(String encrypted) throws Exception {

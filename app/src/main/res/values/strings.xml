@@ -451,6 +451,15 @@ Readable: %4$s · Writable: %5$s</string>
     <string name="kaimux_music_greeting_afternoon">Good afternoon</string>
     <string name="kaimux_music_greeting_evening">Good evening</string>
     <string name="kaimux_music_greeting_night">Late night</string>
+    <string name="kaimux_music_name_title">Your name</string>
+    <string name="kaimux_music_name_hint">Shown in the greeting</string>
+    <string name="kaimux_music_name_save">Save</string>
+    <string name="kaimux_music_love">Love</string>
+    <string name="kaimux_music_unlove">Remove from loved</string>
+    <string name="kaimux_music_download">Download</string>
+    <string name="kaimux_music_download_started">Downloading %1$s</string>
+    <string name="kaimux_music_download_done">Saved %1$s to Music</string>
+    <string name="kaimux_music_download_failed">Download failed</string>
     <string name="kaimux_music_subtitle">On this device</string>
     <string name="kaimux_music_search">Search songs, artists, albums</string>
     <string name="kaimux_music_recently_added">Recently added</string>
