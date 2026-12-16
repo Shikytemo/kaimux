@@ -44,8 +44,8 @@ Current build artifacts (debug, v0.118.0):
 
 | File | Size | SHA-256 |
 | --- | --- | --- |
-| `Kaimux-arm64-v8a.apk` | 69,351,973 B | `64c57d5c8000a073e8f44d5a45a4049c8934bfd50b34d1dbdca43911eae84350` |
-| `Kaimux-universal.apk` | 155,784,776 B | `4b21bfe934b3636089edc4fa4ec0e160e7b082ae015800349784281b1f33df05` |
+| `Kaimux-arm64-v8a.apk` | 69,351,973 B | `2bff5aed74c57e050d4ce230301074f69b9e737534479c05266978bdd2cf3785` |
+| `Kaimux-universal.apk` | 155,784,776 B | `6bce84e66b1615c50e8a639769d5de1bad6fc03dcf11c491037df65a684b0ad5` |
 2. Launch Kaimux and let the first-run screen download the official bootstrap. It is a large
    download; keep the screen open until the shell prompt appears.
 3. Run `termux-setup-storage` if you want access to shared storage.

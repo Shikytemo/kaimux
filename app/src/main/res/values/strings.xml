@@ -461,6 +461,7 @@ Readable: %4$s · Writable: %5$s</string>
     <string name="kaimux_music_download_done">Saved %1$s to Music</string>
     <string name="kaimux_music_download_failed">Download failed</string>
     <string name="kaimux_music_playback_error">Playback error</string>
+    <string name="kaimux_music_renew_session">Renew session</string>
     <string name="kaimux_music_loved">Loved</string>
     <string name="kaimux_music_history">History</string>
     <string name="kaimux_music_downloads">Downloads</string>

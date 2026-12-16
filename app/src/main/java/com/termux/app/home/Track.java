@@ -42,6 +42,10 @@ public class Track implements Serializable {
     }
 
     public String stableKey() {
-        return uri == null || uri.isEmpty() ? "path:" + path : uri;
+        if (uri != null && !uri.isEmpty()) {
+            int query = uri.indexOf('?');
+            return query >= 0 ? uri.substring(0, query) : uri;
+        }
+        return "path:" + path;
     }
 }

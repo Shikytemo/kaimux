@@ -162,7 +162,14 @@ public final class MusicProviders {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];
                 int read;
-                while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                long total = 0;
+                while ((read = in.read(buffer)) != -1) {
+                    total += read;
+                    // API replies are small; cap the body so a huge error page
+                    // cannot exhaust memory
+                    if (total > 8L * 1024 * 1024) throw new Exception("response too large");
+                    out.write(buffer, 0, read);
+                }
                 return new String(out.toByteArray(), StandardCharsets.UTF_8);
             }
         } finally {

@@ -112,7 +112,7 @@ public class MonochromeProvider extends MusicProvider {
         if ("false".equals(item.optString("playable"))) return null;
 
         Track track = new Track();
-        track.id = Math.abs(id.hashCode());
+        track.id = id.hashCode() & 0xFFFFFFFFL;
         track.title = title;
         JSONArray artists = item.optJSONArray("artistNames");
         if (artists != null) {

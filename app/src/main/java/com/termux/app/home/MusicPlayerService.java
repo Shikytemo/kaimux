@@ -61,6 +61,8 @@ public class MusicPlayerService extends Service {
         java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final long STREAM_CACHE_LIMIT = 1024L * 1024L * 1024L;
     private String mLastError = "";
+    private int mErrorStreak = 0;
+    private boolean mDucked = false;
     public static final String EXTRA_SEEK_MS = "seek_ms";
 
     public static final int REPEAT_OFF = 0;
@@ -108,12 +110,26 @@ public class MusicPlayerService extends Service {
 
     private final AudioManager.OnAudioFocusChangeListener mFocusListener = change -> {
         if (change == AudioManager.AUDIOFOCUS_LOSS) {
-            mPausedByFocus = isPlaying();
+            // permanent loss: do not resume when focus comes back later
+            mPausedByFocus = false;
             pause();
         } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
             mPausedByFocus = isPlaying();
             pause();
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+            try {
+                if (mPlayer != null && mPrepared) {
+                    mPlayer.setVolume(0.25f, 0.25f);
+                    mDucked = true;
+                }
+            } catch (Exception ignored) {}
         } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            if (mDucked) {
+                mDucked = false;
+                try {
+                    if (mPlayer != null && mPrepared) mPlayer.setVolume(1f, 1f);
+                } catch (Exception ignored) {}
+            }
             if (mPausedByFocus) {
                 mPausedByFocus = false;
                 start();
@@ -342,6 +358,19 @@ public class MusicPlayerService extends Service {
         return mLastError;
     }
 
+    /** Re-attach a freshly renewed Monochrome session and retry the current track. */
+    public void refreshMonochromeSession() {
+        String session = MusicProviders.monochromeSession(this);
+        if (session == null || session.isEmpty()) return;
+        for (Track track : mTracks) {
+            if (!MusicProviders.MONOCHROME.equals(track.provider)) continue;
+            String base = track.uri == null ? "" : track.uri.split("\\?")[0];
+            track.uri = base + "?s=" + MusicProviders.encode(session);
+        }
+        mErrorStreak = 0;
+        if (mIndex >= 0) playIndex(mIndex);
+    }
+
     public Track getCurrentTrack() {
         return mIndex >= 0 && mIndex < mTracks.size() ? mTracks.get(mIndex) : null;
     }
@@ -434,11 +463,19 @@ public class MusicPlayerService extends Service {
         if (mTracks.isEmpty()) return;
         mIndex = Math.max(0, Math.min(index, mTracks.size() - 1));
         mPrepared = false;
-        mLastError = "";
         mKnownDurationMs = 0;
         mDurationResolved = false;
         mPlayWhenReady = true;
         Track track = mTracks.get(mIndex);
+        // the session is short-lived; re-attach the current one so a queue that
+        // was started earlier keeps streaming after a renewal
+        if (MusicProviders.MONOCHROME.equals(track.provider)) {
+            String session = MusicProviders.monochromeSession(this);
+            if (session != null && !session.isEmpty()) {
+                String base = track.uri == null ? "" : track.uri.split("\\?")[0];
+                track.uri = base + "?s=" + MusicProviders.encode(session);
+            }
+        }
         mCacheExecutor.execute(() -> MusicHistory.record(getApplicationContext(), track));
         ensurePlayer();
         File cached = cacheFileFor(track.uri);
@@ -544,6 +581,8 @@ public class MusicPlayerService extends Service {
         mPlayer.setOnPreparedListener(player -> {
             mPrepared = true;
             mDurationResolved = true;
+            mErrorStreak = 0;
+            mLastError = "";
             try {
                 int duration = player.getDuration();
                 if (duration > 0) mKnownDurationMs = duration;
@@ -564,9 +603,17 @@ public class MusicPlayerService extends Service {
             mPrepared = false;
             mPlayWhenReady = false;
             mLastError = getString(R.string.kaimux_music_playback_error);
-            updateSession();
-            updateNotification();
-            notifyListeners();
+            mErrorStreak++;
+            // one retry of the same track, then move on; give up after a short run
+            if (mErrorStreak <= 2 && mIndex >= 0 && mIndex < mTracks.size()) {
+                playIndex(mIndex);
+            } else if (mErrorStreak < 5 && mTracks.size() > 1) {
+                playNext(true);
+            } else {
+                updateSession();
+                updateNotification();
+                notifyListeners();
+            }
             return true;
         });
     }

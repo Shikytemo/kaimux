@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.text.TextUtils
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,6 +52,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -91,6 +94,14 @@ import kotlin.math.roundToInt
 class MusicPlayerActivity : AppCompatActivity() {
 
     private val mHandler = Handler(Looper.getMainLooper())
+
+    // a failed Monochrome stream means the session expired; the check trades a new one
+    private val mMonochromeCheck = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) mService?.refreshMonochromeSession()
+    }
+
     private var mService: MusicPlayerService? = null
     private var mBound = false
     private var mUserSeeking = false
@@ -601,6 +612,28 @@ class MusicPlayerActivity : AppCompatActivity() {
 
                     TransportRow()
 
+                    if (mLastError.isNotEmpty()
+                        && MusicProviders.MONOCHROME.equals(mService?.currentTrack?.provider)
+                    ) {
+                        TextButton(
+                            onClick = {
+                                mMonochromeCheck.launch(
+                                    Intent(
+                                        this@MusicPlayerActivity,
+                                        MonochromeCheckActivity::class.java
+                                    )
+                                )
+                            },
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            Text(
+                                getString(R.string.kaimux_music_renew_session),
+                                color = Color.White,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
                     Row(
                         Modifier.fillMaxWidth().padding(top = 12.dp),
                         horizontalArrangement = Arrangement.Center,
@@ -940,7 +973,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
                 )
-                LazyColumn(Modifier.fillMaxWidth().height(380.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                     itemsIndexed(mQueueTracks) { index, track ->
                         val isCurrent = index == mQueueCurrent
                         Row(
@@ -950,7 +983,16 @@ class MusicPlayerActivity : AppCompatActivity() {
                             }.padding(horizontal = 16.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val cached = remember(track.stableKey()) { ArtworkLoader.getCached(track) }
+                            var cached by remember(track.stableKey()) {
+                                mutableStateOf(ArtworkLoader.getCached(track))
+                            }
+                            LaunchedEffect(track.stableKey()) {
+                                if (cached == null) {
+                                    ArtworkLoader.load(this@MusicPlayerActivity, track) { loaded ->
+                                        if (loaded != null) cached = loaded
+                                    }
+                                }
+                            }
                             Box(
                                 Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
                                     .background(Color(0xFF1A1A1D)),

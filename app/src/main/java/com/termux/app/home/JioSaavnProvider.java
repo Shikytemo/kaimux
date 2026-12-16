@@ -114,7 +114,7 @@ public class JioSaavnProvider extends MusicProvider {
         if (more.optBoolean("320kbps")) uri = uri.replace("_96.mp4", "_320.mp4");
 
         Track track = new Track();
-        track.id = Math.abs(song.optString("id").hashCode());
+        track.id = song.optString("id").hashCode() & 0xFFFFFFFFL;
         track.title = text(song.optString("title"));
         if (track.title.isEmpty()) return null;
         track.artist = artists(more);
