@@ -229,8 +229,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             )
             Text(
                 text = getString(R.string.kaimux_ai_title).uppercase(),
-                color = Color(0xFFA1A1AA),
-                fontSize = 10.sp,
+                color = Color(0xFFC4C4CC),
+                fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 letterSpacing = 1.4.sp,
                 modifier = Modifier.weight(1f).padding(start = 8.dp)
@@ -336,7 +336,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     Text(
                         text = modeLabel(example.mode).uppercase(),
                         color = Color(0xFF96D5AF),
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         letterSpacing = 1.2.sp
                     )

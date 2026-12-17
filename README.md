@@ -19,10 +19,13 @@ Monochrome + SoundCloud catalog, Agnes AI assistance, and GitHub access.
 ## Features
 
 - **Terminal**: full Termux terminal, sessions in a glass rail, extra-keys toolbar with
-  Keys/Type tabs, and an independent terminal palette. The shared floating pill bottom
-  navbar moves between Home, Files, Music, GitHub, and Terminal.
+  Keys/Type tabs, and an independent terminal palette. A floating pill navbar with
+  always-visible labels moves between Home, Files, Music, GitHub, and Terminal.
 - **Home**: greeting, terminal session status with one-tap shell, quick tiles, live device
   status (battery, storage, memory, network, uptime), and an upstream release check.
+  First run opens a short Indonesian onboarding (name, terminal/music/GitHub entry
+  points, storage permission); existing users skip it automatically. The interface is
+  Indonesian-first across Home, Music, Files, Settings, dialogs, and notifications.
 - **Files**: browse the Kaimux home and shared storage, create folders and text files,
   upload through the system picker, rename, move, delete, share, and inspect details.
 - **Editor**: monospace text editor with unsaved-change prompt; refuses binary files and
@@ -32,7 +35,9 @@ Monochrome + SoundCloud catalog, Agnes AI assistance, and GitHub access.
   playback with notification controls, and synced lyrics. Recommendation cards show the
   title, artist, and the honest reason the track was picked (for example because of an
   artist you love, your chosen taste, or an Agnes pick); when there is no personal reason,
-  the shelf is labelled as plain picks instead of pretending. Visual language inspired by
+  the shelf is labelled as plain picks instead of pretending. Empty states explain the
+  next step (loved, history, downloads, lyrics, radio), stale saved state is pruned
+  instead of shown broken, and partial downloads are never claimed as finished. Visual language inspired by
   [Mochy Music](https://github.com/realidkroo/Mochy-Music) (GPL-3.0).
 - **Agnes AI**: chat, exact terminal commands, error explanations, summaries, and
   translation, answering in Indonesian, using your own Agnes API key kept on the device.

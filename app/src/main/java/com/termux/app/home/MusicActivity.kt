@@ -478,11 +478,15 @@ class MusicActivity : AppCompatActivity() {
                 mStateActionMode = ACTION_PERMISSION
             } else {
                 val local = MusicProviders.LOCAL.equals(MusicProviders.activeId(this))
+                val radio = MusicProviders.RADIO.equals(MusicProviders.activeId(this))
                 showState(
                     getString(R.string.kaimux_music_songs),
                     getString(
-                        if (local) R.string.kaimux_music_empty
-                        else R.string.kaimux_music_empty_remote
+                        when {
+                            local -> R.string.kaimux_music_empty
+                            radio -> R.string.kaimux_music_empty_radio
+                            else -> R.string.kaimux_music_empty_remote
+                        }
                     ), true
                 )
                 mStateActionText = getString(
@@ -1056,8 +1060,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             }
             Text(
                 text = getString(R.string.kaimux_music_library_label).uppercase(),
-                color = Color(0xFFA1A1AA),
-                fontSize = 10.sp,
+                color = Color(0xFFC4C4CC),
+                fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 letterSpacing = 1.4.sp,
                 modifier = Modifier.weight(1f).padding(start = 6.dp)
@@ -1340,8 +1344,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             item(key = "subtitle") {
                 Text(
                     text = subtitleText(),
-                    color = Color(0xFFA1A1AA),
-                    fontSize = 10.sp,
+                    color = Color(0xFFC4C4CC),
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 2.dp)
                 )

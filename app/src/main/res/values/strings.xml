@@ -678,6 +678,7 @@
     <string name="kaimux_music_monochrome_check_failed">Ceknya belum lolos. Coba lagi.</string>
     <string name="kaimux_music_monochrome_check_retry">Coba lagi</string>
     <string name="kaimux_music_monochrome_check_later">Nanti saja</string>
+    <string name="kaimux_music_empty_radio">Radio lagi kosong. Coba genre lain, atau periksa internet lalu coba lagi.</string>
     <string name="kaimux_music_empty_remote">Tidak ada hasil dari sumber ini. Coba pencarian lain atau ganti sumber.</string>
 
     <string-array name="kaimux_theme_entries">
