@@ -652,6 +652,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             .setTitle("Mengunduh " + info.tag)
             .setView(box)
             .setCancelable(false)
+            .setNegativeButton("Batalkan", (d, w) -> UpdateChecker.cancelDownload())
             .show();
 
         UpdateChecker.downloadApk(this, info.apkUrl, new UpdateChecker.DownloadCallback() {

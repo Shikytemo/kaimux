@@ -35,6 +35,10 @@ public final class UpdateChecker {
     private static final Pattern SHA_PATTERN = Pattern.compile("(?:\\+|sha[:\\s-]*|commit[:\\s-]*)([0-9a-f]{7,40})", Pattern.CASE_INSENSITIVE);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static volatile boolean sCancelDownload = false;
+
+    /** Cancel the running download; the partial cache stays for resume. */
+    public static void cancelDownload() { sCancelDownload = true; }
 
     public static final class UpdateInfo {
         public final String tag;
@@ -183,50 +187,82 @@ public final class UpdateChecker {
 
     public static void downloadApk(Context context, String downloadUrl, DownloadCallback callback) {
         final Context appCtx = context.getApplicationContext();
+        sCancelDownload = false;
         IO.execute(() -> {
             HttpURLConnection conn = null;
             try {
                 File dir = new File(appCtx.getCacheDir(), "updates");
                 if (!dir.exists()) dir.mkdirs();
-                File outFile = new File(dir, "kaimux-update.apk");
-                if (outFile.exists()) outFile.delete();
+                String key = Integer.toHexString(downloadUrl.hashCode());
+                File outFile = new File(dir, "kaimux-update-" + key + ".apk");
+                File partFile = new File(dir, "kaimux-update-" + key + ".part");
+                // Clean caches of older updates so they do not pile up.
+                File[] cached = dir.listFiles();
+                if (cached != null) {
+                    for (File f : cached) {
+                        if (!f.equals(outFile) && !f.equals(partFile)) f.delete();
+                    }
+                }
+                if (outFile.exists() && outFile.length() > 0) {
+                    // Already fully cached from an earlier attempt.
+                    MAIN.post(() -> callback.onComplete(outFile));
+                    return;
+                }
+                long existing = partFile.exists() ? partFile.length() : 0;
 
                 URL url = new URL(downloadUrl);
                 conn = (HttpURLConnection) url.openConnection();
-                conn.setInstanceFollowRedirects(true);
+                conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(15000);
                 conn.setReadTimeout(30000);
                 conn.setRequestProperty("User-Agent", "Kaimux-Updater");
+                if (existing > 0) conn.setRequestProperty("Range", "bytes=" + existing + "-");
 
                 int code = conn.getResponseCode();
-                // Handle cross-host redirects (github.com -> objects.githubusercontent.com)
                 int redirects = 0;
                 while (code >= 300 && code < 400 && redirects < 5) {
                     String loc = conn.getHeaderField("Location");
                     conn.disconnect();
                     if (loc == null || loc.isEmpty()) break;
                     conn = (HttpURLConnection) new URL(loc).openConnection();
+                    conn.setInstanceFollowRedirects(false);
                     conn.setConnectTimeout(15000);
                     conn.setReadTimeout(30000);
                     conn.setRequestProperty("User-Agent", "Kaimux-Updater");
+                    if (existing > 0) conn.setRequestProperty("Range", "bytes=" + existing + "-");
                     code = conn.getResponseCode();
                     redirects++;
                 }
-
+                if (code == 416) { // range beyond end: partial is complete or stale
+                    if (existing > 0 && partFile.renameTo(outFile)) {
+                        MAIN.post(() -> callback.onComplete(outFile));
+                    } else {
+                        partFile.delete();
+                        MAIN.post(() -> callback.onError("cache unduhan tidak valid, coba lagi"));
+                    }
+                    return;
+                }
                 if (code < 200 || code >= 300) {
                     final int finalCode = code;
                     MAIN.post(() -> callback.onError("HTTP " + finalCode));
                     return;
                 }
-
-                long total = conn.getContentLengthLong();
+                boolean resume = existing > 0 && code == 206;
+                long downloaded = resume ? existing : 0;
+                long remaining = conn.getContentLengthLong();
+                long total = remaining > 0 ? downloaded + remaining : -1;
                 try (InputStream in = new BufferedInputStream(conn.getInputStream());
-                     FileOutputStream out = new FileOutputStream(outFile)) {
+                     FileOutputStream out = new FileOutputStream(partFile, resume)) {
                     byte[] buf = new byte[16384];
-                    long downloaded = 0;
                     int lastPct = -1;
                     int n;
                     while ((n = in.read(buf)) != -1) {
+                        if (sCancelDownload) {
+                            out.flush();
+                            MAIN.post(() -> callback.onError(
+                                "dibatalkan, unduhan tersimpan dan bisa dilanjutkan"));
+                            return;
+                        }
                         out.write(buf, 0, n);
                         downloaded += n;
                         int pct = total > 0 ? (int) ((downloaded * 100L) / total) : -1;
@@ -234,13 +270,21 @@ public final class UpdateChecker {
                             lastPct = pct;
                             final long d = downloaded;
                             final long t = total;
-                            final int p = pct;
-                            MAIN.post(() -> callback.onProgress(p, d, t));
+                            final int pp = pct;
+                            MAIN.post(() -> callback.onProgress(pp, d, t));
                         }
                     }
                     out.flush();
                 }
-
+                if (total > 0 && downloaded < total) {
+                    MAIN.post(() -> callback.onError(
+                        "koneksi terputus, unduhan tersimpan dan bisa dilanjutkan"));
+                    return;
+                }
+                if (!partFile.renameTo(outFile)) {
+                    MAIN.post(() -> callback.onError("gagal menyimpan APK"));
+                    return;
+                }
                 MAIN.post(() -> callback.onComplete(outFile));
             } catch (Exception e) {
                 MAIN.post(() -> callback.onError(e.getMessage() == null ? "gagal mengunduh" : e.getMessage()));

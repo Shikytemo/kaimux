@@ -34,18 +34,85 @@ public class SettingsActivity extends AppCompatActivity {
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
 
         setContentView(R.layout.activity_settings);
-        // Paint status/nav bars from the resolved surface so light theme
-        // gets dark icons instead of white-on-light.
         com.termux.app.home.KaimuxSystemBars.apply(this);
-        if (savedInstanceState == null) {
-            getSupportFragmentManager()
-                .beginTransaction()
-                .replace(R.id.settings, new RootPreferencesFragment())
-                .commit();
-        }
+        wireStitchSettings();
+    }
 
-        AppCompatActivityUtils.setToolbar(this, com.termux.shared.R.id.toolbar);
-        AppCompatActivityUtils.setShowBackButtonInActionBar(this, true);
+    private void wireStitchSettings() {
+        findViewById(R.id.set_back).setOnClickListener(v -> finish());
+        com.termux.app.home.Kaimux2026.INSTANCE.init(this);
+        boolean glass = com.termux.app.home.Kaimux2026.INSTANCE.getGlassTheme();
+        android.widget.TextView temaDefault = findViewById(R.id.set_tema_default);
+        android.widget.TextView temaGlass = findViewById(R.id.set_tema_glass);
+        int activeBg = glass ? android.graphics.Color.WHITE : 0xFFB1F2CA;
+        android.graphics.drawable.GradientDrawable activePill =
+            new android.graphics.drawable.GradientDrawable();
+        activePill.setCornerRadius(18 * getResources().getDisplayMetrics().density);
+        activePill.setColor(activeBg);
+        temaDefault.setBackground(glass ? null : activePill);
+        temaDefault.setTextColor(glass ? android.graphics.Color.WHITE : android.graphics.Color.BLACK);
+        android.graphics.drawable.GradientDrawable glassPill =
+            new android.graphics.drawable.GradientDrawable();
+        glassPill.setCornerRadius(18 * getResources().getDisplayMetrics().density);
+        glassPill.setColor(android.graphics.Color.WHITE);
+        temaGlass.setBackground(glass ? glassPill : null);
+        temaGlass.setTextColor(glass ? android.graphics.Color.BLACK : android.graphics.Color.WHITE);
+        temaDefault.setOnClickListener(v -> {
+            com.termux.app.home.Kaimux2026.INSTANCE.setGlassTheme(this, false);
+            recreate();
+        });
+        temaGlass.setOnClickListener(v -> {
+            com.termux.app.home.Kaimux2026.INSTANCE.setGlassTheme(this, true);
+            recreate();
+        });
+        findViewById(R.id.set_wallpaper).setOnClickListener(v ->
+            startActivity(new android.content.Intent(this,
+                com.termux.app.home.KaimuxHomeActivity.class)));
+        android.view.View.OnClickListener terminalPrefs = v -> {
+            findViewById(R.id.set_scroll).setVisibility(android.view.View.GONE);
+            findViewById(R.id.settings).setVisibility(android.view.View.VISIBLE);
+            getSupportFragmentManager().beginTransaction()
+                .replace(R.id.settings, new RootPreferencesFragment()).commit();
+        };
+        findViewById(R.id.set_font).setOnClickListener(terminalPrefs);
+        findViewById(R.id.set_ukuran).setOnClickListener(terminalPrefs);
+        findViewById(R.id.set_warna).setOnClickListener(terminalPrefs);
+        android.view.View.OnClickListener openAi = v ->
+            startActivity(new android.content.Intent(this,
+                com.termux.app.home.AiActivity.class));
+        findViewById(R.id.set_provider).setOnClickListener(openAi);
+        findViewById(R.id.set_model).setOnClickListener(openAi);
+        findViewById(R.id.set_apikey).setOnClickListener(openAi);
+        String login = com.termux.app.home.GitHubAuth.getLogin(this);
+        ((android.widget.TextView) findViewById(R.id.set_github_sub)).setText(
+            login == null || login.isEmpty() ? "Belum terhubung" : "@" + login + " · Tersinkronisasi");
+        findViewById(R.id.set_github).setOnClickListener(v ->
+            startActivity(new android.content.Intent(this,
+                com.termux.app.home.GitHubActivity.class)));
+        ((android.widget.TextView) findViewById(R.id.set_versi_sub)).setText(
+            com.termux.app.home.UpdateChecker.installedVersion(this));
+        findViewById(R.id.set_cek).setOnClickListener(v ->
+            com.termux.app.home.UpdateChecker.check(this,
+                new com.termux.app.home.UpdateChecker.Callback() {
+                    @Override public void onResult(
+                            com.termux.app.home.UpdateChecker.UpdateInfo info) {
+                        android.widget.Toast.makeText(SettingsActivity.this,
+                            info.newer ? "Update tersedia: " + info.tag + ", buka Home untuk pasang"
+                                       : "Sudah versi terbaru",
+                            android.widget.Toast.LENGTH_LONG).show();
+                    }
+                    @Override public void onError(String message) {
+                        android.widget.Toast.makeText(SettingsActivity.this,
+                            "Gagal cek update: " + message,
+                            android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }));
+        findViewById(R.id.set_tentang).setOnClickListener(v ->
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Tentang Kaimux")
+                .setMessage("Kaimux, fork Termux dengan glass dashboard, musik, GitHub, dan AI Agnes.\n\nVersi "
+                    + com.termux.app.home.UpdateChecker.installedVersion(this))
+                .setPositiveButton("Tutup", null).show());
     }
 
     @Override
