@@ -56,8 +56,10 @@ public class TextEditorActivity extends AppCompatActivity {
         mStatusView = findViewById(R.id.editor_status);
         mProgress = findViewById(R.id.editor_progress);
 
+        mToolbar.setNavigationContentDescription(R.string.kaimux_back);
         mToolbar.setNavigationOnClickListener(v -> finishWithCheck());
         mToolbar.inflateMenu(R.menu.menu_kaimux_editor);
+        KaimuxToolbarLabels.apply(mToolbar);
         mToolbar.setOnMenuItemClickListener(this::onMenuItem);
 
         String path = getIntent().getStringExtra(EXTRA_FILE_PATH);

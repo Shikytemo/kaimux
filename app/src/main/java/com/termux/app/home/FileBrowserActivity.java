@@ -102,8 +102,10 @@ public class FileBrowserActivity extends AppCompatActivity {
         mUpload = findViewById(R.id.files_upload);
         mDate = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
 
+        mToolbar.setNavigationContentDescription(R.string.kaimux_back);
         mToolbar.setNavigationOnClickListener(v -> finish());
         mToolbar.inflateMenu(R.menu.menu_kaimux_files);
+        KaimuxToolbarLabels.apply(mToolbar);
         mToolbar.setOnMenuItemClickListener(this::onMenuItem);
 
         mAdapter = new FileAdapter();

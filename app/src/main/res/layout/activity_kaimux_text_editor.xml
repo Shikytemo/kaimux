@@ -43,6 +43,7 @@
             android:background="@drawable/bg_kaimux_terminal_preview"
             android:fontFamily="monospace"
             android:gravity="top|start"
+            android:hint="@string/kaimux_editor_hint"
             android:importantForAutofill="no"
             android:inputType="textMultiLine|textNoSuggestions"
             android:padding="14dp"

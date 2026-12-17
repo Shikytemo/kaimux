@@ -40,6 +40,7 @@ public class GitHubConnectActivity extends AppCompatActivity {
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         MaterialToolbar toolbar = findViewById(R.id.github_connect_toolbar);
+        toolbar.setNavigationContentDescription(R.string.kaimux_back);
         toolbar.setNavigationOnClickListener(v -> finish());
 
         mTokenInput = findViewById(R.id.github_token_input);

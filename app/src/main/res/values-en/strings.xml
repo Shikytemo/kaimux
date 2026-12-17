@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaimux UI is Indonesian-first on every device locale, so library
+     strings that AppCompat localizes to English are pinned back here. -->
+<resources>
+    <string name="abc_action_menu_overflow_description">Opsi lainnya</string>
+    <string name="abc_action_bar_up_description">Kembali</string>
+</resources>

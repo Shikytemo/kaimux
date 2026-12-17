@@ -466,6 +466,10 @@
     <string name="kaimux_nav_music">Musik</string>
     <string name="kaimux_nav_terminal">Terminal</string>
     <string name="kaimux_back">Kembali</string>
+    <string name="kaimux_editor_hint">Mulai menulis…</string>
+    <string name="kaimux_overflow_options">Opsi lainnya</string>
+    <string name="abc_action_menu_overflow_description">Opsi lainnya</string>
+    <string name="abc_action_bar_up_description">Kembali</string>
 
     <string name="title_files">File</string>
     <string name="title_editor">Editor</string>

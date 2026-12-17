@@ -72,8 +72,10 @@ public class GitHubActivity extends AppCompatActivity {
         ((KaimuxBottomNav) findViewById(R.id.github_bottom_nav)).setActive(R.id.nav_github);
 
         MaterialToolbar toolbar = findViewById(R.id.github_toolbar);
+        toolbar.setNavigationContentDescription(R.string.kaimux_back);
         toolbar.setNavigationOnClickListener(v -> finish());
         toolbar.inflateMenu(R.menu.menu_kaimux_github);
+        KaimuxToolbarLabels.apply(toolbar);
         toolbar.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
             if (id == R.id.action_github_refresh) {
