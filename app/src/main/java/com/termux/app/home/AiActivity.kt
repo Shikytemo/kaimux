@@ -64,7 +64,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -421,6 +423,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { saveKey() }),
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
             )
             TextButton(
@@ -519,6 +522,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 onValueChange = { mInput = it },
                 textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                 cursorBrush = SolidColor(Color.White),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences, autoCorrect = true),
                 maxLines = 4,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 120.dp)
                     .semantics { contentDescription = getString(R.string.kaimux_ai_hint_id) },

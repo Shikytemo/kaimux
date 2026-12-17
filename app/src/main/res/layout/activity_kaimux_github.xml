@@ -85,7 +85,7 @@
         android:hint="@string/kaimux_github_search"
         android:imeOptions="actionSearch"
         android:importantForAutofill="no"
-        android:inputType="text"
+        android:inputType="text|textNoSuggestions"
         android:maxLines="1"
         android:paddingStart="14dp"
         android:paddingEnd="14dp"

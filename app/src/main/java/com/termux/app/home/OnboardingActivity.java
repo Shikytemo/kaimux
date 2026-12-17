@@ -84,6 +84,8 @@ public class OnboardingActivity extends AppCompatActivity {
         mNameInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
             | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        mNameInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        mNameInput.setAutofillHints(android.view.View.AUTOFILL_HINT_NAME);
         mNameInput.setTextColor(Color.WHITE);
         mNameInput.setHintTextColor(0xFF8FA398);
         mNameInput.setBackground(cardBackground(d, 0xFF16211A));
@@ -95,6 +97,13 @@ public class OnboardingActivity extends AppCompatActivity {
         LinearLayout nameRow = new LinearLayout(this);
         nameRow.setOrientation(LinearLayout.HORIZONTAL);
         Button save = button(R.string.kaimux_onboarding_name_save, true);
+        mNameInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                save.performClick();
+                return true;
+            }
+            return false;
+        });
         save.setOnClickListener(v -> {
             if (mNameInput.getText().toString().trim().isEmpty()) {
                 Toast.makeText(this, R.string.kaimux_onboarding_name_empty,

@@ -104,6 +104,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
@@ -1154,7 +1155,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 singleLine = true,
                 textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                 cursorBrush = SolidColor(Color.White),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardOptions = KeyboardOptions(autoCorrect = false, imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { commitSearch() }),
                 modifier = Modifier.weight(1f).padding(start = 10.dp)
                     .semantics {
@@ -1795,6 +1796,10 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     value = mNameDraft,
                     onValueChange = { mNameDraft = it.take(24) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        autoCorrect = false, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { saveName() }),
                     placeholder = { Text(getString(R.string.kaimux_music_name_hint)) }
                 )
             },
@@ -2041,7 +2046,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                            keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
                     OutlinedTextField(
@@ -2049,6 +2054,9 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         onValueChange = { mAiModel = it },
                         label = { Text(getString(R.string.kaimux_music_ai_model)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Ascii, autoCorrect = false,
+                            imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
                     OutlinedTextField(
@@ -2056,6 +2064,9 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         onValueChange = { mAiBaseUrl = it },
                         label = { Text(getString(R.string.kaimux_music_ai_base_url)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { saveAiDialog() }),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
                 }
@@ -2090,6 +2101,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         onValueChange = { mNavUrl = it },
                         label = { Text(getString(R.string.kaimux_music_navidrome_url)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -2097,6 +2110,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         onValueChange = { mNavUser = it },
                         label = { Text(getString(R.string.kaimux_music_navidrome_user)) },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            autoCorrect = false, imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
                     OutlinedTextField(
@@ -2105,6 +2120,9 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         label = { Text(getString(R.string.kaimux_music_navidrome_password)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { saveNavidrome() }),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
                 }

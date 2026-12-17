@@ -551,6 +551,10 @@ public class FileBrowserActivity extends AppCompatActivity {
                              ValueCallback callback) {
         EditText input = new EditText(this);
         input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+            | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        input.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         input.setText(initial);
         input.setSelection(initial.length());
         input.setHint(hintRes);
@@ -566,11 +570,11 @@ public class FileBrowserActivity extends AppCompatActivity {
         container.addView(input, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
 
-        new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
             .setTitle(titleRes)
             .setView(container)
             .setNegativeButton(R.string.kaimux_cancel, null)
-            .setPositiveButton(R.string.kaimux_ok, (dialog, which) -> {
+            .setPositiveButton(R.string.kaimux_ok, (d, which) -> {
                 String value = input.getText() == null ? "" : input.getText().toString().trim();
                 if (TextUtils.isEmpty(value) || (!allowPath && value.contains("/"))
                     || value.equals(".") || value.equals("..")) {
@@ -579,7 +583,24 @@ public class FileBrowserActivity extends AppCompatActivity {
                 }
                 callback.onValue(value);
             })
-            .show();
+            .create();
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                    .performClick();
+                return true;
+            }
+            return false;
+        });
+        dialog.setOnShowListener(d -> {
+            input.requestFocus();
+            android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager)
+                    getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(input,
+                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
+        dialog.show();
     }
 
     private interface ValueCallback {

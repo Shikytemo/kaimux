@@ -85,18 +85,21 @@
 
         <activity
             android:name=".app.home.OnboardingActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/application_name"
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
         <activity
             android:name=".app.home.FileBrowserActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/title_files"
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
         <activity
             android:name=".app.home.TextEditorActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/title_editor"
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
@@ -132,6 +135,7 @@
 
         <activity
             android:name=".app.home.GitHubActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/kaimux_github_title"
             android:launchMode="singleTop"
