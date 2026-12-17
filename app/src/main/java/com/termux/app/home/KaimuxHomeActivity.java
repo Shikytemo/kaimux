@@ -136,6 +136,10 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         refreshGreeting();
 
         mOpenTerminal.setOnClickListener(v -> openTerminal());
+        findViewById(R.id.home_cmd_pkg).setOnClickListener(v -> openTerminalWithCommand("pkg update && pkg upgrade"));
+        findViewById(R.id.home_cmd_git).setOnClickListener(v -> openTerminalWithCommand("git status"));
+        findViewById(R.id.home_cmd_ls).setOnClickListener(v -> openTerminalWithCommand("ls -la"));
+        findViewById(R.id.home_cmd_htop).setOnClickListener(v -> openTerminalWithCommand("htop"));
         findViewById(R.id.home_ai).setOnClickListener(v ->
             startActivity(new android.content.Intent(this, AiActivity.class)));
         findViewById(R.id.home_tile_music).setOnClickListener(v -> openMusic());
@@ -264,6 +268,17 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
     private void openTerminal() {
         startActivity(new Intent(this, TermuxActivity.class));
+    }
+
+    private void openTerminalWithCommand(String command) {
+        android.content.ClipboardManager cm =
+            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("kaimux_cmd", command));
+            android.widget.Toast.makeText(this,
+                "Disalin: " + command, android.widget.Toast.LENGTH_SHORT).show();
+        }
+        openTerminal();
     }
 
     private void openMusic() {
