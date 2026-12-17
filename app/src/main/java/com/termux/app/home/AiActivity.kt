@@ -769,6 +769,23 @@ class AiActivity : AppCompatActivity() {
                                 fontFamily = FontFamily.Monospace,
                                 modifier = Modifier.weight(1f)
                             )
+                            val isShell = lang.lowercase() in setOf("sh", "bash", "zsh", "shell", "termux")
+                            if (isShell && code.isNotBlank()) {
+                                IconButton(
+                                    onClick = {
+                                        val intent = Intent(this@AiActivity, com.termux.app.TermuxActivity::class.java)
+                                        intent.putExtra(com.termux.app.TermuxActivity.EXTRA_QUICK_COMMAND, code)
+                                        startActivity(intent)
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_kaimux_prompt),
+                                        contentDescription = "Jalankan di Terminal",
+                                        tint = accent, modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                             IconButton(onClick = { copy(code) }, modifier = Modifier.size(36.dp)) {
                                 Icon(
                                     painterResource(R.drawable.ic_kaimux_copy),
