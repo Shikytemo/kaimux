@@ -470,6 +470,9 @@
     <string name="kaimux_back">Kembali</string>
     <string name="kaimux_editor_hint">Mulai menulis…</string>
     <string name="kaimux_overflow_options">Opsi lainnya</string>
+    <string name="kaimux_show_token">Tampilkan atau sembunyikan token</string>
+    <string name="password_toggle_content_description">Tampilkan token</string>
+    <string name="password_toggle_content_description_checked">Sembunyikan token</string>
     <string name="abc_action_menu_overflow_description">Opsi lainnya</string>
     <string name="abc_action_bar_up_description">Kembali</string>
 

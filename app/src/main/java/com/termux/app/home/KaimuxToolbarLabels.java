@@ -19,8 +19,18 @@ final class KaimuxToolbarLabels {
 
     private static void relabel(View view) {
         CharSequence description = view.getContentDescription();
-        if (description != null && "More options".contentEquals(description))
+        if (description != null && "More options".contentEquals(description)) {
             view.setContentDescription(view.getContext().getString(R.string.kaimux_overflow_options));
+            // Overflow ships 40dp wide; widen to the 48dp touch target.
+            int min = Math.round(48 * view.getResources().getDisplayMetrics().density);
+            view.setMinimumWidth(min);
+            view.setMinimumHeight(min);
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            if (params != null && params.width > 0 && params.width < min) {
+                params.width = min;
+                view.setLayoutParams(params);
+            }
+        }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++)
