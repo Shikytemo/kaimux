@@ -885,8 +885,12 @@ class MusicActivity : AppCompatActivity() {
     }
 
     private fun collectionEmptyHint(): String = when (mCollection) {
-        "loved" -> getString(R.string.kaimux_music_loved_empty)
-        "history" -> getString(R.string.kaimux_music_history_empty)
+        "loved" -> if (MusicFavorites.lastPrunedCount > 0)
+            getString(R.string.kaimux_music_loved_stale_empty)
+        else getString(R.string.kaimux_music_loved_empty)
+        "history" -> if (MusicHistory.lastPrunedCount > 0)
+            getString(R.string.kaimux_music_history_stale_empty)
+        else getString(R.string.kaimux_music_history_empty)
         "downloads" -> if (MusicDownloads.lastPrunedCount > 0)
             getString(R.string.kaimux_music_downloads_stale_empty)
         else getString(R.string.kaimux_music_downloads_empty)
