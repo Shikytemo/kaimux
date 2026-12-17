@@ -22,6 +22,8 @@ public final class AgentMemory {
     private static final String DIR = "kaimux-agent";
     private static final String FACTS_FILE = "memory.json";
     private static final String CHAT_FILE = "chat.json";
+    private static final String CHATS_DIR = "chats";
+    private static final String ACTIVE_FILE = "active-chat.txt";
     private static final int MAX_FACTS = 200;
     private static final int MAX_FACT_CHARS = 2000;
     private static final int MAX_CHAT_MESSAGES = 400;
@@ -104,6 +106,18 @@ public final class AgentMemory {
         return "dihapus: " + key.trim();
     }
 
+    public static synchronized java.util.Map<String, String> factsMap(Context context) {
+        java.util.Map<String, String> out = new java.util.TreeMap<>();
+        JSONObject facts = readJson(new File(dir(context), FACTS_FILE));
+        Iterator<String> keys = facts.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            JSONObject entry = facts.optJSONObject(key);
+            out.put(key, entry != null ? entry.optString("value") : facts.optString(key));
+        }
+        return out;
+    }
+
     // ---- Conversation transcript + compaction ----------------------------
 
     /** One stored turn. Role is user, assistant, or summary. */
@@ -116,9 +130,69 @@ public final class AgentMemory {
         }
     }
 
+    public static synchronized String activeChatId(Context context) {
+        try {
+            File file = new File(dir(context), ACTIVE_FILE);
+            if (file.isFile()) {
+                String id = new String(Files.readAllBytes(file.toPath()),
+                    StandardCharsets.UTF_8).trim();
+                if (!id.isEmpty()) return id;
+            }
+        } catch (Exception ignored) {
+        }
+        return "utama";
+    }
+
+    public static synchronized void setActiveChatId(Context context, String id) {
+        try {
+            Files.write(new File(dir(context), ACTIVE_FILE).toPath(),
+                id.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static File chatFile(Context context, String id) {
+        if ("utama".equals(id)) return new File(dir(context), CHAT_FILE);
+        File chats = new File(dir(context), CHATS_DIR);
+        if (!chats.exists()) chats.mkdirs();
+        return new File(chats, id.replaceAll("[^a-zA-Z0-9_-]", "-") + ".json");
+    }
+
+    /** Chat ids, newest first, "utama" (the original transcript) included. */
+    public static synchronized List<String> listChats(Context context) {
+        List<String> ids = new ArrayList<>();
+        File chats = new File(dir(context), CHATS_DIR);
+        File[] files = chats.listFiles((d, name) -> name.endsWith(".json"));
+        if (files != null) {
+            java.util.Arrays.sort(files,
+                (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            for (File file : files) {
+                ids.add(file.getName().substring(0, file.getName().length() - 5));
+            }
+        }
+        ids.add("utama");
+        return ids;
+    }
+
+    public static synchronized String newChat(Context context) {
+        String id = "chat-" + System.currentTimeMillis();
+        setActiveChatId(context, id);
+        saveChat(context, new ArrayList<>());
+        return id;
+    }
+
+    public static synchronized void deleteChat(Context context, String id) {
+        chatFile(context, id).delete();
+        if (id.equals(activeChatId(context))) setActiveChatId(context, "utama");
+    }
+
     public static synchronized List<Turn> loadChat(Context context) {
+        return loadChat(context, activeChatId(context));
+    }
+
+    public static synchronized List<Turn> loadChat(Context context, String id) {
         List<Turn> turns = new ArrayList<>();
-        JSONObject root = readJson(new File(dir(context), CHAT_FILE));
+        JSONObject root = readJson(chatFile(context, id));
         JSONArray array = root.optJSONArray("messages");
         if (array == null) return turns;
         for (int i = 0; i < array.length(); i++) {
@@ -144,7 +218,7 @@ public final class AgentMemory {
             }
             JSONObject root = new JSONObject();
             root.put("messages", array);
-            writeJson(new File(dir(context), CHAT_FILE), root);
+            writeJson(chatFile(context, activeChatId(context)), root);
         } catch (Exception ignored) {
         }
     }

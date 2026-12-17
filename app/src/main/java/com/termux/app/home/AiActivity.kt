@@ -13,7 +13,10 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PersistableBundle
 import android.content.ClipboardManager
+import android.net.Uri
+import android.speech.RecognizerIntent
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.core.LinearEasing
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -55,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -112,6 +117,43 @@ class AiActivity : AppCompatActivity() {
     private var mThinkingSlow by mutableStateOf(false)
     private var mKeyDraft by mutableStateOf("")
     private var mConfigured by mutableStateOf(false)
+    private var mPanel by mutableStateOf<String?>(null)
+    private var mDrawerOpen by mutableStateOf(false)
+    private var mAttachMenu by mutableStateOf(false)
+    private var mModelDraft by mutableStateOf("")
+    private var mBaseDraft by mutableStateOf("")
+
+    private val mAttachLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            mExecutor.execute {
+                val text = try {
+                    contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+                        it.readText().take(8000)
+                    }.orEmpty()
+                } catch (e: Exception) { "" }
+                mMain.post {
+                    if (text.isNotEmpty()) {
+                        mInput = (mInput + "\n```\n" + text + "\n```\n").trim()
+                    } else {
+                        Toast.makeText(this, R.string.kaimux_ai_error, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private val mVoiceLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+        if (!spoken.isNullOrBlank()) {
+            mInput = if (mInput.isBlank()) spoken else mInput + " " + spoken
+        }
+    }
 
     private val modes = listOf("agent", "chat", "terminal", "error", "summary", "translate")
     private var mTermuxService: TermuxService? = null
@@ -231,8 +273,22 @@ class AiActivity : AppCompatActivity() {
     }
 
     private fun newChat() {
+        AgentMemory.newChat(this)
         mMessages = emptyList()
-        AgentMemory.clearChat(this)
+        mDrawerOpen = false
+    }
+
+    private fun openChat(id: String) {
+        AgentMemory.setActiveChatId(this, id)
+        mMessages = AgentMemory.loadChat(this, id)
+            .filter { it.role != "summary" }
+            .map { Message(if (it.role == "user") Kind.USER else Kind.ASSISTANT, it.text) }
+        mDrawerOpen = false
+    }
+
+    private fun chatTitle(id: String): String {
+        val first = AgentMemory.loadChat(this, id).firstOrNull { it.role == "user" }
+        return first?.text?.take(42)?.ifBlank { id } ?: "Obrolan kosong"
     }
 
     private fun saveKey() {
@@ -275,7 +331,8 @@ class AiActivity : AppCompatActivity() {
                 primary = accent, background = bg, surface = surface, onSurface = textMain
             )
         ) {
-            Column(Modifier.fillMaxSize().background(bg)) {
+            Box(Modifier.fillMaxSize().background(bg)) {
+            Column(Modifier.fillMaxSize()) {
                 TopBar()
                 ModeChips()
                 if (mMessages.isEmpty() && !mSending) {
@@ -290,6 +347,10 @@ class AiActivity : AppCompatActivity() {
                 }
                 Composer()
             }
+            if (mDrawerOpen) Drawer()
+            mPanel?.let { Panel(it) }
+            if (mAttachMenu && mPanel == null) AttachMenu()
+            }
         }
     }
 
@@ -303,6 +364,13 @@ class AiActivity : AppCompatActivity() {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_arrow_back),
                     contentDescription = getString(R.string.kaimux_back),
+                    tint = textMain, modifier = Modifier.size(24.dp)
+                )
+            }
+            IconButton(onClick = { mDrawerOpen = true }) {
+                Icon(
+                    painterResource(R.drawable.ic_menu),
+                    contentDescription = getString(R.string.kaimux_ai_menu),
                     tint = textMain, modifier = Modifier.size(24.dp)
                 )
             }
@@ -321,7 +389,18 @@ class AiActivity : AppCompatActivity() {
                 Text("Agnes", color = textMain, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text(
                     AgnesAi.model(this@AiActivity) + if (mMode == "agent") " · agent" else "",
-                    color = textDim, fontSize = 12.sp
+                    color = textDim, fontSize = 12.sp, maxLines = 1
+                )
+            }
+            IconButton(onClick = {
+                mModelDraft = AgnesAi.model(this@AiActivity)
+                mBaseDraft = AgnesAi.baseUrl(this@AiActivity)
+                mPanel = "settings"
+            }) {
+                Icon(
+                    painterResource(R.drawable.ic_kaimux_settings),
+                    contentDescription = getString(R.string.kaimux_ai_panel_settings),
+                    tint = textDim, modifier = Modifier.size(22.dp)
                 )
             }
             if (mMessages.isNotEmpty()) {
@@ -721,6 +800,18 @@ class AiActivity : AppCompatActivity() {
                     .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(surfaceHigh)
+                        .clickable(role = Role.Button) { mAttachMenu = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_plus),
+                        contentDescription = getString(R.string.kaimux_ai_attach),
+                        tint = textMain, modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
                 BasicTextField(
                     value = mInput,
                     onValueChange = { mInput = it },
@@ -748,6 +839,22 @@ class AiActivity : AppCompatActivity() {
                         }
                     }
                 )
+                if (mInput.isBlank() && !mSending) {
+                    IconButton(onClick = {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                        }
+                        runCatching { mVoiceLauncher.launch(intent) }
+                    }) {
+                        Icon(
+                            painterResource(R.drawable.ic_kaimux_mic),
+                            contentDescription = getString(R.string.kaimux_ai_voice),
+                            tint = textDim, modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
                 Spacer(Modifier.width(8.dp))
                 if (mSending) {
                     Box(
@@ -784,5 +891,224 @@ class AiActivity : AppCompatActivity() {
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
             )
         }
+    }
+
+    @Composable
+    private fun Drawer() {
+        Box(Modifier.fillMaxSize().background(Color(0x99000000))
+            .clickable { mDrawerOpen = false }) {
+            Column(
+                Modifier.fillMaxHeight().width(320.dp)
+                    .background(surface)
+                    .clickable(enabled = false) {}
+                    .padding(20.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(getString(R.string.kaimux_ai_panel_history),
+                        color = textMain, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f))
+                    IconButton(onClick = { mDrawerOpen = false }) {
+                        Icon(painterResource(R.drawable.ic_kaimux_close),
+                            contentDescription = null, tint = textDim,
+                            modifier = Modifier.size(22.dp))
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 12.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(surfaceHigh)
+                        .clickable(role = Role.Button) { newChat() }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(painterResource(R.drawable.ic_kaimux_edit),
+                        contentDescription = null, tint = accent,
+                        modifier = Modifier.size(20.dp))
+                    Text(getString(R.string.kaimux_ai_agent_new), color = textMain,
+                        fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
+                }
+                val active = AgentMemory.activeChatId(this@AiActivity)
+                for (id in AgentMemory.listChats(this@AiActivity)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (id == active) surfaceHigh else Color.Transparent)
+                            .clickable(role = Role.Button) { openChat(id) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(chatTitle(id), color = textMain, fontSize = 14.sp,
+                            maxLines = 1, modifier = Modifier.weight(1f))
+                        IconButton(onClick = {
+                            AgentMemory.deleteChat(this@AiActivity, id)
+                            if (id == active) openChat(AgentMemory.activeChatId(this@AiActivity))
+                            else mDrawerOpen = true
+                        }, modifier = Modifier.size(36.dp)) {
+                            Icon(painterResource(R.drawable.ic_kaimux_delete),
+                                contentDescription = null, tint = textDim,
+                                modifier = Modifier.size(17.dp))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                listOf(
+                    "memory" to R.string.kaimux_ai_panel_memory,
+                    "skills" to R.string.kaimux_ai_panel_skills,
+                    "mcp" to R.string.kaimux_ai_panel_mcp,
+                    "settings" to R.string.kaimux_ai_panel_settings
+                ).forEach { (key, label) ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(role = Role.Button) {
+                                mDrawerOpen = false
+                                if (key == "settings") {
+                                    mModelDraft = AgnesAi.model(this@AiActivity)
+                                    mBaseDraft = AgnesAi.baseUrl(this@AiActivity)
+                                }
+                                mPanel = key
+                            }
+                            .padding(vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(painterResource(R.drawable.ic_kaimux_sparkles),
+                            contentDescription = null, tint = accent,
+                            modifier = Modifier.size(19.dp))
+                        Text(getString(label), color = textMain, fontSize = 15.sp,
+                            modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+                val tokens = AgentMemory.estimateTokens(
+                    AgentMemory.loadChat(this@AiActivity))
+                Text("Konteks obrolan ini: ±$tokens token · compact otomatis di ±9000",
+                    color = textDim, fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 16.dp))
+            }
+        }
+    }
+
+    @Composable
+    private fun Panel(kind: String) {
+        val title = getString(when (kind) {
+            "memory" -> R.string.kaimux_ai_panel_memory
+            "skills" -> R.string.kaimux_ai_panel_skills
+            "mcp" -> R.string.kaimux_ai_panel_mcp
+            else -> R.string.kaimux_ai_panel_settings
+        })
+        AlertDialog(
+            onDismissRequest = { mPanel = null },
+            containerColor = surface,
+            title = { Text(title, color = textMain) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    when (kind) {
+                        "memory" -> {
+                            val facts = AgentMemory.factsMap(this@AiActivity)
+                            if (facts.isEmpty()) {
+                                Text("Belum ada ingatan. Suruh Agnes mengingat sesuatu.",
+                                    color = textDim, fontSize = 14.sp)
+                            }
+                            facts.forEach { (key, value) ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(key, color = accent, fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold)
+                                        Text(value, color = textMain, fontSize = 14.sp)
+                                    }
+                                    IconButton(onClick = {
+                                        AgentMemory.deleteFact(this@AiActivity, key)
+                                        mPanel = null; mPanel = "memory"
+                                    }, modifier = Modifier.size(36.dp)) {
+                                        Icon(painterResource(R.drawable.ic_kaimux_delete),
+                                            contentDescription = null, tint = textDim,
+                                            modifier = Modifier.size(17.dp))
+                                    }
+                                }
+                            }
+                        }
+                        "skills" -> Text(
+                            AgentTools(this@AiActivity, null).skillList(),
+                            color = textMain, fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace, lineHeight = 19.sp)
+                        "mcp" -> Text(
+                            AgentTools(this@AiActivity, null).execute(
+                                "mcp_list_servers", org.json.JSONObject()),
+                            color = textMain, fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace, lineHeight = 19.sp)
+                        else -> {
+                            Text("Model", color = textDim, fontSize = 13.sp)
+                            OutlinedTextField(mModelDraft, { mModelDraft = it },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                            Text("Base URL", color = textDim, fontSize = 13.sp)
+                            OutlinedTextField(mBaseDraft, { mBaseDraft = it },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                            Text("API key", color = textDim, fontSize = 13.sp)
+                            OutlinedTextField(mKeyDraft, { mKeyDraft = it },
+                                singleLine = true,
+                                placeholder = { Text("Kosongkan kalau tidak diganti") },
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (kind == "settings") {
+                    TextButton(onClick = {
+                        val key = if (mKeyDraft.isBlank()) AgnesAi.apiKey(this@AiActivity)
+                            else mKeyDraft
+                        AgnesAi.saveSettings(this@AiActivity, key, mModelDraft, mBaseDraft)
+                        mKeyDraft = ""
+                        mConfigured = AgnesAi.isConfigured(this@AiActivity)
+                        mPanel = null
+                    }) { Text("Simpan") }
+                } else {
+                    TextButton(onClick = { mPanel = null }) { Text("Tutup") }
+                }
+            },
+            dismissButton = {
+                if (kind == "settings") {
+                    TextButton(onClick = { mPanel = null }) { Text("Batal") }
+                }
+            }
+        )
+    }
+
+    @Composable
+    private fun AttachMenu() {
+        AlertDialog(
+            onDismissRequest = { mAttachMenu = false },
+            containerColor = surface,
+            title = { Text(getString(R.string.kaimux_ai_attach), color = textMain) },
+            text = {
+                Column {
+                    listOf(
+                        "Lampirkan file teks" to {
+                            mAttachMenu = false
+                            mAttachLauncher.launch(arrayOf("text/*", "application/json"))
+                        },
+                        "Sisipkan path home" to {
+                            mAttachMenu = false
+                            mInput = (mInput + " ~/").trim()
+                        },
+                        "Minta Agnes baca terminal" to {
+                            mAttachMenu = false
+                            mMode = "agent"
+                            mInput = "Baca sesi terminal aktif dan jelaskan isinya"
+                        }
+                    ).forEach { (label, action) ->
+                        Text(label, color = textMain, fontSize = 15.sp,
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable(role = Role.Button) { action() }
+                                .padding(vertical = 13.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { mAttachMenu = false }) { Text("Batal") }
+            }
+        )
     }
 }
