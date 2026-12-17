@@ -56,6 +56,11 @@ public final class LyricsLoader {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final long MISS_TTL_MS = 7L * 24 * 60 * 60 * 1000;
     private static final long INSTRUMENTAL_TTL_MS = 30L * 24 * 60 * 60 * 1000;
+    // Positive cache also expires: a wrong LRCLIB match or a plain-only result
+    // must not stick forever when better lyrics appear upstream.
+    private static final long SYNCED_TTL_MS = 90L * 24 * 60 * 60 * 1000;
+    private static final long PLAIN_TTL_MS = 30L * 24 * 60 * 60 * 1000;
+    private static final String[] CACHE_SUFFIXES = {".lrc", ".plain", ".instrumental", ".miss"};
 
     private LyricsLoader() {}
 
@@ -82,6 +87,8 @@ public final class LyricsLoader {
         String hash = cacheKey(track, durationSeconds(track, durationHintMs));
         File miss = new File(dir, hash + ".miss");
         if (miss.isFile()) miss.delete();
+        File instrumental = new File(dir, hash + ".instrumental");
+        if (instrumental.isFile()) instrumental.delete();
     }
 
     private static Result loadBlocking(Context context, Track track, int durationHintMs) throws Exception {
@@ -174,14 +181,26 @@ public final class LyricsLoader {
     private static Result readCache(File dir, String hash) {
         File synced = new File(dir, hash + ".lrc");
         if (synced.isFile()) {
-            String content = readText(synced);
-            if (!TextUtils.isEmpty(content)) return fromParsed(LyricsParser.parse(content), "cache");
+            if (!isFresh(synced, SYNCED_TTL_MS)) {
+                synced.delete();
+            } else {
+                String content = readText(synced);
+                Result parsed = TextUtils.isEmpty(content)
+                    ? null : fromParsed(LyricsParser.parse(content), "cache");
+                if (parsed != null && parsed.kind != Kind.NONE) return parsed;
+                synced.delete(); // corrupt/empty cache must not block refetch forever
+            }
         }
         File plain = new File(dir, hash + ".plain");
         if (plain.isFile()) {
-            String content = readText(plain);
-            if (!TextUtils.isEmpty(content)) {
-                return new Result(Kind.PLAIN, LyricsParser.parse(content).lines, "cache", 0);
+            if (!isFresh(plain, PLAIN_TTL_MS)) {
+                plain.delete();
+            } else {
+                String content = readText(plain);
+                List<LyricsParser.Line> lines = TextUtils.isEmpty(content)
+                    ? Collections.emptyList() : LyricsParser.parse(content).lines;
+                if (!lines.isEmpty()) return new Result(Kind.PLAIN, lines, "cache", 0);
+                plain.delete();
             }
         }
         File instrumental = new File(dir, hash + ".instrumental");
@@ -412,6 +431,17 @@ public final class LyricsLoader {
     private static void writeCache(File dir, String name, String content) {
         try {
             if (!dir.exists()) dir.mkdirs();
+            // One verdict per track: drop contradictory siblings (e.g. an old
+            // .lrc must not outrank a newer .miss/.instrumental marker).
+            for (String suffix : CACHE_SUFFIXES) {
+                if (name.endsWith(suffix)) {
+                    String hash = name.substring(0, name.length() - suffix.length());
+                    for (String other : CACHE_SUFFIXES) {
+                        if (!other.equals(suffix)) new File(dir, hash + other).delete();
+                    }
+                    break;
+                }
+            }
             File temp = new File(dir, name + ".tmp");
             try (FileOutputStream out = new FileOutputStream(temp)) {
                 out.write(content.getBytes(StandardCharsets.UTF_8));
