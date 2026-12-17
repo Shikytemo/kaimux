@@ -121,6 +121,11 @@ public final class GitHubClient {
             GitHubAuth.getToken(context), null, callback);
     }
 
+    public static void getReleases(Context context, String repo, Callback callback) {
+        request("GET", API + "/repos/" + repo + "/releases?per_page=5",
+            GitHubAuth.getToken(context), null, callback);
+    }
+
     // ---- Repo Detail Suite ------------------------------------------------
 
     public static void getRepoDetail(String token, String fullName, Callback callback) {

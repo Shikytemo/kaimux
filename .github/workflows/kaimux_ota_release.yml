@@ -1,0 +1,52 @@
+name: Kaimux OTA Release
+
+on:
+  push:
+    branches:
+      - beta
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ota:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Build Kaimux APKs
+        run: |
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          BASE_VER="$(grep -m1 -oE 'versionName "[^"]+"' app/build.gradle | head -n1 | cut -d'"' -f2)"
+          OTA_VER="${BASE_VER}+${SHORT_SHA}"
+          echo "SHORT_SHA=$SHORT_SHA" >> $GITHUB_ENV
+          echo "OTA_VER=$OTA_VER" >> $GITHUB_ENV
+          echo "COMMIT_MSG=$(git log -1 --pretty=%s)" >> $GITHUB_ENV
+          chmod +x gradlew
+          ./gradlew assembleDebug -PappVersionName="$OTA_VER"
+
+      - name: Publish OTA Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.OTA_VER }}
+          name: Kaimux ${{ github.ref_name }} (${{ env.SHORT_SHA }})
+          body: |
+            Update otomatis dari branch `${{ github.ref_name }}` (commit `${{ env.SHORT_SHA }}`).
+
+            Perubahan terakhir: ${{ env.COMMIT_MSG }}
+          prerelease: ${{ github.ref_name == 'beta' }}
+          files: |
+            app/build/outputs/apk/debug/termux-app_apt-android-7-debug_arm64-v8a.apk
+            app/build/outputs/apk/debug/termux-app_apt-android-7-debug_armeabi-v7a.apk
+            app/build/outputs/apk/debug/termux-app_apt-android-7-debug_x86_64.apk
+            app/build/outputs/apk/debug/termux-app_apt-android-7-debug_universal.apk

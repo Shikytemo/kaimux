@@ -69,6 +69,19 @@ android {
         validateVersionName(versionName)
 
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
+        def kaimuxSha = System.getenv("GITHUB_SHA")
+        if (kaimuxSha && kaimuxSha.length() >= 7) {
+            kaimuxSha = kaimuxSha.substring(0, 7)
+        } else {
+            try {
+                kaimuxSha = "git rev-parse --short HEAD".execute(null, rootDir).text.trim()
+            } catch (Exception ignored) {
+                kaimuxSha = "dev"
+            }
+        }
+        if (!kaimuxSha) kaimuxSha = "dev"
+        buildConfigField "String", "KAIMUX_GIT_SHA", "\"" + kaimuxSha + "\""
+        buildConfigField "String", "KAIMUX_REPO", "\"Shikytemo/kaimux\""
 
         manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.kaimux"
         manifestPlaceholders.TERMUX_APP_NAME = "Kaimux"

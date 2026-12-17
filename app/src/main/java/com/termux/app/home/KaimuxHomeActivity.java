@@ -162,7 +162,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             loadWallpaper();
         });
         mGitHubHint.setOnClickListener(v -> copyGitHubTokenPath());
-        mUpdateCheck.setOnClickListener(v -> checkUpdates());
+        mUpdateCheck.setOnClickListener(v -> checkUpdates(false));
 
         mBottomNav.setActive(R.id.nav_home);
 
@@ -170,6 +170,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         handleOpenExtra(getIntent());
         loadWallpaper();
         refreshUpdateSummary();
+        checkUpdates(true);
     }
 
     @Override
@@ -545,36 +546,132 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             UpdateChecker.installedVersion(this)));
     }
 
-    private void checkUpdates() {
-        mUpdateCheck.setEnabled(false);
-        mUpdateCheck.setText(R.string.kaimux_checking);
-        mUpdateSummary.setText(R.string.kaimux_checking);
+    private void checkUpdates(boolean silent) {
+        if (!silent) {
+            mUpdateCheck.setEnabled(false);
+            mUpdateCheck.setText(R.string.kaimux_checking);
+            mUpdateSummary.setText(R.string.kaimux_checking);
+        }
         UpdateChecker.check(this, new UpdateChecker.Callback() {
             @Override
-            public void onResult(String latestTag, String releaseUrl, boolean newer) {
+            public void onResult(UpdateChecker.UpdateInfo info) {
+                if (isFinishing() || isDestroyed()) return;
                 mUpdateCheck.setEnabled(true);
                 mUpdateCheck.setText(R.string.kaimux_check_update);
-                if (newer) {
-                    mUpdateSummary.setText(getString(R.string.kaimux_update_upstream, latestTag));
-                    MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(KaimuxHomeActivity.this)
-                        .setTitle(R.string.kaimux_update_title)
-                        .setMessage(getString(R.string.kaimux_update_available, latestTag))
-                        .setNegativeButton(R.string.kaimux_cancel, null);
-                    if (releaseUrl != null && !releaseUrl.isEmpty()) {
-                        builder.setPositiveButton(R.string.kaimux_update_open,
-                            (dialog, which) -> openUrl(releaseUrl));
+                if (info.newer) {
+                    String label = info.tag;
+                    mUpdateSummary.setText("Pembaruan tersedia: " + label);
+                    mUpdateCheck.setText("Pasang Update");
+                    mUpdateCheck.setOnClickListener(v -> showUpdateDialog(info));
+                    if (!silent) {
+                        showUpdateDialog(info);
                     }
-                    builder.show();
-                } else {
+                } else if (!silent) {
                     mUpdateSummary.setText(R.string.kaimux_update_none);
                 }
             }
 
             @Override
             public void onError(String message) {
+                if (isFinishing() || isDestroyed()) return;
                 mUpdateCheck.setEnabled(true);
                 mUpdateCheck.setText(R.string.kaimux_check_update);
-                mUpdateSummary.setText(getString(R.string.kaimux_update_error, message));
+                if (!silent) {
+                    mUpdateSummary.setText(getString(R.string.kaimux_update_error, message));
+                }
+            }
+        });
+    }
+
+    private void showUpdateDialog(UpdateChecker.UpdateInfo info) {
+        String sizeMb = info.apkSize > 0
+            ? String.format(java.util.Locale.US, " (%.1f MB)", info.apkSize / (1024f * 1024f))
+            : "";
+        StringBuilder msg = new StringBuilder();
+        msg.append("Versi terbaru: ").append(info.tag).append(sizeMb).append("\n");
+        msg.append("Terpasang: ").append(UpdateChecker.installedVersion(this));
+        if (info.notes != null && !info.notes.trim().isEmpty()) {
+            msg.append("\n\n").append(info.notes.trim());
+        }
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
+            .setTitle("Pembaruan Kaimux")
+            .setMessage(msg.toString())
+            .setNegativeButton(R.string.kaimux_cancel, null);
+        if (info.apkUrl != null && !info.apkUrl.isEmpty()) {
+            builder.setPositiveButton("Unduh & Pasang", (d, w) -> startInAppUpdate(info));
+        }
+        if (info.htmlUrl != null && !info.htmlUrl.isEmpty()) {
+            builder.setNeutralButton("GitHub", (d, w) -> openUrl(info.htmlUrl));
+        }
+        builder.show();
+    }
+
+    private void startInAppUpdate(UpdateChecker.UpdateInfo info) {
+        if (!UpdateChecker.canInstallPackages(this)) {
+            new MaterialAlertDialogBuilder(this)
+                .setTitle("Izin Pasang Aplikasi")
+                .setMessage("Izinkan Kaimux memasang pembaruan APK dari sumber ini, lalu ketuk Unduh & Pasang lagi.")
+                .setPositiveButton("Buka Setelan", (d, w) -> UpdateChecker.requestInstallPermission(this))
+                .setNegativeButton(R.string.kaimux_cancel, null)
+                .show();
+            return;
+        }
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad, pad, pad);
+
+        android.widget.ProgressBar bar = new android.widget.ProgressBar(
+            this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setIndeterminate(true);
+        box.addView(bar);
+
+        android.widget.TextView status = new android.widget.TextView(this);
+        status.setPadding(0, Math.round(12 * getResources().getDisplayMetrics().density), 0, 0);
+        status.setText("Menghubungkan ke rilis...");
+        box.addView(status);
+
+        androidx.appcompat.app.AlertDialog progressDialog = new MaterialAlertDialogBuilder(this)
+            .setTitle("Mengunduh " + info.tag)
+            .setView(box)
+            .setCancelable(false)
+            .show();
+
+        UpdateChecker.downloadApk(this, info.apkUrl, new UpdateChecker.DownloadCallback() {
+            @Override
+            public void onProgress(int percent, long downloadedBytes, long totalBytes) {
+                if (isFinishing() || isDestroyed()) return;
+                if (percent >= 0) {
+                    bar.setIndeterminate(false);
+                    bar.setProgress(percent);
+                    status.setText(String.format(java.util.Locale.US,
+                        "%d%% (%.1f / %.1f MB)", percent,
+                        downloadedBytes / (1024f * 1024f), totalBytes / (1024f * 1024f)));
+                } else {
+                    status.setText(String.format(java.util.Locale.US,
+                        "%.1f MB diunduh...", downloadedBytes / (1024f * 1024f)));
+                }
+            }
+
+            @Override
+            public void onComplete(java.io.File apkFile) {
+                if (progressDialog.isShowing()) progressDialog.dismiss();
+                if (isFinishing() || isDestroyed()) return;
+                try {
+                    UpdateChecker.installApk(KaimuxHomeActivity.this, apkFile);
+                } catch (Exception e) {
+                    Toast.makeText(KaimuxHomeActivity.this,
+                        "Gagal membuka installer: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                if (progressDialog.isShowing()) progressDialog.dismiss();
+                if (isFinishing() || isDestroyed()) return;
+                Toast.makeText(KaimuxHomeActivity.this,
+                    "Gagal mengunduh update: " + message, Toast.LENGTH_LONG).show();
             }
         });
     }
