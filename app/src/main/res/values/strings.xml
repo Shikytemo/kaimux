@@ -556,6 +556,7 @@
     <string name="kaimux_music_search_clear">Bersihkan pencarian</string>
     <string name="kaimux_music_results_for">Hasil untuk "%1$s"</string>
     <string name="kaimux_music_recent_searches">Pencarian terakhir</string>
+    <string name="kaimux_music_clear_recent">Hapus riwayat</string>
     <string name="kaimux_music_popular_searches">Lagi populer</string>
     <string name="kaimux_music_search_on">Cari lagu</string>
     <string name="kaimux_music_all_songs">Semua lagu</string>

@@ -95,6 +95,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -721,16 +722,47 @@ class MusicActivity : AppCompatActivity() {
     }
 
     private fun loadRecentSearches(): List<String> {
-        val out = ArrayList<String>()
+        val raw = ArrayList<String>()
         try {
             val array = JSONArray(
                 MusicProviders.prefs(this)
                     .getString("search_history_" + MusicProviders.activeId(this), "[]")
             )
-            for (i in 0 until array.length()) out.add(array.optString(i))
+            for (i in 0 until array.length()) raw.add(array.optString(i))
         } catch (ignored: Exception) {
         }
+        // Prune stale prefs from older versions: blanks, 1-char terms,
+        // case/whitespace duplicates, and anything past the cap of 8.
+        val out = ArrayList<String>()
+        for (item in raw) {
+            val value = item.trim()
+            if (value.length < 2) continue
+            if (out.any { it.equals(value, ignoreCase = true) }) continue
+            out.add(value)
+            if (out.size >= 8) break
+        }
+        if (out != raw) {
+            try {
+                MusicProviders.prefs(this).edit()
+                    .putString(
+                        "search_history_" + MusicProviders.activeId(this),
+                        JSONArray(out).toString()
+                    )
+                    .apply()
+            } catch (ignored: Exception) {
+            }
+        }
         return out
+    }
+
+    private fun clearRecentSearches() {
+        try {
+            MusicProviders.prefs(this).edit()
+                .remove("search_history_" + MusicProviders.activeId(this))
+                .apply()
+        } catch (ignored: Exception) {
+        }
+        rebuildChips()
     }
 
     private fun saveRecentSearch(query: String) {
@@ -1255,7 +1287,25 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 item(key = "library-chips") { LibraryChips() }
                 if (mRecentChips.isNotEmpty()) {
                     item(key = "recent-label") {
-                        ChipGroupLabel(getString(R.string.kaimux_music_recent_searches))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.weight(1f)) {
+                                ChipGroupLabel(getString(R.string.kaimux_music_recent_searches))
+                            }
+                            Text(
+                                text = getString(R.string.kaimux_music_clear_recent),
+                                color = Color(0xFFC4C4CC),
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { clearRecentSearches() }
+                                    .semantics { role = Role.Button }
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                            )
+                        }
                     }
                     item(key = "recent-chips") {
                         ChipGroupRow(mRecentChips, R.drawable.ic_kaimux_search)
