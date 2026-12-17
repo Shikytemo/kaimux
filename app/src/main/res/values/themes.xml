@@ -17,12 +17,14 @@
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
         <item name="android:fontFamily">@font/kaimux_sans</item>
         <item name="fontFamily">@font/kaimux_sans</item>
+        <item name="kaimuxAmbientBg">@drawable/bg_kaimux_ambient</item>
     </style>
     <!-- TermuxApp DayNight NoActionBar theme. -->
     <style name="Theme.TermuxApp.DayNight.NoActionBar" parent="Theme.BaseActivity.DayNight.NoActionBar">
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
         <item name="android:fontFamily">@font/kaimux_sans</item>
         <item name="fontFamily">@font/kaimux_sans</item>
+        <item name="kaimuxAmbientBg">@drawable/bg_kaimux_ambient</item>
     </style>
 
 
@@ -95,4 +97,22 @@
         <item name="android:windowBackground">@drawable/bg_splash</item>
     </style>
 
+
+    <!-- Full glass theme choice: neutral glass everywhere, zero green. -->
+    <style name="ThemeOverlay.Kaimux.Glass" parent="">
+        <item name="kaimuxAmbientBg">@drawable/bg_kaimux_ambient_glass</item>
+        <item name="colorPrimary">#F2F2F2</item>
+        <item name="colorOnPrimary">#111111</item>
+        <item name="colorPrimaryContainer">#3A3A3C</item>
+        <item name="colorOnPrimaryContainer">#F2F2F2</item>
+        <item name="colorSecondary">#D9D9D9</item>
+        <item name="colorOnSecondary">#111111</item>
+        <item name="colorSecondaryContainer">#2C2C2E</item>
+        <item name="colorOnSecondaryContainer">#E8E8E8</item>
+        <item name="colorTertiary">#C7C7CC</item>
+        <item name="colorOnTertiary">#111111</item>
+        <item name="colorTertiaryContainer">#2C2C2E</item>
+        <item name="colorOnTertiaryContainer">#E8E8E8</item>
+        <item name="android:colorAccent">#F2F2F2</item>
+    </style>
 </resources>

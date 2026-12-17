@@ -47,6 +47,14 @@ object Kaimux2026 {
             .getBoolean("glass", false)
     }
 
+    /** Apply the full-glass overlay before setContentView when chosen. */
+    fun applyGlassOverlay(activity: android.app.Activity) {
+        init(activity)
+        if (glassTheme) {
+            activity.theme.applyStyle(R.style.ThemeOverlay_Kaimux_Glass, true)
+        }
+    }
+
     fun setGlassTheme(context: android.content.Context, glass: Boolean) {
         glassTheme = glass
         context.getSharedPreferences("kaimux_theme", 0).edit()
@@ -66,24 +74,24 @@ object Kaimux2026 {
     )
 
     // Google Stitch 2026 Dark Emerald Obsidian design tokens
-    val SurfaceLowest = Color(0xFF0C0F0D)
-    val SurfaceLow = Color(0xFF191C1A)
-    val Bg = Color(0xFF111412)
-    val Surface = Color(0xFF1D201E)
-    val SurfaceHigh = Color(0xFF282B28)
-    val SurfaceHighest = Color(0xFF323533)
+    val SurfaceLowest get() = if (glassTheme) Color(0xFF0B0B0D) else Color(0xFF0C0F0D)
+    val SurfaceLow get() = if (glassTheme) Color(0xFF17171A) else Color(0xFF191C1A)
+    val Bg get() = if (glassTheme) Color(0xFF101012) else Color(0xFF111412)
+    val Surface get() = if (glassTheme) Color(0xFF1C1C1F) else Color(0xFF1D201E)
+    val SurfaceHigh get() = if (glassTheme) Color(0xFF28282C) else Color(0xFF282B28)
+    val SurfaceHighest get() = if (glassTheme) Color(0xFF333338) else Color(0xFF323533)
     val SurfaceGlassTop = Color(0xB31D201E)
     val SurfaceGlassBottom = Color(0x88111412)
     val SpecularBorder get() = if (glassTheme) Color(0x40FFFFFF) else Color(0x40B1F2CA)
-    val Hairline = Color(0xFF404942)
-    val Outline = Color(0xFF8A938B)
+    val Hairline get() = if (glassTheme) Color(0xFF3A3A40) else Color(0xFF404942)
+    val Outline get() = if (glassTheme) Color(0xFF8E8E93) else Color(0xFF8A938B)
     val Accent get() = if (glassTheme) Color(0xFFF2F2F2) else Color(0xFFB1F2CA)
     val AccentContainer get() = if (glassTheme) Color(0xFFD9D9D9) else Color(0xFF96D5AF)
     val AccentDeep get() = if (glassTheme) Color(0xFF3A3A3C) else Color(0xFF0E5137)
     val OnAccentDeep get() = if (glassTheme) Color(0xFFE8E8E8) else Color(0xFF84C2A1)
     val AccentGlow get() = if (glassTheme) Color(0x38FFFFFF) else Color(0x38B1F2CA)
-    val TextMain = Color(0xFFE1E3DF)
-    val TextDim = Color(0xFFC0C9C0)
+    val TextMain get() = if (glassTheme) Color(0xFFF2F2F2) else Color(0xFFE1E3DF)
+    val TextDim get() = if (glassTheme) Color(0xFFAEAEB2) else Color(0xFFC0C9C0)
     val Danger = Color(0xFFFFB4AB)
     val DangerBg = Color(0xFF93000A)
 

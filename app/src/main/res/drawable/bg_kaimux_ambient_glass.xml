@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full glass ambient: neutral pools only, no green. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#101012"
+                android:centerColor="#161618" android:endColor="#0B0B0D"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item android:top="-220dp" android:left="-140dp" android:right="120dp" android:bottom="420dp">
+        <shape android:shape="oval">
+            <gradient android:centerColor="#33FFFFFF" android:endColor="#00FFFFFF"
+                android:gradientRadius="560dp" android:type="radial" />
+        </shape>
+    </item>
+    <item android:top="380dp" android:left="180dp" android:right="-180dp" android:bottom="-160dp">
+        <shape android:shape="oval">
+            <gradient android:centerColor="#26FFFFFF" android:endColor="#00FFFFFF"
+                android:gradientRadius="520dp" android:type="radial" />
+        </shape>
+    </item>
+</layer-list>

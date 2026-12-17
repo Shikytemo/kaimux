@@ -89,6 +89,7 @@ public class FileBrowserActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.termux.app.home.Kaimux2026.INSTANCE.applyGlassOverlay(this);
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
         setContentView(R.layout.activity_kaimux_file_browser);
         KaimuxSystemBars.apply(this);

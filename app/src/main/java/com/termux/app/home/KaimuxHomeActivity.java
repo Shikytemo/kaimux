@@ -109,6 +109,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        com.termux.app.home.Kaimux2026.INSTANCE.applyGlassOverlay(this);
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
         setContentView(R.layout.activity_kaimux_home);
         KaimuxSystemBars.apply(this);
@@ -159,11 +160,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         themeButton.setOnClickListener(v -> {
             boolean glass = !Kaimux2026.INSTANCE.getGlassTheme();
             Kaimux2026.INSTANCE.setGlassTheme(this, glass);
-            themeButton.setText(glass ? "Tema: Glass" : "Tema: Default");
-            android.widget.Toast.makeText(this,
-                glass ? "Tema Glass aktif, buka ulang layar Musik/Agnes"
-                      : "Tema Default aktif, buka ulang layar Musik/Agnes",
-                android.widget.Toast.LENGTH_SHORT).show();
+            recreate();
         });
         findViewById(R.id.home_wallpaper_pick).setOnClickListener(v ->
             mWallpaperPicker.launch(new String[]{"image/*"}));

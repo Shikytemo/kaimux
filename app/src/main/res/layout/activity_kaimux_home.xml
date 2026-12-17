@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_kaimux_ambient">
+    android:background="?attr/kaimuxAmbientBg">
 
     <ImageView
         android:id="@+id/home_wallpaper"
@@ -141,7 +141,7 @@
                             android:fontFamily="monospace"
                             android:letterSpacing="0.12"
                             android:text="@string/kaimux_sessions_eyebrow"
-                            android:textColor="#B2F2CE"
+                            android:textColor="?attr/colorPrimary"
                             android:textSize="11sp" />
 
                         <TextView
