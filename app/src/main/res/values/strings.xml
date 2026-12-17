@@ -797,6 +797,7 @@
     <string name="kaimux_ai_panel_skills">Skills</string>
     <string name="kaimux_ai_panel_mcp">Server MCP</string>
     <string name="kaimux_ai_panel_settings">Pengaturan AI</string>
+    <string name="kaimux_ai_panel_eval">Tes mandiri (eval)</string>
     <string name="kaimux_ai_attach">Lampirkan file teks</string>
     <string name="kaimux_ai_voice">Input suara</string>
     <string name="kaimux_ai_menu">Menu</string>

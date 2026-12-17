@@ -194,6 +194,16 @@ class AiActivity : AppCompatActivity() {
                 .filter { it.role != "summary" }
                 .map { Message(if (it.role == "user") Kind.USER else Kind.ASSISTANT, it.text) }
         }
+        if (intent?.action == Intent.ACTION_SEND) {
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { shared ->
+                mInput = shared
+                mMode = "agent"
+            }
+        }
+        AgnesAgent.pendingRunState()?.let { pending ->
+            mMessages = mMessages + Message(Kind.ASSISTANT,
+                "Run sebelumnya terputus: \"$pending\". Kirim \"lanjut\" untuk meneruskan.")
+        }
         mConfigured = AgnesAi.isConfigured(this)
         AgnesAgent.approvalHandler = AgnesAgent.ApprovalHandler { tool, args ->
             mApprovalResult = null
@@ -267,6 +277,7 @@ class AiActivity : AppCompatActivity() {
         mMessages = mMessages + Message(Kind.USER, prompt)
         val system = systemPrompt()
         val agentMode = mMode == "agent" || mMode == "plan"
+        if (agentMode) runCatching { AgentForegroundService.start(this) }
         AgnesAgent.planMode = mMode == "plan"
         mExecutor.execute {
             val reply = try {
@@ -284,6 +295,7 @@ class AiActivity : AppCompatActivity() {
                 getString(R.string.kaimux_ai_error)
             }
             mMain.post {
+                runCatching { AgentForegroundService.stop(this@AiActivity) }
                 mSending = false
                 mThinkingSlow = false
                 mMessages = mMessages + Message(Kind.ASSISTANT, reply.trim())
@@ -383,7 +395,13 @@ class AiActivity : AppCompatActivity() {
                             fontFamily = FontFamily.Monospace, fontSize = 13.sp)
                     },
                     confirmButton = {
-                        TextButton(onClick = { mApprovalResult = true }) { Text("Izinkan") }
+                        Row {
+                            TextButton(onClick = {
+                                AgnesAgent.rememberApproval(tool)
+                                mApprovalResult = true
+                            }) { Text("Selalu") }
+                            TextButton(onClick = { mApprovalResult = true }) { Text("Izinkan") }
+                        }
                     },
                     dismissButton = {
                         TextButton(onClick = { mApprovalResult = false }) { Text("Tolak") }
@@ -933,6 +951,26 @@ class AiActivity : AppCompatActivity() {
         }
     }
 
+    /** Golden-task self test: exercises core tools without the model. */
+    private fun runEval(): String {
+        val tools = AgentTools(this, mTermuxService)
+        val checks = listOf(
+            "todo" to tools.execute("todo_write",
+                org.json.JSONObject("{\"items\":[{\"text\":\"eval\",\"status\":\"doing\"}]}")),
+            "glob" to tools.execute("glob_files",
+                org.json.JSONObject("{\"pattern\":\"*.md\"}")),
+            "memory" to tools.execute("memory_search",
+                org.json.JSONObject("{\"query\":\"kopi\"}")),
+            "device" to tools.execute("device_info", org.json.JSONObject()),
+            "skills" to tools.execute("skill_list", org.json.JSONObject()),
+            "mcp" to tools.execute("mcp_list_servers", org.json.JSONObject())
+        )
+        return checks.joinToString("\n\n") { (name, result) ->
+            (if (result.startsWith("error")) "✗ " else "✓ ") + name + ": " +
+                result.lineSequence().firstOrNull().orEmpty()
+        }
+    }
+
     @Composable
     private fun Drawer() {
         Box(Modifier.fillMaxSize().background(Color(0x99000000))
@@ -995,7 +1033,8 @@ class AiActivity : AppCompatActivity() {
                     "memory" to R.string.kaimux_ai_panel_memory,
                     "skills" to R.string.kaimux_ai_panel_skills,
                     "mcp" to R.string.kaimux_ai_panel_mcp,
-                    "settings" to R.string.kaimux_ai_panel_settings
+                    "settings" to R.string.kaimux_ai_panel_settings,
+                    "eval" to R.string.kaimux_ai_panel_eval
                 ).forEach { (key, label) ->
                     Row(
                         Modifier.fillMaxWidth()
@@ -1032,6 +1071,7 @@ class AiActivity : AppCompatActivity() {
             "memory" -> R.string.kaimux_ai_panel_memory
             "skills" -> R.string.kaimux_ai_panel_skills
             "mcp" -> R.string.kaimux_ai_panel_mcp
+            "eval" -> R.string.kaimux_ai_panel_eval
             else -> R.string.kaimux_ai_panel_settings
         })
         AlertDialog(
@@ -1074,6 +1114,8 @@ class AiActivity : AppCompatActivity() {
                             AgentTools(this@AiActivity, null).execute(
                                 "mcp_list_servers", org.json.JSONObject()),
                             color = textMain, fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace, lineHeight = 19.sp)
+                        "eval" -> Text(runEval(), color = textMain, fontSize = 13.sp,
                             fontFamily = FontFamily.Monospace, lineHeight = 19.sp)
                         else -> {
                             Text("Model", color = textDim, fontSize = 13.sp)

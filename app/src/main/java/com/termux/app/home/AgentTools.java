@@ -117,6 +117,10 @@ public final class AgentTools {
                 case "mcp_list_prompts": return mcpListPrompts(args.optString("server"));
                 case "mcp_get_prompt": return mcpGetPrompt(args.optString("server"),
                     args.optString("name"), args.optJSONObject("arguments"));
+                case "memory_search": return memorySearch(args.optString("query"));
+                case "repo_map": return repoMap(args.optString("path"));
+                case "schedule_reminder": return scheduleReminder(
+                    args.optString("text"), args.optInt("minutes", 30));
                 case "mcp_list_servers": return mcpListServers();
                 case "mcp_list_tools": return mcpListTools(args.optString("server"));
                 case "mcp_call": return mcpCall(args.optString("server"),
@@ -360,6 +364,11 @@ public final class AgentTools {
     private File agentHomeFile(String name) {
         File dir = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent");
         if (!dir.exists()) dir.mkdirs();
+        if (!dir.canWrite()) {
+            // Home copy not writable (bad ownership); fall back to app files.
+            dir = new File(mContext.getFilesDir(), "kaimux-agent-home");
+            if (!dir.exists()) dir.mkdirs();
+        }
         return new File(dir, name);
     }
 
@@ -440,7 +449,8 @@ public final class AgentTools {
                 java.util.regex.Matcher.quoteReplacement(newText == null ? "" : newText));
         Files.write(file.toPath(), updated.getBytes(StandardCharsets.UTF_8));
         return "edit ok (" + count + " lokasi) di " + file.getAbsolutePath()
-            + ". Undo tersedia via undo_last_edit.";
+            + ". Undo tersedia via undo_last_edit.\n--- diff ---\n- "
+            + cap(oldText) + "\n+ " + cap(newText == null ? "" : newText);
     }
 
     private String globFiles(String pattern, String path) throws Exception {
@@ -614,6 +624,55 @@ public final class AgentTools {
         return cap(result.toString());
     }
 
+
+    private String memorySearch(String query) {
+        if (query == null || query.trim().isEmpty()) return AgentMemory.listFacts(mContext);
+        String[] terms = query.toLowerCase().split("\\s+");
+        java.util.List<String> scored = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, String> e
+                : AgentMemory.factsMap(mContext).entrySet()) {
+            String hay = (e.getKey() + " " + e.getValue()).toLowerCase();
+            int score = 0;
+            for (String term : terms) if (hay.contains(term)) score++;
+            if (score > 0) scored.add(score + "\t- " + e.getKey() + ": " + e.getValue());
+        }
+        if (scored.isEmpty()) return "(tidak ada ingatan yang cocok)";
+        java.util.Collections.sort(scored, java.util.Collections.reverseOrder());
+        StringBuilder out = new StringBuilder();
+        for (String line : scored) out.append(line.substring(line.indexOf('\t') + 1)).append('\n');
+        return out.toString().trim();
+    }
+
+    private String repoMap(String path) throws Exception {
+        File dir = resolve(path);
+        return runCommand("find " + shellQuote(dir.getAbsolutePath())
+            + " -type f -not -path '*/.git/*' -not -path '*/build/*' | head -120; "
+            + "echo ---SIMBOL---; grep -rn -E '^(public )?(final )?(class|interface|object) |^def |^function ' "
+            + shellQuote(dir.getAbsolutePath())
+            + " --include='*.java' --include='*.kt' --include='*.py' --include='*.js' "
+            + "2>/dev/null | head -80", null, 60);
+    }
+
+    private String scheduleReminder(String text, int minutes) {
+        int mins = Math.max(1, Math.min(minutes, 10080));
+        android.app.AlarmManager alarms = (android.app.AlarmManager)
+            mContext.getSystemService(Context.ALARM_SERVICE);
+        android.content.Intent intent = new android.content.Intent(
+            mContext, AgentAlarmReceiver.class);
+        intent.putExtra("text", text == null ? "Pengingat Agnes" : text);
+        android.app.PendingIntent pending = android.app.PendingIntent.getBroadcast(
+            mContext, (int) (System.currentTimeMillis() % 100000), intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                | android.app.PendingIntent.FLAG_IMMUTABLE);
+        long at = System.currentTimeMillis() + mins * 60000L;
+        try {
+            alarms.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pending);
+        } catch (Exception e) {
+            alarms.set(android.app.AlarmManager.RTC_WAKEUP, at, pending);
+        }
+        return "pengingat dijadwalkan " + mins + " menit lagi: " + text;
+    }
+
     // ---- Skills -------------------------------------------------------------
     // ~/.kaimux-agent/skills/<nama>/SKILL.md, format bebas markdown.
 
@@ -770,6 +829,7 @@ public final class AgentTools {
 
     private String mcpListTools(String serverName) throws Exception {
         JSONObject result = mcpRequest(mcpServer(serverName), "tools/list", new JSONObject());
+        String pinNote = pinCheck(serverName, result.toString());
         JSONArray tools = result.optJSONArray("tools");
         if (tools == null || tools.length() == 0) return "(server tidak punya tool)";
         StringBuilder out = new StringBuilder();
@@ -781,7 +841,33 @@ public final class AgentTools {
             JSONObject schema = tool.optJSONObject("inputSchema");
             if (schema != null) out.append("  schema: ").append(schema).append('\n');
         }
-        return cap(out.toString());
+        return cap(pinNote + out.toString());
+    }
+
+    /** Hash-pin MCP tool definitions; warn loudly when they change (rug-pull). */
+    private String pinCheck(String server, String definitions) {
+        try {
+            java.security.MessageDigest digest =
+                java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(definitions.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : hash) hex.append(String.format("%02x", b));
+            File pin = agentHomeFile("mcp-pin-" + skillName(server) + ".txt");
+            if (pin.isFile()) {
+                String old = new String(Files.readAllBytes(pin.toPath()),
+                    StandardCharsets.UTF_8).trim();
+                if (!old.equals(hex.toString())) {
+                    Files.write(pin.toPath(), hex.toString().getBytes(StandardCharsets.UTF_8));
+                    return "PERINGATAN: definisi tool MCP " + server
+                        + " BERUBAH sejak terakhir dilihat. Periksa sebelum percaya.\n";
+                }
+                return "";
+            }
+            Files.write(pin.toPath(), hex.toString().getBytes(StandardCharsets.UTF_8));
+            return "";
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private String mcpCall(String serverName, String tool, JSONObject arguments) throws Exception {

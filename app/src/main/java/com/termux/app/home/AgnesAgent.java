@@ -93,6 +93,8 @@ public final class AgnesAgent {
             + "- clipboard_get {} / clipboard_set {text} / notify {title, text} / "
             + "open_url {url} / device_info {}\n"
             + "- ask_user {question} berhenti dan tanya pengguna\n"
+            + "- memory_search {query} / repo_map {path} / "
+            + "schedule_reminder {text, minutes}\n"
             + "- mcp_list_resources / mcp_read_resource / mcp_list_prompts / "
             + "mcp_get_prompt\n"
             + "- mcp_list_servers {} / mcp_list_tools {server} / "
@@ -161,6 +163,91 @@ public final class AgnesAgent {
             builder.redirectErrorStream(true);
             Process process = builder.start();
             process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Permission rules ~/.kaimux-agent/permissions.json
+     *  {"allow":["git_status"],"ask":["run_command"],"deny":["open_url"]}
+     *  plus remembered approvals. Returns allow, ask, or deny. */
+    private static String permissionFor(Context context, String tool) {
+        try {
+            java.io.File file = new java.io.File(TermuxConstants.TERMUX_HOME_DIR_PATH,
+                ".kaimux-agent/permissions.json");
+            if (!file.isFile()) return null;
+            JSONObject rules = new JSONObject(new String(
+                java.nio.file.Files.readAllBytes(file.toPath()),
+                java.nio.charset.StandardCharsets.UTF_8));
+            for (String level : new String[]{"deny", "ask", "allow"}) {
+                org.json.JSONArray list = rules.optJSONArray(level);
+                if (list == null) continue;
+                for (int i = 0; i < list.length(); i++) {
+                    if (tool.equals(list.optString(i))) return level;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    public static void rememberApproval(String tool) {
+        try {
+            java.io.File dir = new java.io.File(
+                TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent");
+            if (!dir.exists()) dir.mkdirs();
+            java.io.File file = new java.io.File(dir, "permissions.json");
+            JSONObject rules = file.isFile() ? new JSONObject(new String(
+                java.nio.file.Files.readAllBytes(file.toPath()),
+                java.nio.charset.StandardCharsets.UTF_8)) : new JSONObject();
+            org.json.JSONArray allow = rules.optJSONArray("allow");
+            if (allow == null) allow = new org.json.JSONArray();
+            for (int i = 0; i < allow.length(); i++) {
+                if (tool.equals(allow.optString(i))) return;
+            }
+            allow.put(tool);
+            rules.put("allow", allow);
+            java.nio.file.Files.write(file.toPath(), rules.toString()
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void saveRunState(String prompt, int step, String lastTool) {
+        try {
+            java.io.File dir = new java.io.File(
+                TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent");
+            if (!dir.exists()) dir.mkdirs();
+            JSONObject state = new JSONObject();
+            state.put("prompt", prompt);
+            state.put("step", step);
+            state.put("last_tool", lastTool);
+            state.put("at", System.currentTimeMillis());
+            java.nio.file.Files.write(new java.io.File(dir, "run-state.json").toPath(),
+                state.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static String pendingRunState() {
+        try {
+            java.io.File file = new java.io.File(TermuxConstants.TERMUX_HOME_DIR_PATH,
+                ".kaimux-agent/run-state.json");
+            if (!file.isFile()) return null;
+            JSONObject state = new JSONObject(new String(
+                java.nio.file.Files.readAllBytes(file.toPath()),
+                java.nio.charset.StandardCharsets.UTF_8));
+            long age = System.currentTimeMillis() - state.optLong("at");
+            if (age > 24L * 3600 * 1000) return null;
+            return state.optString("prompt");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public static void clearRunState() {
+        try {
+            new java.io.File(TermuxConstants.TERMUX_HOME_DIR_PATH,
+                ".kaimux-agent/run-state.json").delete();
         } catch (Exception ignored) {
         }
     }
@@ -237,7 +324,11 @@ public final class AgnesAgent {
             if (planMode && depth == 0 && !READ_ONLY.contains(tool)) {
                 observation = "error: mode plan, tool " + tool
                     + " dilarang. Selesaikan dengan rencana tertulis.";
-            } else if (depth == 0 && approvalHandler != null && isRisky(tool, args)
+            } else if ("deny".equals(permissionFor(context, tool))) {
+                observation = "error: tool " + tool + " ditolak aturan permissions.json";
+            } else if (depth == 0 && approvalHandler != null
+                    && !"allow".equals(permissionFor(context, tool))
+                    && ("ask".equals(permissionFor(context, tool)) || isRisky(tool, args))
                     && !approvalHandler.approve(tool, summarizeArgs(args))) {
                 observation = "error: pengguna menolak " + tool;
             } else {
@@ -245,6 +336,7 @@ public final class AgnesAgent {
                 observation = tools.execute(tool, args);
                 runHook("post", tool);
             }
+            if (depth == 0) saveRunState(prompt, step, tool);
             audit(context, "tool " + tool + " -> "
                 + observation.substring(0, Math.min(120, observation.length()))
                     .replace('\n', ' '));
@@ -263,6 +355,7 @@ public final class AgnesAgent {
             finalAnswer = "Budget langkah agent habis sebelum tugas tuntas. "
                 + "Kirim \"lanjut\" untuk meneruskan dari sini.";
         }
+        if (depth == 0) clearRunState();
         history.add(new AgentMemory.Turn("user", prompt));
         history.add(new AgentMemory.Turn("assistant", finalAnswer));
         if (depth == 0) AgentMemory.saveChat(context, history);
