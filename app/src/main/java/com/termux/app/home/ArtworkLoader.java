@@ -35,8 +35,22 @@ public final class ArtworkLoader {
 
     private ArtworkLoader() {}
 
+    // Cache key includes the artwork source, not just track identity:
+    // a provider updating artUrl, a different album, or a replaced local
+    // file must not keep serving the old cover until process death.
+    private static String cacheKey(Track track) {
+        StringBuilder key = new StringBuilder(track.stableKey()).append('|');
+        if (!TextUtils.isEmpty(track.artUrl)) key.append(track.artUrl);
+        key.append('|').append(track.albumId);
+        if (!TextUtils.isEmpty(track.path)) {
+            java.io.File file = new java.io.File(track.path);
+            if (file.exists()) key.append('|').append(file.lastModified()).append(':').append(file.length());
+        }
+        return key.toString();
+    }
+
     public static Bitmap getCached(Track track) {
-        return track == null ? null : CACHE.get(track.stableKey());
+        return track == null ? null : CACHE.get(cacheKey(track));
     }
 
     public static void load(Context context, Track track, Callback callback) {
@@ -44,7 +58,8 @@ public final class ArtworkLoader {
             callback.onArtwork(null);
             return;
         }
-        Bitmap cached = CACHE.get(track.stableKey());
+        String key = cacheKey(track);
+        Bitmap cached = CACHE.get(key);
         if (cached != null) {
             callback.onArtwork(cached);
             return;
@@ -52,7 +67,13 @@ public final class ArtworkLoader {
         Context app = context.getApplicationContext();
         EXECUTOR.execute(() -> {
             Bitmap bitmap = loadBlocking(app, track);
-            if (bitmap != null) CACHE.put(track.stableKey(), bitmap);
+            if (bitmap != null) {
+                // Drop stale variants of the same track (old artUrl/mtime).
+                String prefix = track.stableKey() + "|";
+                for (String old : CACHE.snapshot().keySet())
+                    if (old.startsWith(prefix) && !old.equals(key)) CACHE.remove(old);
+                CACHE.put(key, bitmap);
+            }
             Bitmap result = bitmap;
             MAIN.post(() -> callback.onArtwork(result));
         });
