@@ -1106,7 +1106,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_arrow_back),
                     contentDescription = getString(R.string.kaimux_back),
-                    tint = Color.White,
+                    tint = Kaimux2026.TextMain,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -1134,7 +1134,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_refresh),
                     contentDescription = getString(R.string.kaimux_music_refresh),
-                    tint = Color.White,
+                    tint = Kaimux2026.TextMain,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -1162,8 +1162,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 value = mSearchValue,
                 onValueChange = { onQueryChanged(it) },
                 singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
-                cursorBrush = SolidColor(Color.White),
+                textStyle = TextStyle(color = Kaimux2026.TextMain, fontSize = 15.sp),
+                cursorBrush = SolidColor(Kaimux2026.TextMain),
                 keyboardOptions = KeyboardOptions(autoCorrect = false, imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { commitSearch() }),
                 modifier = Modifier.weight(1f).padding(start = 10.dp)
@@ -1319,7 +1319,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             )
             Text(
                 text = term,
-                color = Color.White,
+                color = Kaimux2026.TextMain,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 6.dp),
                 maxLines = 1,
@@ -1382,7 +1382,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             item(key = "greeting") {
                 Text(
                     text = greetingLine(),
-                    color = Color.White,
+                    color = Kaimux2026.TextMain,
                     fontSize = 20.sp,
                     maxLines = 2,
                     fontWeight = FontWeight.SemiBold,
@@ -1416,7 +1416,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     ) {
                         Text(
                             text = recentHeadingText(),
-                            color = Color.White,
+                            color = Kaimux2026.TextMain,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f).semantics { heading() }
@@ -1438,7 +1438,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         ) {
                             Text(
                                 text = getString(R.string.kaimux_music_play_all).uppercase(),
-                                color = Color.White,
+                                color = Kaimux2026.TextMain,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 letterSpacing = 0.5.sp
@@ -1465,7 +1465,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 ) {
                     Text(
                         text = songsHeadingText(),
-                        color = Color.White,
+                        color = Kaimux2026.TextMain,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f).semantics { heading() }
@@ -1537,12 +1537,12 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             // pure-white cover; the border keeps the chip
                             // edge visible on bright art.
                             .background(Color.Black.copy(alpha = 0.85f))
-                            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                            .border(1.dp, Kaimux2026.TextMain.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
                             .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = MusicLibrary.formatDuration(track.durationMs),
-                            color = Color.White,
+                            color = Kaimux2026.TextMain,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace
                         )
@@ -1559,7 +1559,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 ) {
                     Text(
                         text = track.displayTitle(),
-                        color = Color.White,
+                        color = Kaimux2026.TextMain,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 2,
@@ -1614,7 +1614,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(
                     text = track.displayTitle(),
-                    color = Color.White,
+                    color = Kaimux2026.TextMain,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
@@ -1638,7 +1638,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_equalizer),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = Kaimux2026.TextMain,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -1705,14 +1705,14 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 8.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF141615))
+                            .background(Kaimux2026.SurfaceLow)
                             .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
                             .clickable { mSelectedPlaylist = pl }
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(pl.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(pl.name, color = Kaimux2026.TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text("${pl.tracks.size} lagu", color = Color(0xFFA1A1AA), fontSize = 12.sp)
                         }
                         TextButton(onClick = {
@@ -1736,7 +1736,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     Spacer(Modifier.weight(1f))
                     if (selected.tracks.isNotEmpty()) {
                         TextButton(onClick = { play(selected.tracks, 0) }) {
-                            Text("Putar Semua", color = Color.White, fontSize = 13.sp)
+                            Text("Putar Semua", color = Kaimux2026.TextMain, fontSize = 13.sp)
                         }
                     }
                 }
@@ -1747,13 +1747,13 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 6.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF141615))
+                            .background(Kaimux2026.SurfaceLow)
                             .clickable { play(selected.tracks, idx) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(track.displayTitle(), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.displayTitle(), color = Kaimux2026.TextMain, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(track.displayArtist(), color = Color(0xFFA1A1AA), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         TextButton(onClick = {
@@ -1790,7 +1790,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         .background(glassBrush()).border(1.dp, glassBorder, RoundedCornerShape(16.dp))
                         .padding(16.dp)
                 ) {
-                    Text(IdFormat.number(mins) + "m", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(IdFormat.number(mins) + "m", color = Kaimux2026.TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     Text("Waktu Dengar", color = Color(0xFFA1A1AA), fontSize = 12.sp)
                 }
             }
@@ -1800,11 +1800,11 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 topArtists.forEachIndexed { idx, item ->
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 6.dp)
-                            .clip(RoundedCornerShape(12.dp)).background(Color(0xFF141615))
+                            .clip(RoundedCornerShape(12.dp)).background(Kaimux2026.SurfaceLow)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${idx + 1}. ${item.label}", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text("${idx + 1}. ${item.label}", color = Kaimux2026.TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         Text("${item.count}x", color = Color(0xFF96D5AF), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                     }
                 }
@@ -1815,11 +1815,11 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 topTracks.forEachIndexed { idx, item ->
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 6.dp)
-                            .clip(RoundedCornerShape(12.dp)).background(Color(0xFF141615))
+                            .clip(RoundedCornerShape(12.dp)).background(Kaimux2026.SurfaceLow)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${idx + 1}. ${item.label}", color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("${idx + 1}. ${item.label}", color = Kaimux2026.TextMain, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Text("${item.count}x", color = Color(0xFF96D5AF), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                     }
                 }
@@ -1832,8 +1832,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         var name by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { mShowNewPlaylist = false },
-            containerColor = Color(0xFF161618),
-            title = { Text("Buat Playlist", color = Color.White) },
+            containerColor = Kaimux2026.SurfaceLow,
+            title = { Text("Buat Playlist", color = Kaimux2026.TextMain) },
             text = {
                 OutlinedTextField(
                     value = name, onValueChange = { name = it },
@@ -1860,8 +1860,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         val playlists = MusicPlaylists.all(this@MusicActivity)
         AlertDialog(
             onDismissRequest = { mOptionTrack = null },
-            containerColor = Color(0xFF161618),
-            title = { Text(track.displayTitle(), color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            containerColor = Kaimux2026.SurfaceLow,
+            title = { Text(track.displayTitle(), color = Kaimux2026.TextMain, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     listOf(
@@ -1878,7 +1878,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         }
                     ).forEach { (label, act) ->
                         Text(
-                            label, color = Color.White, fontSize = 14.sp,
+                            label, color = Kaimux2026.TextMain, fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth().clickable {
                                 mOptionTrack = null
                                 act()
@@ -1942,7 +1942,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         }
         Box(
             modifier.clip(shape)
-                .background(Brush.linearGradient(listOf(Color(0xFF3A3A40), Color(0xFF121214)))),
+                .background(Brush.linearGradient(listOf(Kaimux2026.Hairline, Color(0xFF121214)))),
             contentAlignment = Alignment.Center
         ) {
             val bmp = bitmap
@@ -1973,8 +1973,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         ) {
             Box(
                 Modifier.size(72.dp).clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF1A1A1D))
-                    .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(14.dp))
+                    .background(Kaimux2026.SurfaceLow)
+                    .border(1.dp, Kaimux2026.SurfaceHigh, RoundedCornerShape(14.dp))
                     .padding(18.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -1984,14 +1984,14 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     Icon(
                         painterResource(R.drawable.ic_kaimux_music_note),
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = Kaimux2026.TextMain,
                         modifier = Modifier.size(36.dp)
                     )
                 }
             }
             Text(
                 text = mStateTitle,
-                color = Color.White,
+                color = Kaimux2026.TextMain,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
@@ -2014,8 +2014,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     onClick = { onStateAction() },
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF2A2A2E),
-                        contentColor = Color.White
+                        containerColor = Kaimux2026.SurfaceHigh,
+                        contentColor = Kaimux2026.TextMain
                     ),
                     modifier = Modifier.padding(top = 20.dp).heightIn(min = 48.dp)
                 ) {
@@ -2037,14 +2037,14 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         Canvas(modifier) {
             val stroke = 3.dp.toPx()
             drawArc(
-                color = Color.White.copy(alpha = 0.15f),
+                color = Kaimux2026.TextMain.copy(alpha = 0.15f),
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
                 style = Stroke(width = stroke)
             )
             drawArc(
-                color = Color.White,
+                color = Kaimux2026.TextMain,
                 startAngle = angle,
                 sweepAngle = 100f,
                 useCenter = false,
@@ -2057,8 +2057,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     private fun NameDialog() {
         AlertDialog(
             onDismissRequest = { mShowNameDialog = false },
-            containerColor = Color(0xFF1A1A1D),
-            titleContentColor = Color.White,
+            containerColor = Kaimux2026.SurfaceLow,
+            titleContentColor = Kaimux2026.TextMain,
             textContentColor = Color(0xFFA1A1AA),
             title = { Text(getString(R.string.kaimux_music_name_title)) },
             text = {
@@ -2075,7 +2075,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             },
             confirmButton = {
                 TextButton(onClick = { saveName() }) {
-                    Text(getString(R.string.kaimux_music_name_save), color = Color.White)
+                    Text(getString(R.string.kaimux_music_name_save), color = Kaimux2026.TextMain)
                 }
             },
             dismissButton = {
@@ -2105,7 +2105,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(
                     text = track.displayTitle(),
-                    color = Color.White,
+                    color = Kaimux2026.TextMain,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -2134,7 +2134,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     contentDescription = getString(
                         if (mMiniPlaying) R.string.kaimux_music_pause else R.string.kaimux_music_play
                     ),
-                    tint = Color.White,
+                    tint = Kaimux2026.TextMain,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -2142,7 +2142,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_next),
                     contentDescription = getString(R.string.kaimux_music_next),
-                    tint = Color.White,
+                    tint = Kaimux2026.TextMain,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -2164,7 +2164,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             ) {
                 Text(
                     text = getString(R.string.kaimux_music_sources_title),
-                    color = Color.White,
+                    color = Kaimux2026.TextMain,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.semantics { heading() }
@@ -2211,7 +2211,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             Column(Modifier.weight(1f).padding(start = 16.dp)) {
                 Text(
                     text = provider.label(this@MusicActivity),
-                    color = Color.White,
+                    color = Kaimux2026.TextMain,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -2226,7 +2226,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_check),
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = Kaimux2026.TextMain,
                     modifier = Modifier.size(20.dp)
                 )
             } else {
@@ -2290,7 +2290,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(
                                             if (active) Color(0xFF2E6B4F)
-                                            else Color(0xFF3A3A40)
+                                            else Kaimux2026.Hairline
                                         )
                                         .toggleable(value = active, role = Role.Checkbox) {
                                             mTastes = if (active) mTastes - id
@@ -2301,7 +2301,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                                 ) {
                                     Text(
                                         text = tasteLabel(id),
-                                        color = Color.White,
+                                        color = Kaimux2026.TextMain,
                                         fontSize = 12.sp,
                                         maxLines = 1
                                     )

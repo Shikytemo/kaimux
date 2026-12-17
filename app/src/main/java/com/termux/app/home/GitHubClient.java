@@ -122,7 +122,7 @@ public final class GitHubClient {
     }
 
     public static void getReleases(Context context, String repo, Callback callback) {
-        request("GET", API + "/repos/" + repo + "/releases?per_page=5",
+        request("GET", API + "/repos/" + repo + "/releases?per_page=15",
             GitHubAuth.getToken(context), null, callback);
     }
 

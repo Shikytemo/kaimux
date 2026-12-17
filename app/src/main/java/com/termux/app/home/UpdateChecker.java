@@ -98,12 +98,32 @@ public final class UpdateChecker {
                     return;
                 }
                 JSONArray arr = (JSONArray) result;
+                // GitHub does not sort releases by publish time, so pick the
+                // non-draft release with an APK asset and the newest
+                // published_at instead of trusting index 0.
                 JSONObject release = null;
+                String newestPublished = "";
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject item = arr.optJSONObject(i);
-                    if (item != null && !item.optBoolean("draft", false)) {
+                    if (item == null || item.optBoolean("draft", false)) continue;
+                    JSONArray itemAssets = item.optJSONArray("assets");
+                    boolean hasApk = false;
+                    if (itemAssets != null) {
+                        for (int j = 0; j < itemAssets.length(); j++) {
+                            JSONObject asset = itemAssets.optJSONObject(j);
+                            if (asset != null
+                                    && asset.optString("name", "").endsWith(".apk")) {
+                                hasApk = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!hasApk) continue;
+                    String published = item.optString("published_at",
+                        item.optString("created_at", ""));
+                    if (release == null || published.compareTo(newestPublished) > 0) {
                         release = item;
-                        break;
+                        newestPublished = published;
                     }
                 }
                 if (release == null) {
@@ -145,9 +165,9 @@ public final class UpdateChecker {
 
                 boolean versionNewer = compareVersions(tag, installedVersion(context)) > 0;
                 boolean shaNewer = !remoteSha.isEmpty()
-                    && !"dev".equalsIgnoreCase(BuildConfig.KAIMUX_GIT_SHA)
-                    && !remoteSha.regionMatches(true, 0, BuildConfig.KAIMUX_GIT_SHA, 0,
-                        Math.min(remoteSha.length(), BuildConfig.KAIMUX_GIT_SHA.length()));
+                    && ("dev".equalsIgnoreCase(BuildConfig.KAIMUX_GIT_SHA)
+                        || !remoteSha.regionMatches(true, 0, BuildConfig.KAIMUX_GIT_SHA, 0,
+                        Math.min(remoteSha.length(), BuildConfig.KAIMUX_GIT_SHA.length())));
                 boolean newer = !bestApkUrl.isEmpty() && (versionNewer || shaNewer);
 
                 callback.onResult(new UpdateInfo(

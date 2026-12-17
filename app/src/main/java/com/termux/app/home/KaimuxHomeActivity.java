@@ -209,9 +209,16 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         super.onStop();
     }
 
+    private long mLastUpdateCheckMs;
+
     @Override
     protected void onResume() {
         super.onResume();
+        long nowMs = android.os.SystemClock.elapsedRealtime();
+        if (nowMs - mLastUpdateCheckMs > 60_000L) {
+            mLastUpdateCheckMs = nowMs;
+            checkUpdates(true);
+        }
         if (mBottomNav != null) mBottomNav.setActive(R.id.nav_home);
         refreshGreeting();
         refreshSessions();
