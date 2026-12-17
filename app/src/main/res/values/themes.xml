@@ -114,5 +114,19 @@
         <item name="colorTertiaryContainer">#2C2C2E</item>
         <item name="colorOnTertiaryContainer">#E8E8E8</item>
         <item name="android:colorAccent">#F2F2F2</item>
+        <item name="colorSurface">#1C1C1F</item>
+        <item name="colorOnSurface">#F2F2F2</item>
+        <item name="colorSurfaceVariant">#28282C</item>
+        <item name="colorOnSurfaceVariant">#AEAEB2</item>
+        <item name="colorOutline">#8E8E93</item>
+        <item name="colorOutlineVariant">#3A3A40</item>
+        <item name="colorSurfaceContainerLowest">#0B0B0D</item>
+        <item name="colorSurfaceContainerLow">#17171A</item>
+        <item name="colorSurfaceContainer">#1C1C1F</item>
+        <item name="colorSurfaceContainerHigh">#28282C</item>
+        <item name="colorSurfaceContainerHighest">#333338</item>
+        <item name="colorSurfaceDim">#101012</item>
+        <item name="colorSurfaceBright">#333338</item>
+        <item name="android:windowBackground">#101012</item>
     </style>
 </resources>

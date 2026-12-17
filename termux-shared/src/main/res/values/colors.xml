@@ -78,7 +78,7 @@
     <color name="termux_glass_surface_strong">#D1FFFFFF</color>
     <color name="termux_glass_key">#FFFFFFFF</color>
     <color name="termux_glass_input">#F7FFFFFF</color>
-    <color name="termux_glass_border">#332E6B4F</color>
+    <color name="termux_glass_border">#33000000</color>
     <color name="termux_glass_highlight">#80FFFFFF</color>
     <color name="termux_glass_scrim">#66000000</color>
 </resources>
