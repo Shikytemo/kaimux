@@ -85,6 +85,38 @@ public final class AgentTools {
                     args.optString("name"), args.optString("content"));
                 case "spawn_subagent": return spawnSubagent(args.optString("task"));
                 case "spawn_subagents": return spawnSubagents(args.optJSONArray("tasks"));
+                case "todo_write": return todoWrite(args.optJSONArray("items"));
+                case "todo_list": return todoList();
+                case "edit_file": return editFile(args.optString("path"),
+                    args.optString("old_text"), args.optString("new_text"),
+                    args.optBoolean("replace_all", false));
+                case "glob_files": return globFiles(args.optString("pattern"),
+                    args.optString("path"));
+                case "web_fetch": return webFetch(args.optString("url"));
+                case "web_search": return webSearch(args.optString("query"));
+                case "git_status": return runCommand("git status --short --branch",
+                    args.optString("cwd"), 30);
+                case "git_diff": return runCommand("git diff --stat && git diff | head -300",
+                    args.optString("cwd"), 30);
+                case "run_background": return runBackground(args.optString("command"),
+                    args.optString("cwd"));
+                case "check_background": return checkBackground(args.optInt("id", -1));
+                case "kill_background": return killBackground(args.optInt("id", -1));
+                case "undo_last_edit": return undoLastEdit();
+                case "clipboard_get": return clipboardGet();
+                case "clipboard_set": return clipboardSet(args.optString("text"));
+                case "notify": return notifyUser(args.optString("title"),
+                    args.optString("text"));
+                case "open_url": return openUrl(args.optString("url"));
+                case "device_info": return deviceInfo();
+                case "ask_user": return "PERTANYAAN_UNTUK_PENGGUNA: "
+                    + args.optString("question");
+                case "mcp_list_resources": return mcpListResources(args.optString("server"));
+                case "mcp_read_resource": return mcpReadResource(
+                    args.optString("server"), args.optString("uri"));
+                case "mcp_list_prompts": return mcpListPrompts(args.optString("server"));
+                case "mcp_get_prompt": return mcpGetPrompt(args.optString("server"),
+                    args.optString("name"), args.optJSONObject("arguments"));
                 case "mcp_list_servers": return mcpListServers();
                 case "mcp_list_tools": return mcpListTools(args.optString("server"));
                 case "mcp_call": return mcpCall(args.optString("server"),
@@ -275,6 +307,7 @@ public final class AgentTools {
         File file = resolve(path);
         File parent = file.getParentFile();
         if (parent != null && !parent.exists()) parent.mkdirs();
+        backup(file);
         byte[] bytes = (content == null ? "" : content).getBytes(StandardCharsets.UTF_8);
         if (append && file.isFile()) {
             try (OutputStream out = Files.newOutputStream(file.toPath(),
@@ -319,6 +352,266 @@ public final class AgentTools {
 
     private static String shellQuote(String text) {
         return "'" + text.replace("'", "'\\''") + "'";
+    }
+
+
+    // ---- Todo, edit, glob, web, background, Android, undo -------------------
+
+    private File agentHomeFile(String name) {
+        File dir = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent");
+        if (!dir.exists()) dir.mkdirs();
+        return new File(dir, name);
+    }
+
+    private String todoWrite(JSONArray items) throws Exception {
+        if (items == null) return "error: items kosong";
+        Files.write(agentHomeFile("todo.json").toPath(),
+            items.toString().getBytes(StandardCharsets.UTF_8));
+        return todoList();
+    }
+
+    private String todoList() {
+        try {
+            File file = agentHomeFile("todo.json");
+            if (!file.isFile()) return "(todo kosong)";
+            JSONArray items = new JSONArray(new String(
+                Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            StringBuilder out = new StringBuilder();
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item == null) {
+                    out.append("- [ ] ").append(items.optString(i)).append('\n');
+                } else {
+                    String status = item.optString("status", "pending");
+                    out.append("- [").append("done".equals(status) ? "x"
+                            : "doing".equals(status) ? "~" : " ").append("] ")
+                        .append(item.optString("text")).append('\n');
+                }
+            }
+            return out.toString().trim();
+        } catch (Exception e) {
+            return "error: " + e.getMessage();
+        }
+    }
+
+    private void backup(File file) {
+        try {
+            if (!file.isFile()) return;
+            File dir = agentHomeFile("checkpoints");
+            if (!dir.exists()) dir.mkdirs();
+            String stamp = System.currentTimeMillis() + "__"
+                + file.getAbsolutePath().replace('/', '_');
+            Files.copy(file.toPath(), new File(dir, stamp).toPath());
+            Files.write(agentHomeFile("last-edit.txt").toPath(),
+                (file.getAbsolutePath() + "\n" + stamp).getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String undoLastEdit() throws Exception {
+        File marker = agentHomeFile("last-edit.txt");
+        if (!marker.isFile()) return "error: belum ada edit yang bisa di-undo";
+        String[] lines = new String(Files.readAllBytes(marker.toPath()),
+            StandardCharsets.UTF_8).split("\n");
+        File target = new File(lines[0].trim());
+        File saved = new File(agentHomeFile("checkpoints"), lines[1].trim());
+        if (!saved.isFile()) return "error: checkpoint hilang";
+        Files.copy(saved.toPath(), target.toPath(),
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        return "di-undo: " + target.getAbsolutePath();
+    }
+
+    private String editFile(String path, String oldText, String newText,
+                            boolean replaceAll) throws Exception {
+        File file = resolve(path);
+        if (!file.isFile()) return "error: file tidak ada: " + file.getAbsolutePath();
+        if (oldText == null || oldText.isEmpty()) return "error: old_text kosong";
+        String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        int count = 0, at = 0;
+        while ((at = content.indexOf(oldText, at)) >= 0) { count++; at += oldText.length(); }
+        if (count == 0) return "error: old_text tidak ditemukan, baca file lagi";
+        if (count > 1 && !replaceAll) {
+            return "error: old_text muncul " + count + " kali, buat lebih spesifik "
+                + "atau replace_all=true";
+        }
+        backup(file);
+        String updated = replaceAll ? content.replace(oldText, newText == null ? "" : newText)
+            : content.replaceFirst(java.util.regex.Pattern.quote(oldText),
+                java.util.regex.Matcher.quoteReplacement(newText == null ? "" : newText));
+        Files.write(file.toPath(), updated.getBytes(StandardCharsets.UTF_8));
+        return "edit ok (" + count + " lokasi) di " + file.getAbsolutePath()
+            + ". Undo tersedia via undo_last_edit.";
+    }
+
+    private String globFiles(String pattern, String path) throws Exception {
+        if (pattern == null || pattern.trim().isEmpty()) return "error: pattern kosong";
+        File dir = resolve(path);
+        return runCommand("find " + shellQuote(dir.getAbsolutePath())
+            + " -name " + shellQuote(pattern.trim())
+            + " -not -path '*/.git/*' 2>/dev/null | head -100", null, 30);
+    }
+
+    private String webFetch(String url) throws Exception {
+        if (url == null || !url.startsWith("https://")) {
+            return "error: hanya URL https yang boleh diambil";
+        }
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(30000);
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) KaimuxAgent");
+        try {
+            int code = connection.getResponseCode();
+            String text = readStream(code >= 200 && code < 300
+                ? connection.getInputStream() : connection.getErrorStream());
+            String clean = text.replaceAll("(?is)<script.*?</script>", " ")
+                .replaceAll("(?is)<style.*?</style>", " ")
+                .replaceAll("<[^>]+>", " ")
+                .replaceAll("&nbsp;", " ").replaceAll("&amp;", "&")
+                .replaceAll("\\s+", " ").trim();
+            return "HTTP " + code + " " + url + "\n" + cap(clean);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private String webSearch(String query) throws Exception {
+        if (query == null || query.trim().isEmpty()) return "error: query kosong";
+        String encoded = java.net.URLEncoder.encode(query.trim(), "UTF-8");
+        return webFetch("https://html.duckduckgo.com/html/?q=" + encoded);
+    }
+
+    private static final java.util.Map<Integer, Process> BACKGROUND =
+        new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<Integer, StringBuilder> BACKGROUND_OUT =
+        new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.atomic.AtomicInteger BACKGROUND_ID =
+        new java.util.concurrent.atomic.AtomicInteger(1);
+
+    private String runBackground(String command, String cwd) throws Exception {
+        if (command == null || command.trim().isEmpty()) return "error: command kosong";
+        String blocked = blockedReason(command);
+        if (blocked != null) return blocked;
+        Process process = shell(command, resolve(cwd)).start();
+        int id = BACKGROUND_ID.getAndIncrement();
+        StringBuilder out = new StringBuilder();
+        BACKGROUND.put(id, process);
+        BACKGROUND_OUT.put(id, out);
+        Thread reader = new Thread(() -> {
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(
+                    process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    synchronized (out) {
+                        if (out.length() < MAX_OUTPUT_CHARS * 2) out.append(line).append('\n');
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        });
+        reader.setDaemon(true);
+        reader.start();
+        return "background id=" + id + " jalan. Cek dengan check_background.";
+    }
+
+    private String checkBackground(int id) {
+        Process process = BACKGROUND.get(id);
+        if (process == null) return "error: id background tidak ada: " + id;
+        StringBuilder out = BACKGROUND_OUT.get(id);
+        return (process.isAlive() ? "masih jalan" : "selesai exit=" + process.exitValue())
+            + "\n" + cap(out == null ? "" : out.toString().trim());
+    }
+
+    private String killBackground(int id) {
+        Process process = BACKGROUND.remove(id);
+        if (process == null) return "error: id background tidak ada: " + id;
+        process.destroyForcibly();
+        return "background " + id + " dimatikan";
+    }
+
+    private String clipboardGet() {
+        android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+            mContext.getSystemService(Context.CLIPBOARD_SERVICE);
+        android.content.ClipData clip = clipboard.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) return "(clipboard kosong)";
+        CharSequence text = clip.getItemAt(0).coerceToText(mContext);
+        return cap(text == null ? "" : text.toString());
+    }
+
+    private String clipboardSet(String text) {
+        android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+            mContext.getSystemService(Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+            "kaimux-agent", text == null ? "" : text));
+        return "clipboard terisi";
+    }
+
+    private String notifyUser(String title, String text) {
+        android.app.NotificationManager manager = (android.app.NotificationManager)
+            mContext.getSystemService(Context.NOTIFICATION_SERVICE);
+        String channel = "kaimux-agent";
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(new android.app.NotificationChannel(
+                channel, "Agnes Agent", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+        }
+        android.app.Notification notification =
+            new android.app.Notification.Builder(mContext, channel)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title == null || title.isEmpty() ? "Agnes" : title)
+                .setContentText(text == null ? "" : text)
+                .setAutoCancel(true)
+                .build();
+        manager.notify((int) (System.currentTimeMillis() % 100000), notification);
+        return "notifikasi terkirim";
+    }
+
+    private String openUrl(String url) {
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
+            return "error: URL tidak valid";
+        }
+        android.content.Intent intent = new android.content.Intent(
+            android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        mContext.startActivity(intent);
+        return "dibuka: " + url;
+    }
+
+    private String deviceInfo() {
+        android.app.ActivityManager activity = (android.app.ActivityManager)
+            mContext.getSystemService(Context.ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo memory =
+            new android.app.ActivityManager.MemoryInfo();
+        activity.getMemoryInfo(memory);
+        File home = new File(TermuxConstants.TERMUX_HOME_DIR_PATH);
+        return "Android " + android.os.Build.VERSION.RELEASE
+            + " (" + android.os.Build.MODEL + ")\nRAM bebas: "
+            + (memory.availMem / 1048576) + " MB / " + (memory.totalMem / 1048576)
+            + " MB\nStorage home bebas: " + (home.getFreeSpace() / 1048576) + " MB";
+    }
+
+    private String mcpListResources(String server) throws Exception {
+        JSONObject result = mcpRequest(mcpServer(server), "resources/list", new JSONObject());
+        return cap(result.toString());
+    }
+
+    private String mcpReadResource(String server, String uri) throws Exception {
+        JSONObject params = new JSONObject();
+        params.put("uri", uri == null ? "" : uri);
+        JSONObject result = mcpRequest(mcpServer(server), "resources/read", params);
+        return cap(result.toString());
+    }
+
+    private String mcpListPrompts(String server) throws Exception {
+        JSONObject result = mcpRequest(mcpServer(server), "prompts/list", new JSONObject());
+        return cap(result.toString());
+    }
+
+    private String mcpGetPrompt(String server, String name, JSONObject arguments)
+            throws Exception {
+        JSONObject params = new JSONObject();
+        params.put("name", name == null ? "" : name);
+        params.put("arguments", arguments != null ? arguments : new JSONObject());
+        JSONObject result = mcpRequest(mcpServer(server), "prompts/get", params);
+        return cap(result.toString());
     }
 
     // ---- Skills -------------------------------------------------------------

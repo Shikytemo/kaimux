@@ -791,6 +791,7 @@
     <string name="kaimux_ai_error_update_key">Perbarui key</string>
     <string name="kaimux_ai_error_detail">Detail</string>
     <string name="kaimux_ai_mode_agent_id">Agent</string>
+    <string name="kaimux_ai_mode_plan_id">Plan</string>
     <string name="kaimux_ai_panel_history">Riwayat obrolan</string>
     <string name="kaimux_ai_panel_memory">Ingatan Agnes</string>
     <string name="kaimux_ai_panel_skills">Skills</string>

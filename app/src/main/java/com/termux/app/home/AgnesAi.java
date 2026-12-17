@@ -389,6 +389,24 @@ public final class AgnesAi {
     }
 
     private static String postChat(Context context, JSONObject body) throws Exception {
+        Exception last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                return postChatOnce(context, body);
+            } catch (Exception e) {
+                last = e;
+                String message = String.valueOf(e.getMessage());
+                boolean retryable = message.contains("HTTP 429")
+                    || message.contains("HTTP 500") || message.contains("HTTP 502")
+                    || message.contains("HTTP 503") || message.contains("timeout");
+                if (!retryable || attempt == 2) throw e;
+                Thread.sleep(1000L << attempt);
+            }
+        }
+        throw last;
+    }
+
+    private static String postChatOnce(Context context, JSONObject body) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(
             baseUrl(context) + "/chat/completions").openConnection();
         connection.setConnectTimeout(10000);

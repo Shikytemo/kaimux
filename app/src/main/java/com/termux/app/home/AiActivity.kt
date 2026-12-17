@@ -121,6 +121,8 @@ class AiActivity : AppCompatActivity() {
     private var mDrawerOpen by mutableStateOf(false)
     private var mAttachMenu by mutableStateOf(false)
     private var mModelDraft by mutableStateOf("")
+    private var mApproval by mutableStateOf<Pair<String, String>?>(null)
+    @Volatile private var mApprovalResult: Boolean? = null
     private var mBaseDraft by mutableStateOf("")
 
     private val mAttachLauncher = registerForActivityResult(
@@ -155,7 +157,7 @@ class AiActivity : AppCompatActivity() {
         }
     }
 
-    private val modes = listOf("agent", "chat", "terminal", "error", "summary", "translate")
+    private val modes = listOf("agent", "plan", "chat", "terminal", "error", "summary", "translate")
     private var mTermuxService: TermuxService? = null
     private val mServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -193,6 +195,16 @@ class AiActivity : AppCompatActivity() {
                 .map { Message(if (it.role == "user") Kind.USER else Kind.ASSISTANT, it.text) }
         }
         mConfigured = AgnesAi.isConfigured(this)
+        AgnesAgent.approvalHandler = AgnesAgent.ApprovalHandler { tool, args ->
+            mApprovalResult = null
+            mMain.post { mApproval = tool to args }
+            val deadline = System.currentTimeMillis() + 120000
+            while (mApprovalResult == null && System.currentTimeMillis() < deadline) {
+                Thread.sleep(200)
+            }
+            mMain.post { mApproval = null }
+            mApprovalResult == true
+        }
         bindService(
             Intent(this, TermuxService::class.java),
             mServiceConnection, Context.BIND_AUTO_CREATE
@@ -208,6 +220,7 @@ class AiActivity : AppCompatActivity() {
     private fun modeLabel(mode: String): String = getString(
         when (mode) {
             "agent" -> R.string.kaimux_ai_mode_agent_id
+            "plan" -> R.string.kaimux_ai_mode_plan_id
             "terminal" -> R.string.kaimux_ai_mode_terminal_id
             "error" -> R.string.kaimux_ai_mode_error_id
             "summary" -> R.string.kaimux_ai_mode_summary_id
@@ -233,6 +246,15 @@ class AiActivity : AppCompatActivity() {
     private fun send() {
         val prompt = mInput.trim()
         if (prompt.isEmpty() || mSending) return
+        when (prompt.lowercase()) {
+            "/new" -> { mInput = ""; newChat(); return }
+            "/memory" -> { mInput = ""; mPanel = "memory"; return }
+            "/skills" -> { mInput = ""; mPanel = "skills"; return }
+            "/mcp" -> { mInput = ""; mPanel = "mcp"; return }
+            "/settings" -> { mInput = ""; mPanel = "settings"; return }
+            "/plan" -> { mInput = ""; mMode = "plan"; return }
+            "/agent" -> { mInput = ""; mMode = "agent"; return }
+        }
         if (!AgnesAi.isConfigured(this)) {
             mConfigured = false
             return
@@ -244,7 +266,8 @@ class AiActivity : AppCompatActivity() {
         val history = mMessages.filter { it.kind != Kind.STEP }.map { it.text }
         mMessages = mMessages + Message(Kind.USER, prompt)
         val system = systemPrompt()
-        val agentMode = mMode == "agent"
+        val agentMode = mMode == "agent" || mMode == "plan"
+        AgnesAgent.planMode = mMode == "plan"
         mExecutor.execute {
             val reply = try {
                 if (agentMode) {
@@ -350,6 +373,23 @@ class AiActivity : AppCompatActivity() {
             if (mDrawerOpen) Drawer()
             mPanel?.let { Panel(it) }
             if (mAttachMenu && mPanel == null) AttachMenu()
+            mApproval?.let { (tool, args) ->
+                AlertDialog(
+                    onDismissRequest = { mApprovalResult = false },
+                    containerColor = surface,
+                    title = { Text("Izinkan Agnes?", color = textMain) },
+                    text = {
+                        Text("Tool berisiko: $tool\n$args", color = textDim,
+                            fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { mApprovalResult = true }) { Text("Izinkan") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { mApprovalResult = false }) { Text("Tolak") }
+                    }
+                )
+            }
             }
         }
     }

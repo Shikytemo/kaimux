@@ -31,6 +31,22 @@ public final class AgnesAgent {
 
     /** Set from the UI stop button; checked between steps. */
     public static volatile boolean cancelRequested = false;
+    /** Plan mode: read-only tools only, finish with a written plan. */
+    public static volatile boolean planMode = false;
+
+    public interface ApprovalHandler {
+        boolean approve(String tool, String args);
+    }
+    public static volatile ApprovalHandler approvalHandler = null;
+
+    private static final java.util.Set<String> READ_ONLY = new java.util.HashSet<>(
+        java.util.Arrays.asList("list_sessions", "read_terminal", "read_file", "list_dir",
+            "search_files", "glob_files", "git_status", "git_diff", "web_fetch",
+            "web_search", "memory_list", "skill_list", "skill_read", "todo_list",
+            "device_info", "mcp_list_servers", "mcp_list_tools", "check_background"));
+    private static final java.util.Set<String> RISKY = new java.util.HashSet<>(
+        java.util.Arrays.asList("close_session", "kill_background", "memory_delete",
+            "undo_last_edit"));
 
     private AgnesAgent() {}
 
@@ -65,9 +81,26 @@ public final class AgnesAgent {
             + "dengan konteks sendiri\n"
             + "- spawn_subagents {tasks:[...]} sampai 3 sub-agent paralel untuk "
             + "tugas yang tidak saling tergantung\n"
+            + "- todo_write {items:[{text,status}]} / todo_list {} rencana kerja, "
+            + "update status pending/doing/done\n"
+            + "- edit_file {path, old_text, new_text, replace_all} edit presisi "
+            + "(checkpoint otomatis, undo_last_edit untuk batalkan)\n"
+            + "- glob_files {pattern, path} cari file pola nama\n"
+            + "- web_search {query} / web_fetch {url} internet (https saja)\n"
+            + "- git_status {cwd} / git_diff {cwd}\n"
+            + "- run_background {command, cwd} / check_background {id} / "
+            + "kill_background {id} proses lama\n"
+            + "- clipboard_get {} / clipboard_set {text} / notify {title, text} / "
+            + "open_url {url} / device_info {}\n"
+            + "- ask_user {question} berhenti dan tanya pengguna\n"
+            + "- mcp_list_resources / mcp_read_resource / mcp_list_prompts / "
+            + "mcp_get_prompt\n"
             + "- mcp_list_servers {} / mcp_list_tools {server} / "
             + "mcp_call {server, tool, arguments} server MCP dari ~/.kaimux-agent/mcp.json\n\n"
-            + "ATURAN: kerjakan sampai tuntas, jangan berhenti di rencana. Verifikasi "
+            + (planMode ? "MODE PLAN: hanya tool baca yang boleh. Akhiri dengan "
+                + "rencana tertulis langkah demi langkah, jangan mengubah apa pun.\n" : "")
+            + "ATURAN: buat todo dulu untuk tugas multi-langkah, update statusnya. "
+            + "Kumpulkan bukti dulu, bertindak, lalu verifikasi. Kerjakan sampai tuntas. "
             + "hasil dengan tool sebelum bilang selesai. Path relatif dari home. "
             + "Jangan menebak isi file/terminal, baca dulu. Simpan fakta penting "
             + "tentang pengguna/proyek ke memory_save. Jawaban akhir Bahasa Indonesia "
@@ -75,7 +108,69 @@ public final class AgnesAgent {
             + "Jangan pernah menampilkan API key/token pengguna.\n\n"
             + "INGATAN JANGKA PANJANG:\n" + AgentMemory.listFacts(context)
             + "\n\nSKILL TERSEDIA:\n"
-            + new AgentTools(context, null).skillList();
+            + new AgentTools(context, null).skillList()
+            + projectInstructions();
+    }
+
+    /** AGENTS.md / CLAUDE.md in home, loaded like real coding agents do. */
+    private static String projectInstructions() {
+        for (String name : new String[]{"AGENTS.md", "CLAUDE.md", "GEMINI.md"}) {
+            try {
+                java.io.File file = new java.io.File(
+                    TermuxConstants.TERMUX_HOME_DIR_PATH, name);
+                if (file.isFile() && file.length() < 32768) {
+                    return "\n\nINSTRUKSI PROYEK (" + name + "):\n" + new String(
+                        java.nio.file.Files.readAllBytes(file.toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return "";
+    }
+
+    private static void audit(Context context, String line) {
+        try {
+            java.io.File dir = new java.io.File(
+                TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent");
+            if (!dir.exists()) dir.mkdirs();
+            java.io.File log = new java.io.File(dir, "audit.log");
+            String entry = new java.util.Date() + " " + line + "\n";
+            java.nio.file.Files.write(log.toPath(),
+                entry.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                java.nio.file.StandardOpenOption.CREATE,
+                java.nio.file.StandardOpenOption.APPEND);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Hooks from ~/.kaimux-agent/hooks.json {"pre_tool":"cmd","post_tool":"cmd"}. */
+    private static void runHook(String phase, String tool) {
+        try {
+            java.io.File file = new java.io.File(
+                TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent/hooks.json");
+            if (!file.isFile()) return;
+            JSONObject hooks = new JSONObject(new String(
+                java.nio.file.Files.readAllBytes(file.toPath()),
+                java.nio.charset.StandardCharsets.UTF_8));
+            String command = hooks.optString(phase + "_tool");
+            if (command.isEmpty()) return;
+            ProcessBuilder builder = new ProcessBuilder("/system/bin/sh", "-c", command);
+            builder.environment().put("KAIMUX_TOOL", tool);
+            builder.environment().put("KAIMUX_PHASE", phase);
+            builder.redirectErrorStream(true);
+            Process process = builder.start();
+            process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static boolean isRisky(String tool, JSONObject args) {
+        if (RISKY.contains(tool)) return true;
+        String text = args == null ? "" : args.toString().toLowerCase();
+        return text.contains("rm -") || text.contains("pkg uninstall")
+            || text.contains("git push") || text.contains("chmod")
+            || text.contains("curl") && text.contains("| sh");
     }
 
     /**
@@ -108,6 +203,9 @@ public final class AgnesAgent {
 
         if (depth == 0) cancelRequested = false;
         String finalAnswer = null;
+        String lastCall = "";
+        int repeatCount = 0;
+        audit(context, "run depth=" + depth + " prompt=" + prompt.replace('\n', ' '));
         for (int step = 0; step < MAX_STEPS; step++) {
             if (cancelRequested) {
                 finalAnswer = "Dihentikan. Bilang \"lanjut\" kalau mau diteruskan.";
@@ -126,8 +224,35 @@ public final class AgnesAgent {
             }
             String tool = action.optString("tool");
             JSONObject args = action.optJSONObject("args");
+            String callKey = tool + (args == null ? "" : args.toString());
+            repeatCount = callKey.equals(lastCall) ? repeatCount + 1 : 0;
+            lastCall = callKey;
+            if (repeatCount >= 2) {
+                finalAnswer = "Aku berhenti karena mengulang langkah yang sama "
+                    + "tanpa kemajuan. Coba beri arahan lain.";
+                break;
+            }
             if (listener != null) listener.onStep("⚙ " + tool + " " + summarizeArgs(args));
-            String observation = tools.execute(tool, args);
+            String observation;
+            if (planMode && depth == 0 && !READ_ONLY.contains(tool)) {
+                observation = "error: mode plan, tool " + tool
+                    + " dilarang. Selesaikan dengan rencana tertulis.";
+            } else if (depth == 0 && approvalHandler != null && isRisky(tool, args)
+                    && !approvalHandler.approve(tool, summarizeArgs(args))) {
+                observation = "error: pengguna menolak " + tool;
+            } else {
+                runHook("pre", tool);
+                observation = tools.execute(tool, args);
+                runHook("post", tool);
+            }
+            audit(context, "tool " + tool + " -> "
+                + observation.substring(0, Math.min(120, observation.length()))
+                    .replace('\n', ' '));
+            if (observation.startsWith("PERTANYAAN_UNTUK_PENGGUNA:")) {
+                finalAnswer = observation.substring(
+                    "PERTANYAAN_UNTUK_PENGGUNA:".length()).trim();
+                break;
+            }
             if (listener != null) listener.onStep("↳ " + firstLine(observation));
             messages.put(message("assistant", action.toString()));
             messages.put(message("user",
