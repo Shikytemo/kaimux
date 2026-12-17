@@ -545,6 +545,7 @@
         <item quantity="one">Antrean · %1$d lagu</item>
         <item quantity="other">Antrean · %1$d lagu</item>
     </plurals>
+    <string name="kaimux_music_queue_empty">Antrean kosong. Putar lagu, antreannya muncul di sini.</string>
     <string name="kaimux_music_lyrics">Lirik</string>
     <string name="kaimux_music_lyrics_title">Lirik</string>
     <string name="kaimux_music_lyrics_none">Lirik lagu ini tidak ditemukan, online maupun di perangkat ini.</string>

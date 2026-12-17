@@ -1516,14 +1516,16 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     MusicFavorites.toggle(this@MusicActivity, track)
                     if (mCollection == "loved") showCollection() else mLoveTick++
                 },
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(48.dp).semantics { selected = loved }
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_kaimux_heart),
+                    painterResource(
+                        if (loved) R.drawable.ic_kaimux_heart_filled else R.drawable.ic_kaimux_heart
+                    ),
                     contentDescription = getString(
                         if (loved) R.string.kaimux_music_unlove else R.string.kaimux_music_love
                     ),
-                    tint = if (loved) Color.White else Color(0xFFA1A1AA),
+                    tint = if (loved) Color(0xFFF87171) else Color(0xFFA1A1AA),
                     modifier = Modifier.size(20.dp)
                 )
             }

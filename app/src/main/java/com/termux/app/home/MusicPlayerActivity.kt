@@ -653,7 +653,8 @@ class MusicPlayerActivity : AppCompatActivity() {
                         val track = mService?.currentTrack
                         val loved = track != null && MusicFavorites.isLoved(this@MusicPlayerActivity, track)
                         CircleAction(
-                            icon = R.drawable.ic_kaimux_heart,
+                            icon = if (loved) R.drawable.ic_kaimux_heart_filled
+                            else R.drawable.ic_kaimux_heart,
                             description = getString(
                                 if (loved) R.string.kaimux_music_unlove else R.string.kaimux_music_love
                             ),
@@ -973,6 +974,14 @@ class MusicPlayerActivity : AppCompatActivity() {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
                 )
+                if (mQueueTracks.isEmpty()) {
+                    Text(
+                        text = getString(R.string.kaimux_music_queue_empty),
+                        color = Color(0xFFA1A1AA),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
+                    )
+                }
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                     itemsIndexed(mQueueTracks) { index, track ->
                         val isCurrent = index == mQueueCurrent
