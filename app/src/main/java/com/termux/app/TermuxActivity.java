@@ -89,6 +89,7 @@ import java.util.List;
  * about memory leaks.
  */
 public final class TermuxActivity extends AppCompatActivity implements ServiceConnection {
+    public static final String EXTRA_QUICK_COMMAND = "com.termux.app.EXTRA_QUICK_COMMAND";
 
     /**
      * The connection to the {@link TermuxService}. Requested in {@link #onCreate(Bundle)} with a call to
@@ -459,6 +460,30 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         // Update the {@link TerminalSession} and {@link TerminalEmulator} clients.
         mTermuxService.setTermuxTerminalSessionClient(mTermuxTerminalSessionActivityClient);
+
+        if (intent != null) {
+            final String quickCmd = intent.getStringExtra(EXTRA_QUICK_COMMAND);
+            if (quickCmd != null && !quickCmd.isEmpty() && mTerminalView != null) {
+                mTerminalView.post(() -> {
+                    TerminalSession s = getCurrentSession();
+                    if (s != null) s.write(quickCmd + "\n");
+                });
+            }
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null) {
+            final String quickCmd = intent.getStringExtra(EXTRA_QUICK_COMMAND);
+            if (quickCmd != null && !quickCmd.isEmpty() && mTerminalView != null) {
+                mTerminalView.post(() -> {
+                    TerminalSession s = getCurrentSession();
+                    if (s != null) s.write(quickCmd + "\n");
+                });
+            }
+        }
     }
 
     @Override

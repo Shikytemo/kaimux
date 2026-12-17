@@ -136,10 +136,10 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         refreshGreeting();
 
         mOpenTerminal.setOnClickListener(v -> openTerminal());
-        findViewById(R.id.home_cmd_pkg).setOnClickListener(v -> openTerminalWithCommand("pkg update && pkg upgrade"));
+        findViewById(R.id.home_cmd_pkg).setOnClickListener(v -> confirmAndRunCommand("pkg update && pkg upgrade"));
         findViewById(R.id.home_cmd_git).setOnClickListener(v -> openTerminalWithCommand("git status"));
         findViewById(R.id.home_cmd_ls).setOnClickListener(v -> openTerminalWithCommand("ls -la"));
-        findViewById(R.id.home_cmd_htop).setOnClickListener(v -> openTerminalWithCommand("htop"));
+        findViewById(R.id.home_cmd_df).setOnClickListener(v -> openTerminalWithCommand("df -h"));
         findViewById(R.id.home_ai).setOnClickListener(v ->
             startActivity(new android.content.Intent(this, AiActivity.class)));
         findViewById(R.id.home_tile_music).setOnClickListener(v -> openMusic());
@@ -270,15 +270,19 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         startActivity(new Intent(this, TermuxActivity.class));
     }
 
+    private void confirmAndRunCommand(String command) {
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Jalankan perintah?")
+            .setMessage(command)
+            .setPositiveButton("Jalankan", (d, w) -> openTerminalWithCommand(command))
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
+    }
+
     private void openTerminalWithCommand(String command) {
-        android.content.ClipboardManager cm =
-            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        if (cm != null) {
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("kaimux_cmd", command));
-            android.widget.Toast.makeText(this,
-                "Disalin: " + command, android.widget.Toast.LENGTH_SHORT).show();
-        }
-        openTerminal();
+        Intent intent = new Intent(this, TermuxActivity.class);
+        intent.putExtra(TermuxActivity.EXTRA_QUICK_COMMAND, command);
+        startActivity(intent);
     }
 
     private void openMusic() {
