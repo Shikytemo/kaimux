@@ -238,6 +238,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         super.onCreate(savedInstanceState);
 
+        com.termux.app.home.Kaimux2026.INSTANCE.applyGlassOverlay(this);
         setContentView(R.layout.activity_termux);
 
         // Load termux shared preferences
