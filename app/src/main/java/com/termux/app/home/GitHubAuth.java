@@ -69,7 +69,12 @@ public final class GitHubAuth {
             name = name.replaceAll("\\p{Cc}", " ").replaceAll("\\s+", " ").trim();
             if (name.length() > 60) name = name.substring(0, 60).trim();
         }
-        return TextUtils.isEmpty(name) ? getLogin(context) : name;
+        // GitHub returns JSON null for an unset profile name, which
+        // optString stored as the literal text "null".
+        if (name == null || name.isEmpty() || "null".equalsIgnoreCase(name)) {
+            return getLogin(context);
+        }
+        return name;
     }
 
     public static String getAvatarUrl(Context context) {
@@ -98,7 +103,7 @@ public final class GitHubAuth {
      */
     public static String save(Context context, String token, JSONObject user) {
         String login = user.optString("login", "");
-        String name = user.optString("name", "");
+        String name = user.isNull("name") ? "" : user.optString("name", "");
         String avatar = user.optString("avatar_url", "");
         int repos = user.optInt("public_repos", 0);
         int followers = user.optInt("followers", 0);

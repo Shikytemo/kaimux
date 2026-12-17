@@ -29,6 +29,7 @@ public class TermuxApplication extends Application {
         // palettes replaced the brand colour on every device. See DESIGN.md.
 
         Context context = getApplicationContext();
+        com.termux.app.home.Kaimux2026.INSTANCE.init(context);
 
 
         // Set crash handler for the app

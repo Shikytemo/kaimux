@@ -39,6 +39,20 @@ import com.termux.R
  */
 object Kaimux2026 {
 
+    /** Theme choice: false = default emerald, true = full glass (no green). */
+    @Volatile var glassTheme: Boolean = false
+
+    fun init(context: android.content.Context) {
+        glassTheme = context.getSharedPreferences("kaimux_theme", 0)
+            .getBoolean("glass", false)
+    }
+
+    fun setGlassTheme(context: android.content.Context, glass: Boolean) {
+        glassTheme = glass
+        context.getSharedPreferences("kaimux_theme", 0).edit()
+            .putBoolean("glass", glass).apply()
+    }
+
     val Sans = FontFamily(
         Font(R.font.jakarta_regular, FontWeight.Normal),
         Font(R.font.jakarta_medium, FontWeight.Medium),
@@ -60,20 +74,20 @@ object Kaimux2026 {
     val SurfaceHighest = Color(0xFF323533)
     val SurfaceGlassTop = Color(0xB31D201E)
     val SurfaceGlassBottom = Color(0x88111412)
-    val SpecularBorder = Color(0x40B1F2CA)
+    val SpecularBorder get() = if (glassTheme) Color(0x40FFFFFF) else Color(0x40B1F2CA)
     val Hairline = Color(0xFF404942)
     val Outline = Color(0xFF8A938B)
-    val Accent = Color(0xFFB1F2CA)
-    val AccentContainer = Color(0xFF96D5AF)
-    val AccentDeep = Color(0xFF0E5137)
-    val OnAccentDeep = Color(0xFF84C2A1)
-    val AccentGlow = Color(0x38B1F2CA)
+    val Accent get() = if (glassTheme) Color(0xFFF2F2F2) else Color(0xFFB1F2CA)
+    val AccentContainer get() = if (glassTheme) Color(0xFFD9D9D9) else Color(0xFF96D5AF)
+    val AccentDeep get() = if (glassTheme) Color(0xFF3A3A3C) else Color(0xFF0E5137)
+    val OnAccentDeep get() = if (glassTheme) Color(0xFFE8E8E8) else Color(0xFF84C2A1)
+    val AccentGlow get() = if (glassTheme) Color(0x38FFFFFF) else Color(0x38B1F2CA)
     val TextMain = Color(0xFFE1E3DF)
     val TextDim = Color(0xFFC0C9C0)
     val Danger = Color(0xFFFFB4AB)
     val DangerBg = Color(0xFF93000A)
 
-    val ColorScheme = darkColorScheme(
+    val ColorScheme get() = darkColorScheme(
         primary = Accent,
         onPrimary = Color(0xFF003923),
         primaryContainer = AccentDeep,
