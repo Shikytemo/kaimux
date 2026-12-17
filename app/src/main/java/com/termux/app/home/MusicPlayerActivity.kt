@@ -484,7 +484,8 @@ class MusicPlayerActivity : AppCompatActivity() {
                 surfaceVariant = Color(0xFF1A1A1D),
                 onSurfaceVariant = Color(0xFFA1A1AA),
                 outline = Color(0xFFA1A1AA)
-            )
+            ),
+            typography = Kaimux2026.Typography
         ) {
             Box(Modifier.fillMaxSize().background(Color(0xFF070708))) {
                 // ambient backdrop: the artwork itself, blurred where the platform allows

@@ -1043,7 +1043,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 surfaceVariant = Color(0xFF1A1A1A),
                 onBackground = Color.White,
                 onSurface = Color.White
-            )
+            ),
+            typography = Kaimux2026.Typography
         ) {
             Box(
                 Modifier.fillMaxSize().background(

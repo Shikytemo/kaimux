@@ -102,13 +102,13 @@ class GitHubRepoActivity : AppCompatActivity() {
     private var mReleases by mutableStateOf<List<JSONObject>>(emptyList())
     private var mShowBranches by mutableStateOf(false)
 
-    private val bg = Color(0xFF0B0D0C)
-    private val surface = Color(0xFF151917)
-    private val surfaceHigh = Color(0xFF1E2420)
-    private val hairline = Color(0x1FFFFFFF)
-    private val accent = Color(0xFF96D5AF)
-    private val textMain = Color(0xFFF2F4F2)
-    private val textDim = Color(0xFFA7AEA9)
+    private val bg = Kaimux2026.Bg
+    private val surface = Kaimux2026.Surface
+    private val surfaceHigh = Kaimux2026.SurfaceHigh
+    private val hairline = Kaimux2026.Hairline
+    private val accent = Kaimux2026.Accent
+    private val textMain = Kaimux2026.TextMain
+    private val textDim = Kaimux2026.TextDim
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -296,11 +296,11 @@ class GitHubRepoActivity : AppCompatActivity() {
             loadTab(mTab)
         }
         MaterialTheme(
-            colorScheme = darkColorScheme(
-                primary = accent, background = bg, surface = surface, onSurface = textMain
-            )
+            colorScheme = Kaimux2026.ColorScheme,
+            typography = Kaimux2026.Typography
         ) {
-            Box(Modifier.fillMaxSize().background(bg)) {
+            Box(Modifier.fillMaxSize()) {
+                Kaimux2026.AmbientBackdrop()
                 Column(Modifier.fillMaxSize()) {
                     // Header
                     Row(

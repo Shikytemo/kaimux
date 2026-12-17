@@ -15,10 +15,14 @@
          the music screens keep their own dark theme below. -->
     <style name="Theme.TermuxApp.DayNight.DarkActionBar" parent="Theme.BaseActivity.DayNight.DarkActionBar">
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+        <item name="android:fontFamily">@font/kaimux_sans</item>
+        <item name="fontFamily">@font/kaimux_sans</item>
     </style>
     <!-- TermuxApp DayNight NoActionBar theme. -->
     <style name="Theme.TermuxApp.DayNight.NoActionBar" parent="Theme.BaseActivity.DayNight.NoActionBar">
         <item name="preferenceTheme">@style/PreferenceThemeOverlay</item>
+        <item name="android:fontFamily">@font/kaimux_sans</item>
+        <item name="fontFamily">@font/kaimux_sans</item>
     </style>
 
 

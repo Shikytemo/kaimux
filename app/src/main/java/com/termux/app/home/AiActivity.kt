@@ -486,23 +486,23 @@ class AiActivity : AppCompatActivity() {
         Toast.makeText(this, R.string.kaimux_ai_copied, Toast.LENGTH_SHORT).show()
     }
 
-    // ---- Palette -----------------------------------------------------------
-    private val bg = Color(0xFF0B0D0C)
-    private val surface = Color(0xFF171A18)
-    private val surfaceHigh = Color(0xFF20241F)
-    private val hairline = Color(0x1FFFFFFF)
-    private val accent = Color(0xFF96D5AF)
-    private val textMain = Color(0xFFF2F4F2)
-    private val textDim = Color(0xFFA7AEA9)
+    // ---- Palette (Kaimux 2026) ---------------------------------------------
+    private val bg = Kaimux2026.Bg
+    private val surface = Kaimux2026.Surface
+    private val surfaceHigh = Kaimux2026.SurfaceHigh
+    private val hairline = Kaimux2026.Hairline
+    private val accent = Kaimux2026.Accent
+    private val textMain = Kaimux2026.TextMain
+    private val textDim = Kaimux2026.TextDim
 
     @Composable
     private fun AiScreen() {
         MaterialTheme(
-            colorScheme = darkColorScheme(
-                primary = accent, background = bg, surface = surface, onSurface = textMain
-            )
+            colorScheme = Kaimux2026.ColorScheme,
+            typography = Kaimux2026.Typography
         ) {
-            Box(Modifier.fillMaxSize().background(bg)) {
+            Box(Modifier.fillMaxSize()) {
+            Kaimux2026.AmbientBackdrop()
             Column(Modifier.fillMaxSize()) {
                 TopBar()
                 ModeChips()
@@ -711,9 +711,9 @@ class AiActivity : AppCompatActivity() {
                 val prompt = getString(suggestion.textRes)
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                        .springPress()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(surface)
-                        .border(1.dp, hairline, RoundedCornerShape(18.dp))
+                        .kaimuxGlass(RoundedCornerShape(18.dp))
                         .clickable(role = Role.Button) {
                             mMode = "agent"
                             mInput = prompt
@@ -747,8 +747,7 @@ class AiActivity : AppCompatActivity() {
         Column(
             modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(surface)
-                .border(1.dp, Color(0x4096D5AF), RoundedCornerShape(20.dp))
+                .kaimuxGlass(RoundedCornerShape(20.dp), accented = true)
                 .padding(20.dp)
         ) {
             Text(
@@ -1178,8 +1177,7 @@ class AiActivity : AppCompatActivity() {
             Row(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(28.dp))
-                    .background(surface)
-                    .border(1.dp, hairline, RoundedCornerShape(28.dp))
+                    .kaimuxGlass(RoundedCornerShape(28.dp))
                     .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
