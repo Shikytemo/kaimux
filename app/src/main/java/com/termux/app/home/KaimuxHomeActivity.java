@@ -86,6 +86,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 getContentResolver().takePersistableUriPermission(uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) {}
+            String previous = homePrefs().getString(PREF_WALLPAPER, null);
+            if (previous != null && !previous.equals(uri.toString()))
+                releaseWallpaperPermission(previous);
             homePrefs().edit().putString(PREF_WALLPAPER, uri.toString()).apply();
             loadWallpaper();
         });
@@ -139,7 +142,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         findViewById(R.id.home_wallpaper_pick).setOnClickListener(v ->
             mWallpaperPicker.launch(new String[]{"image/*"}));
         mWallpaperReset.setOnClickListener(v -> {
+            String previous = homePrefs().getString(PREF_WALLPAPER, null);
             homePrefs().edit().remove(PREF_WALLPAPER).apply();
+            if (previous != null) releaseWallpaperPermission(previous);
             loadWallpaper();
         });
         mGitHubHint.setOnClickListener(v -> copyGitHubTokenPath());
@@ -515,9 +520,11 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 if (!requested.equals(homePrefs().getString(PREF_WALLPAPER, null))) return;
                 if (bitmap == null) {
                     homePrefs().edit().remove(PREF_WALLPAPER).apply();
+                    releaseWallpaperPermission(requested);
                     mWallpaper.setImageDrawable(null);
                     mWallpaper.setVisibility(View.INVISIBLE);
                     mScrim.setAlpha(0f);
+                    mWallpaperReset.setEnabled(false);
                     Toast.makeText(this, R.string.kaimux_wallpaper_failed, Toast.LENGTH_SHORT).show();
                     return;
                 }
@@ -526,6 +533,13 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 mScrim.setAlpha(1f);
             });
         }, "kaimux-wallpaper").start();
+    }
+
+    private void releaseWallpaperPermission(String value) {
+        try {
+            getContentResolver().releasePersistableUriPermission(Uri.parse(value),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {}
     }
 
     private Bitmap decodeWallpaper(Uri uri) {
