@@ -468,7 +468,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                     MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(KaimuxHomeActivity.this)
                         .setTitle(R.string.kaimux_update_title)
                         .setMessage(getString(R.string.kaimux_update_available, latestTag))
-                        .setNegativeButton(android.R.string.cancel, null);
+                        .setNegativeButton(R.string.kaimux_cancel, null);
                     if (releaseUrl != null && !releaseUrl.isEmpty()) {
                         builder.setPositiveButton(R.string.kaimux_update_open,
                             (dialog, which) -> openUrl(releaseUrl));

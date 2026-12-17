@@ -37,6 +37,7 @@
         app:fragment="com.termux.app.fragments.settings.TermuxWidgetPreferencesFragment"/>
 
     <ListPreference
+        app:negativeButtonText="@string/kaimux_cancel"
         app:key="kaimux_theme_mode"
         app:icon="@drawable/ic_kaimux_theme"
         app:iconSpaceReserved="true"
@@ -48,6 +49,7 @@
         app:persistent="false"/>
 
     <ListPreference
+        app:negativeButtonText="@string/kaimux_cancel"
         app:key="kaimux_terminal_font"
         app:icon="@drawable/ic_kaimux_font"
         app:iconSpaceReserved="true"

@@ -193,7 +193,7 @@ public class FileReceiverActivity extends AppCompatActivity {
                 startService(executeIntent);
                 finish();
             },
-            android.R.string.cancel, text -> finish(), dialog -> {
+            R.string.kaimux_cancel, text -> finish(), dialog -> {
                 if (mFinishOnDismissNameDialog) finish();
             });
     }

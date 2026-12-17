@@ -1933,7 +1933,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             },
             dismissButton = {
                 TextButton(onClick = { mShowAi = false }) {
-                    Text(getString(android.R.string.cancel))
+                    Text(getString(R.string.kaimux_cancel))
                 }
             }
         )
@@ -1982,7 +1982,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             },
             dismissButton = {
                 TextButton(onClick = { mShowNavidrome = false }) {
-                    Text(getString(android.R.string.cancel))
+                    Text(getString(R.string.kaimux_cancel))
                 }
             }
         )
