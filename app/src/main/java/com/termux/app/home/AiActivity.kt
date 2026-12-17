@@ -510,9 +510,7 @@ class AiActivity : AppCompatActivity() {
                     EmptyState(Modifier.weight(1f))
                 } else {
                     if (!mConfigured) {
-                        Box(Modifier.heightIn(max = 170.dp).verticalScroll(rememberScrollState())) {
-                            KeyCard()
-                        }
+                        KeyCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                     }
                     MessageList(Modifier.weight(1f))
                 }
