@@ -1564,8 +1564,8 @@ class MusicPlayerActivity : AppCompatActivity() {
                                     mService?.moveQueueItem(index, index - 1)
                                     mQueueTracks = mService?.tracks ?: emptyList()
                                     mQueueCurrent = mService?.currentIndex ?: -1
-                                }, modifier = Modifier.size(34.dp)) {
-                                    Text("↑", color = Color(0xFFA1A1AA), fontSize = 13.sp)
+                                }, modifier = Modifier.size(44.dp)) {
+                                    Text("↑", color = Color(0xFFA1A1AA), fontSize = 14.sp)
                                 }
                             }
                             if (index < mQueueTracks.size - 1) {
@@ -1573,16 +1573,16 @@ class MusicPlayerActivity : AppCompatActivity() {
                                     mService?.moveQueueItem(index, index + 1)
                                     mQueueTracks = mService?.tracks ?: emptyList()
                                     mQueueCurrent = mService?.currentIndex ?: -1
-                                }, modifier = Modifier.size(34.dp)) {
-                                    Text("↓", color = Color(0xFFA1A1AA), fontSize = 13.sp)
+                                }, modifier = Modifier.size(44.dp)) {
+                                    Text("↓", color = Color(0xFFA1A1AA), fontSize = 14.sp)
                                 }
                             }
                             TextButton(onClick = {
                                 mService?.removeQueueItem(index)
                                 mQueueTracks = mService?.tracks ?: emptyList()
                                 mQueueCurrent = mService?.currentIndex ?: -1
-                            }, modifier = Modifier.size(34.dp)) {
-                                Text("×", color = Color(0xFFFCA5A5), fontSize = 14.sp)
+                            }, modifier = Modifier.size(44.dp)) {
+                                Text("×", color = Color(0xFFFCA5A5), fontSize = 15.sp)
                             }
                             Text(
                                 text = MusicLibrary.formatDuration(track.durationMs),

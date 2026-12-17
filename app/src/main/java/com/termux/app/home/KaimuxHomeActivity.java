@@ -312,10 +312,11 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
     private void refreshAiTile() {
         if (mTileAiBody == null) return;
-        if (AgnesAi.isConfigured(this)) {
-            mTileAiBody.setText("Siap · " + AgnesAi.model(this));
+        AiProfile active = AiProviderStore.active(this);
+        if (active.isConfigured()) {
+            mTileAiBody.setText("Siap · " + active.displayAssistantName() + " (" + active.model + ")");
         } else {
-            mTileAiBody.setText(R.string.kaimux_tile_ai_body);
+            mTileAiBody.setText("Multi-provider Agent · Tap untuk atur");
         }
     }
 

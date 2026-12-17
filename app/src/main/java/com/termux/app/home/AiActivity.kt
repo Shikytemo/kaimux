@@ -656,8 +656,8 @@ class AiActivity : AppCompatActivity() {
                         .border(1.dp, if (active) textMain else hairline, RoundedCornerShape(999.dp))
                         .semantics { selected = active }
                         .clickable(role = Role.RadioButton) { mMode = mode }
-                        .heightIn(min = 40.dp)
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                        .heightIn(min = 44.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -746,10 +746,10 @@ class AiActivity : AppCompatActivity() {
     private fun KeyCard(modifier: Modifier = Modifier.padding(16.dp)) {
         Column(
             modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(surface)
-                .border(1.dp, Color(0x4096D5AF), RoundedCornerShape(18.dp))
-                .padding(16.dp)
+                .border(1.dp, Color(0x4096D5AF), RoundedCornerShape(20.dp))
+                .padding(20.dp)
         ) {
             Text(
                 getString(R.string.kaimux_ai_key_title_id),
@@ -761,6 +761,25 @@ class AiActivity : AppCompatActivity() {
                 color = textDim, fontSize = 13.sp, lineHeight = 18.sp,
                 modifier = Modifier.padding(top = 6.dp)
             )
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(top = 12.dp)
+            ) {
+                AiProviderStore.presets().take(5).forEach { preset ->
+                    Box(
+                        Modifier.padding(end = 8.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(surfaceHigh)
+                            .border(1.dp, hairline, RoundedCornerShape(999.dp))
+                            .clickable { openProfileEditor(preset) }
+                            .heightIn(min = 36.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(preset.name, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
             OutlinedTextField(
                 value = mKeyDraft,
                 onValueChange = { mKeyDraft = it },
@@ -772,11 +791,23 @@ class AiActivity : AppCompatActivity() {
                 keyboardActions = KeyboardActions(onDone = { saveKey() }),
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
             )
-            TextButton(
-                onClick = { saveKey() },
-                modifier = Modifier.align(Alignment.End).padding(top = 6.dp).heightIn(min = 48.dp)
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(getString(R.string.kaimux_ai_key_save_id))
+                TextButton(
+                    onClick = { mPanel = "profiles" },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Atur Provider Lain", color = textDim, fontSize = 13.sp)
+                }
+                TextButton(
+                    onClick = { saveKey() },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(getString(R.string.kaimux_ai_key_save_id), color = accent, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
