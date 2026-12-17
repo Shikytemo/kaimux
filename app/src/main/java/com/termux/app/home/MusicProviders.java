@@ -60,6 +60,23 @@ public final class MusicProviders {
         return cleaned;
     }
 
+    /** Recent searches pruned like stale prefs: blanks, 1-char terms,
+     *  case/whitespace duplicates, anything past the cap of 8. */
+    public static List<String> cleanSearchHistory(List<String> raw) {
+        List<String> out = new ArrayList<>();
+        if (raw == null) return out;
+        for (String item : raw) {
+            String value = item == null ? "" : item.trim();
+            if (value.length() < 2) continue;
+            boolean dup = false;
+            for (String kept : out) if (kept.equalsIgnoreCase(value)) { dup = true; break; }
+            if (dup) continue;
+            out.add(value);
+            if (out.size() >= 8) break;
+        }
+        return out;
+    }
+
     public static String profileName(Context context) {
         return sanitizeProfileName(prefs(context).getString("profile_name", ""));
     }

@@ -771,16 +771,7 @@ class MusicActivity : AppCompatActivity() {
             for (i in 0 until array.length()) raw.add(array.optString(i))
         } catch (ignored: Exception) {
         }
-        // Prune stale prefs from older versions: blanks, 1-char terms,
-        // case/whitespace duplicates, and anything past the cap of 8.
-        val out = ArrayList<String>()
-        for (item in raw) {
-            val value = item.trim()
-            if (value.length < 2) continue
-            if (out.any { it.equals(value, ignoreCase = true) }) continue
-            out.add(value)
-            if (out.size >= 8) break
-        }
+        val out = ArrayList(MusicProviders.cleanSearchHistory(raw))
         if (out != raw) {
             try {
                 MusicProviders.prefs(this).edit()

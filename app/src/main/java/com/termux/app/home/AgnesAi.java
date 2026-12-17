@@ -119,7 +119,7 @@ public final class AgnesAi {
         return clean;
     }
 
-    private static Set<String> cleanTastes(Set<String> tastes) {
+    static Set<String> cleanTastes(Set<String> tastes) {
         Set<String> clean = new LinkedHashSet<>();
         if (tastes == null) return clean;
         for (String id : TASTE_IDS) {
@@ -276,13 +276,9 @@ public final class AgnesAi {
         }
         try {
             JSONArray array = new JSONArray(prefs.getString(KEY_CACHE, "[]"));
-            List<String> seeds = new ArrayList<>();
-            Set<String> seen = new HashSet<>();
-            for (int i = 0; i < array.length() && seeds.size() < 8; i++) {
-                String seed = array.optString(i).trim();
-                if (!seed.isEmpty() && seed.length() <= 60
-                        && seen.add(seed.toLowerCase())) seeds.add(seed);
-            }
+            List<String> raw = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) raw.add(array.optString(i));
+            List<String> seeds = cleanSeeds(raw);
             if (seeds.isEmpty()) {
                 pruneSeedCache(prefs);
             } else if (seeds.size() != array.length()) {
@@ -303,7 +299,23 @@ public final class AgnesAi {
             .apply();
     }
 
-    private static List<String> parseSeeds(String content) {
+    /** Seeds cleaned one way everywhere: trim, non-empty, <=60 chars,
+     *  case-insensitive dedupe, cap 8. Fresh AI seeds used to skip the
+     *  dedupe that cached seeds got. */
+    static List<String> cleanSeeds(List<String> raw) {
+        List<String> seeds = new ArrayList<>();
+        if (raw == null) return seeds;
+        Set<String> seen = new HashSet<>();
+        for (String item : raw) {
+            if (seeds.size() >= 8) break;
+            String seed = item == null ? "" : item.trim();
+            if (!seed.isEmpty() && seed.length() <= 60
+                    && seen.add(seed.toLowerCase())) seeds.add(seed);
+        }
+        return seeds;
+    }
+
+    static List<String> parseSeeds(String content) {
         List<String> seeds = new ArrayList<>();
         if (content == null) return seeds;
         int start = content.indexOf('[');
@@ -311,10 +323,9 @@ public final class AgnesAi {
         if (start < 0 || end <= start) return seeds;
         try {
             JSONArray array = new JSONArray(content.substring(start, end + 1));
-            for (int i = 0; i < array.length() && seeds.size() < 8; i++) {
-                String seed = array.optString(i).trim();
-                if (!seed.isEmpty() && seed.length() <= 60) seeds.add(seed);
-            }
+            List<String> raw = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) raw.add(array.optString(i));
+            seeds.addAll(cleanSeeds(raw));
         } catch (Exception ignored) {
         }
         return seeds;

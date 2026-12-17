@@ -351,14 +351,20 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
         }, -1, null, -1, null, null);
     }
 
+    /** Clean session name or null for default: collapse whitespace and
+     *  control chars, cap 40. */
+    public static String sanitizeSessionName(String text) {
+        String clean = text == null ? "" : text
+            .replaceAll("\\p{Cc}", " ").replaceAll("\\s+", " ").trim();
+        if (clean.length() > 40) clean = clean.substring(0, 40).trim();
+        return clean.isEmpty() ? null : clean;
+    }
+
     private void renameSession(TerminalSession sessionToRename, String text) {
         if (sessionToRename == null) return;
         // Stale/overlong names with newlines or control chars broke the
         // drawer rows and toasts. Collapse whitespace, cap, empty = default.
-        String clean = text == null ? "" : text
-            .replaceAll("\\p{Cc}", " ").replaceAll("\\s+", " ").trim();
-        if (clean.length() > 40) clean = clean.substring(0, 40).trim();
-        text = clean.isEmpty() ? null : clean;
+        text = sanitizeSessionName(text);
         sessionToRename.mSessionName = text;
         TermuxService service = mActivity.getTermuxService();
         if (service != null) {
