@@ -14,6 +14,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -82,14 +83,34 @@ public final class AgnesAi {
         return !apiKey(context).isEmpty();
     }
 
+    /**
+     * Stored tastes, pruned to lanes that still exist. Unknown ids from an
+     * older version (or case/space variants) are dropped and the cleaned
+     * set is written back, so card reasons only name real picked lanes.
+     * Canonical TASTE_IDS order keeps the reason text stable.
+     */
     public static Set<String> tastes(Context context) {
         Set<String> stored = prefs(context).getStringSet(KEY_TASTES, null);
-        return stored == null ? new HashSet<>() : new HashSet<>(stored);
+        if (stored == null) return new LinkedHashSet<>();
+        Set<String> clean = cleanTastes(stored);
+        if (!clean.equals(stored)) {
+            prefs(context).edit().putStringSet(KEY_TASTES, new HashSet<>(clean)).apply();
+        }
+        return clean;
+    }
+
+    private static Set<String> cleanTastes(Set<String> tastes) {
+        Set<String> clean = new LinkedHashSet<>();
+        if (tastes == null) return clean;
+        for (String id : TASTE_IDS) {
+            if (tastes.contains(id)) clean.add(id);
+        }
+        return clean;
     }
 
     public static void saveTastes(Context context, Set<String> tastes) {
         prefs(context).edit()
-            .putStringSet(KEY_TASTES, new HashSet<>(tastes))
+            .putStringSet(KEY_TASTES, new HashSet<>(cleanTastes(tastes)))
             .remove(KEY_CACHE)
             .remove(KEY_CACHE_AT)
             .remove(KEY_CACHE_SIG)
