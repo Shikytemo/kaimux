@@ -51,35 +51,45 @@ object Kaimux2026 {
         Font(R.font.jetbrains_mono_semibold, FontWeight.SemiBold)
     )
 
-    // 60% Obsidian base, 30% Layered glass surfaces, 10% Emerald phosphor accent
-    val Bg = Color(0xFF080B09)
-    val Surface = Color(0xFF121714)
-    val SurfaceHigh = Color(0xFF1A221D)
-    val SurfaceGlassTop = Color(0x28FFFFFF)
-    val SurfaceGlassBottom = Color(0x0CFFFFFF)
-    val SpecularBorder = Color(0x2EFFFFFF)
-    val Hairline = Color(0x1CFFFFFF)
-    val Accent = Color(0xFF96D5AF)
-    val AccentDeep = Color(0xFF2E6B4F)
-    val AccentGlow = Color(0x4096D5AF)
-    val TextMain = Color(0xFFF3F6F3)
-    val TextDim = Color(0xFF9CA8A0)
-    val Danger = Color(0xFFFCA5A5)
-    val DangerBg = Color(0x2AEF4444)
+    // Google Stitch 2026 Dark Emerald Obsidian design tokens
+    val SurfaceLowest = Color(0xFF0C0F0D)
+    val SurfaceLow = Color(0xFF191C1A)
+    val Bg = Color(0xFF111412)
+    val Surface = Color(0xFF1D201E)
+    val SurfaceHigh = Color(0xFF282B28)
+    val SurfaceHighest = Color(0xFF323533)
+    val SurfaceGlassTop = Color(0xB31D201E)
+    val SurfaceGlassBottom = Color(0x88111412)
+    val SpecularBorder = Color(0x40B1F2CA)
+    val Hairline = Color(0xFF404942)
+    val Outline = Color(0xFF8A938B)
+    val Accent = Color(0xFFB1F2CA)
+    val AccentContainer = Color(0xFF96D5AF)
+    val AccentDeep = Color(0xFF0E5137)
+    val OnAccentDeep = Color(0xFF84C2A1)
+    val AccentGlow = Color(0x38B1F2CA)
+    val TextMain = Color(0xFFE1E3DF)
+    val TextDim = Color(0xFFC0C9C0)
+    val Danger = Color(0xFFFFB4AB)
+    val DangerBg = Color(0xFF93000A)
 
     val ColorScheme = darkColorScheme(
         primary = Accent,
-        onPrimary = Color(0xFF042114),
+        onPrimary = Color(0xFF003923),
         primaryContainer = AccentDeep,
-        onPrimaryContainer = Color(0xFFB2F2CE),
-        secondary = Color(0xFFB5CCBA),
+        onPrimaryContainer = Accent,
+        secondary = OnAccentDeep,
+        secondaryContainer = AccentDeep,
+        onSecondaryContainer = OnAccentDeep,
         background = Bg,
         onBackground = TextMain,
-        surface = Surface,
+        surface = Bg,
         onSurface = TextMain,
         surfaceVariant = SurfaceHigh,
         onSurfaceVariant = TextDim,
-        outline = Hairline
+        outline = Hairline,
+        error = Danger,
+        errorContainer = DangerBg
     )
 
     val Typography = Typography(

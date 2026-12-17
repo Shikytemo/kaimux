@@ -472,22 +472,10 @@ class MusicPlayerActivity : AppCompatActivity() {
     @Composable
     private fun PlayerScreen() {
         MaterialTheme(
-            colorScheme = darkColorScheme(
-                primary = Color.White,
-                onPrimary = Color.Black,
-                secondary = Color(0xFFA1A1AA),
-                onSecondary = Color.Black,
-                background = Color(0xFF070708),
-                onBackground = Color(0xFFF4F4F5),
-                surface = Color(0xFF111113),
-                onSurface = Color(0xFFF4F4F5),
-                surfaceVariant = Color(0xFF1A1A1D),
-                onSurfaceVariant = Color(0xFFA1A1AA),
-                outline = Color(0xFFA1A1AA)
-            ),
+            colorScheme = Kaimux2026.ColorScheme,
             typography = Kaimux2026.Typography
         ) {
-            Box(Modifier.fillMaxSize().background(Color(0xFF070708))) {
+            Box(Modifier.fillMaxSize().background(Kaimux2026.Bg)) {
                 // ambient backdrop: the artwork itself, blurred where the platform allows
                 val bitmap = mCover
                 if (bitmap != null) {

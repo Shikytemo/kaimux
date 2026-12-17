@@ -1012,12 +1012,12 @@ class MusicActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------- UI
 
-    /** iOS-style gloss for music glass surfaces: bright top edge fading down. */
+    /** Stitch 2026 Emerald Obsidian glass surface: #1d201e with subtle mint top edge. */
     private fun glassBrush(): Brush = Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.06f))
+        listOf(Kaimux2026.Surface.copy(alpha = 0.85f), Kaimux2026.SurfaceLow.copy(alpha = 0.70f))
     )
 
-    private val glassBorder: Color get() = Color.White.copy(alpha = 0.20f)
+    private val glassBorder: Color get() = Kaimux2026.Hairline
 
     
 private fun Modifier.fadingEdge(): Modifier = drawWithContent {
@@ -1025,7 +1025,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     val fade = 36.dp.toPx()
     drawRect(
         brush = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, Color(0xFF070907)),
+            colors = listOf(Color.Transparent, Kaimux2026.Bg),
             startX = size.width - fade, endX = size.width),
         topLeft = Offset(size.width - fade, 0f),
         size = Size(fade, size.height))
@@ -1036,29 +1036,22 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         @Suppress("UNUSED_EXPRESSION")
         mPlaybackTick
         MaterialTheme(
-            colorScheme = darkColorScheme(
-                primary = Color(0xFFE0E0E0),
-                background = Color.Black,
-                surface = Color.Black,
-                surfaceVariant = Color(0xFF1A1A1A),
-                onBackground = Color.White,
-                onSurface = Color.White
-            ),
+            colorScheme = Kaimux2026.ColorScheme,
             typography = Kaimux2026.Typography
         ) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        listOf(Color(0xFF0C120E), Color(0xFF070907), Color(0xFF050705))
+                        listOf(Kaimux2026.SurfaceLowest, Kaimux2026.Bg, Kaimux2026.SurfaceLowest)
                     )
                 )
             ) {
-                // Ambient green pool behind the glass surfaces.
+                // Stitch ambient emerald pool behind glass surfaces.
                 Box(
                     Modifier.fillMaxWidth().height(340.dp)
                         .background(
                             Brush.radialGradient(
-                                listOf(Color(0xFF2E6B4F).copy(alpha = 0.35f), Color.Transparent)
+                                listOf(Kaimux2026.AccentDeep.copy(alpha = 0.42f), Color.Transparent)
                             )
                         )
                 )
@@ -1262,30 +1255,31 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         val active = mCollection == id
         Row(
             Modifier.padding(end = 8.dp).clip(RoundedCornerShape(999.dp))
-                .background(if (active) Brush.verticalGradient(listOf(Color.White, Color(0xFFE4E4E7))) else glassBrush())
+                .background(if (active) Kaimux2026.AccentDeep else Kaimux2026.SurfaceLowest.copy(alpha = 0.85f))
                 .border(
                     1.dp,
-                    if (active) Color.Transparent else glassBorder,
+                    if (active) Kaimux2026.Accent.copy(alpha = 0.45f) else Kaimux2026.Hairline,
                     RoundedCornerShape(999.dp)
                 )
                 .semantics { selected = active }
                 .clickable(role = Role.Checkbox) { toggleCollection(id) }
-                .heightIn(min = 48.dp)
+                .heightIn(min = 44.dp)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 painterResource(iconRes),
                 contentDescription = null,
-                tint = if (active) Color(0xFF070708) else Color(0xFFC4C4CC),
+                tint = if (active) Kaimux2026.Accent else Kaimux2026.TextDim,
                 modifier = Modifier.size(14.dp)
             )
             Text(
                 text = label.uppercase(),
                 modifier = Modifier.padding(start = 6.dp),
-                color = if (active) Color(0xFF070708) else Color.White,
+                color = if (active) Kaimux2026.Accent else Kaimux2026.TextMain,
                 fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = Kaimux2026.Mono,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                 letterSpacing = 0.8.sp
             )
         }

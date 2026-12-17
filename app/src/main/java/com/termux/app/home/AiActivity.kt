@@ -569,74 +569,146 @@ class AiActivity : AppCompatActivity() {
 
     @Composable
     private fun TopBar() {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        mUiVersion
+        val profiles = AiProviderStore.all(this@AiActivity)
+        val activeProfile = AiProviderStore.active(this@AiActivity)
+        val quickProfiles = profiles.take(3)
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Kaimux2026.Surface.copy(alpha = 0.86f))
         ) {
-            IconButton(onClick = { finish() }) {
-                Icon(
-                    painterResource(R.drawable.ic_kaimux_arrow_back),
-                    contentDescription = getString(R.string.kaimux_back),
-                    tint = textMain, modifier = Modifier.size(24.dp)
-                )
-            }
-            IconButton(onClick = { mDrawerOpen = true }) {
-                Icon(
-                    painterResource(R.drawable.ic_menu),
-                    contentDescription = getString(R.string.kaimux_ai_menu),
-                    tint = textMain, modifier = Modifier.size(24.dp)
-                )
-            }
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).background(surfaceHigh)
-                    .border(1.dp, hairline, CircleShape),
-                contentAlignment = Alignment.Center
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_kaimux_sparkles),
-                    contentDescription = null, tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            mUiVersion
-            val activeProfile = AiProviderStore.active(this@AiActivity)
-            Column(
-                Modifier.weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { mPanel = "profiles" }
-                    .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        activeProfile.displayAssistantName(),
-                        color = textMain, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                    Text(
-                        " ▾", color = textDim, fontSize = 12.sp
-                    )
-                }
-                Text(
-                    "${activeProfile.model} · ${activeProfile.protocol} · ${modeLabel(mMode).lowercase()}",
-                    color = textDim, fontSize = 11.sp, maxLines = 1
-                )
-            }
-            IconButton(onClick = { openProfileEditor(AiProviderStore.active(this@AiActivity)) }) {
-                Icon(
-                    painterResource(R.drawable.ic_kaimux_settings),
-                    contentDescription = getString(R.string.kaimux_ai_panel_settings),
-                    tint = textDim, modifier = Modifier.size(22.dp)
-                )
-            }
-            if (mMessages.isNotEmpty()) {
-                IconButton(onClick = { newChat() }) {
+                IconButton(onClick = { finish() }, modifier = Modifier.size(38.dp)) {
                     Icon(
-                        painterResource(R.drawable.ic_kaimux_edit),
-                        contentDescription = getString(R.string.kaimux_ai_agent_new),
-                        tint = textDim, modifier = Modifier.size(22.dp)
+                        painterResource(R.drawable.ic_kaimux_arrow_back),
+                        contentDescription = getString(R.string.kaimux_back),
+                        tint = textMain, modifier = Modifier.size(22.dp)
+                    )
+                }
+                IconButton(onClick = { mDrawerOpen = true }, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_menu),
+                        contentDescription = getString(R.string.kaimux_ai_menu),
+                        tint = textMain, modifier = Modifier.size(21.dp)
+                    )
+                }
+                // Stitch segmented model switcher pill
+                Row(
+                    Modifier.weight(1f)
+                        .padding(horizontal = 6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Kaimux2026.SurfaceLowest.copy(alpha = 0.9f))
+                        .border(1.dp, hairline, RoundedCornerShape(999.dp))
+                        .padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    quickProfiles.forEach { p ->
+                        val isActive = p.id == activeProfile.id
+                        val shortName = p.displayAssistantName()
+                            .substringBefore(" ")
+                            .take(10)
+                        Box(
+                            Modifier.weight(1f)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (isActive) Kaimux2026.AccentDeep else Color.Transparent)
+                                .clickable {
+                                    if (isActive) {
+                                        mPanel = "profiles"
+                                    } else {
+                                        AiProviderStore.setActive(this@AiActivity, p.id)
+                                        mConfigured = AiProviderStore.isConfigured(this@AiActivity)
+                                        mUiVersion++
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                shortName,
+                                color = if (isActive) accent else textDim,
+                                fontSize = 11.sp,
+                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    if (quickProfiles.size < 2) {
+                        Box(
+                            Modifier.weight(1f)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { mPanel = "profiles" }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("+ Model", color = textDim, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = { openProfileEditor(activeProfile) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_settings),
+                        contentDescription = getString(R.string.kaimux_ai_panel_settings),
+                        tint = textDim, modifier = Modifier.size(20.dp)
+                    )
+                }
+                if (mMessages.isNotEmpty()) {
+                    IconButton(onClick = { newChat() }, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_kaimux_edit),
+                            contentDescription = getString(R.string.kaimux_ai_agent_new),
+                            tint = accent, modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+            // Stitch active context bar (@terminal + active model/branch)
+            Row(
+                Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    Modifier.padding(end = 8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Kaimux2026.SurfaceHigh.copy(alpha = 0.7f))
+                        .border(1.dp, hairline, RoundedCornerShape(999.dp))
+                        .clickable {
+                            if (!mInput.contains("@terminal")) mInput = "@terminal " + mInput
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "@terminal", color = accent, fontSize = 11.sp,
+                        fontFamily = Kaimux2026.Mono, fontWeight = FontWeight.Medium
+                    )
+                }
+                Row(
+                    Modifier.padding(end = 8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Kaimux2026.SurfaceHigh.copy(alpha = 0.7f))
+                        .border(1.dp, hairline, RoundedCornerShape(999.dp))
+                        .clickable { mPanel = "profiles" }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${activeProfile.model} · ${activeProfile.protocol}",
+                        color = textDim, fontSize = 11.sp,
+                        fontFamily = Kaimux2026.Mono, maxLines = 1
                     )
                 }
             }
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(hairline))
         }
     }
 
@@ -918,26 +990,61 @@ class AiActivity : AppCompatActivity() {
         val header = lines.firstOrNull().orEmpty()
         Column(
             Modifier.fillMaxWidth().padding(top = 8.dp, start = 34.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0E1110))
-                .border(1.dp, hairline, RoundedCornerShape(12.dp))
-                .padding(12.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Kaimux2026.SurfaceLowest)
+                .border(1.dp, hairline, RoundedCornerShape(14.dp))
         ) {
-            Text(
-                "Δ $header", color = accent, fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold
-            )
-            lines.drop(1).take(14).forEach { line ->
-                val color = when {
-                    line.startsWith("+") -> Color(0xFF86EFAC)
-                    line.startsWith("-") -> Color(0xFFFCA5A5)
-                    else -> textDim
-                }
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(Kaimux2026.Surface)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+            ) {
                 Text(
-                    line, color = color, fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace, lineHeight = 15.sp,
-                    maxLines = 2
+                    "DIFF · $header", color = accent, fontSize = 11.sp,
+                    fontFamily = Kaimux2026.Mono, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
                 )
+                Text(
+                    "±", color = textDim, fontSize = 12.sp,
+                    fontFamily = Kaimux2026.Mono
+                )
+            }
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                lines.drop(1).take(14).forEachIndexed { idx, line ->
+                    val isAdd = line.startsWith("+")
+                    val isDel = line.startsWith("-")
+                    val rowBg = when {
+                        isAdd -> Color(0x2822C55E)
+                        isDel -> Color(0x28EF4444)
+                        else -> Color.Transparent
+                    }
+                    val color = when {
+                        isAdd -> Color(0xFFB1F2CA)
+                        isDel -> Kaimux2026.Danger
+                        else -> textDim
+                    }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .background(rowBg)
+                            .padding(horizontal = 10.dp, vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "${idx + 1}".padStart(2, ' '),
+                            color = Kaimux2026.Outline.copy(alpha = 0.65f),
+                            fontSize = 10.sp,
+                            fontFamily = Kaimux2026.Mono,
+                            modifier = Modifier.width(22.dp)
+                        )
+                        Text(
+                            line, color = color, fontSize = 11.sp,
+                            fontFamily = Kaimux2026.Mono, lineHeight = 15.sp,
+                            maxLines = 2
+                        )
+                    }
+                }
             }
         }
     }
@@ -1182,14 +1289,23 @@ class AiActivity : AppCompatActivity() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(surfaceHigh)
+                    Modifier.size(38.dp).clip(CircleShape).background(Kaimux2026.SurfaceHigh)
+                        .border(1.dp, hairline, CircleShape)
+                        .clickable(role = Role.Button) { mInput = mInput + "@" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("@", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Kaimux2026.Mono)
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(surfaceHigh)
                         .clickable(role = Role.Button) { mAttachMenu = true },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_kaimux_plus),
                         contentDescription = getString(R.string.kaimux_ai_attach),
-                        tint = textMain, modifier = Modifier.size(22.dp)
+                        tint = textDim, modifier = Modifier.size(20.dp)
                     )
                 }
                 Spacer(Modifier.width(10.dp))
