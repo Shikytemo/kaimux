@@ -22,6 +22,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -128,6 +131,12 @@ class MusicPlayerActivity : AppCompatActivity() {
     private var mPlaybackSpeed by mutableStateOf(1.0f)
     private var mSleepRemainingMs by mutableStateOf(0L)
     private var mShowSleepSheet by mutableStateOf(false)
+    private var mFormatBadge by mutableStateOf("")
+    private var mShowAudioLab by mutableStateOf(false)
+    private var mFxTick by mutableStateOf(0)
+    private var mTranslatedLyrics by mutableStateOf<List<String>>(emptyList())
+    private var mTranslatingLyrics by mutableStateOf(false)
+    private var mShowLyricCard by mutableStateOf(false)
 
     // lyrics state
     private var mLyricsLines by mutableStateOf<List<LyricsParser.Line>>(emptyList())
@@ -243,6 +252,7 @@ class MusicPlayerActivity : AppCompatActivity() {
         mRepeat = service.repeat
         mPlaybackSpeed = service.playbackSpeed
         mSleepRemainingMs = service.sleepTimerRemainingMs
+        mFormatBadge = service.formatBadge.orEmpty()
         if (mShowQueue) {
             mQueueTracks = service.tracks
             mQueueCurrent = service.currentIndex
@@ -572,6 +582,23 @@ class MusicPlayerActivity : AppCompatActivity() {
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(top = 3.dp)
                     )
+                    if (mFormatBadge.isNotEmpty()) {
+                        Box(
+                            Modifier.padding(top = 6.dp).align(Alignment.CenterHorizontally)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color(0xFF2A2A2E), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = mFormatBadge,
+                                color = Color(0xFFD4D4D8),
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.6.sp
+                            )
+                        }
+                    }
 
                     val live = mDurationMs <= 0
                     if (!live) {
@@ -721,6 +748,30 @@ class MusicPlayerActivity : AppCompatActivity() {
                                 fontWeight = FontWeight.Medium
                             )
                         }
+                        Spacer(Modifier.size(10.dp))
+                        val fxOn = MusicAudioFx.isEnabled(this@MusicPlayerActivity)
+                        Box(
+                            Modifier.height(34.dp).clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (fxOn) Color.White
+                                    else Color.White.copy(alpha = 0.08f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (fxOn) Color.Transparent else Color(0xFF2A2A2E),
+                                    RoundedCornerShape(999.dp)
+                                )
+                                .clickable { mShowAudioLab = true }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "AudioLab",
+                                color = if (fxOn) Color(0xFF070708) else Color(0xFFD4D4D8),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
 
                     Row(
@@ -783,7 +834,281 @@ class MusicPlayerActivity : AppCompatActivity() {
             if (mShowSleepSheet) {
                 SleepTimerSheet()
             }
+            if (mShowAudioLab) {
+                AudioLabSheet()
+            }
+            if (mShowLyricCard) {
+                LyricCardDialog()
+            }
         }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun AudioLabSheet() {
+        mFxTick
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val fx = mService?.audioFx ?: MusicAudioFx()
+        val bandCount = fx.bandCount()
+        val range = fx.bandRange()
+        val bands = MusicAudioFx.readBands(this@MusicPlayerActivity, bandCount)
+        val enabled = MusicAudioFx.isEnabled(this@MusicPlayerActivity)
+        val preset = MusicAudioFx.preset(this@MusicPlayerActivity)
+        val bassVal = MusicAudioFx.bass(this@MusicPlayerActivity)
+        val stageVal = MusicAudioFx.stage(this@MusicPlayerActivity)
+        val loudVal = MusicAudioFx.loudness(this@MusicPlayerActivity)
+        val cfSec = MusicAudioFx.crossfadeSeconds(this@MusicPlayerActivity)
+
+        ModalBottomSheet(
+            onDismissRequest = { mShowAudioLab = false },
+            sheetState = sheetState,
+            containerColor = Color(0xFF111113)
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 28.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "AudioLab DSP", color = Color.White, fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        Modifier.clip(RoundedCornerShape(999.dp))
+                            .background(if (enabled) Color.White else Color(0xFF27272A))
+                            .clickable {
+                                MusicAudioFx.setEnabled(this@MusicPlayerActivity, !enabled)
+                                mService?.refreshAudioFx()
+                                mFxTick++
+                            }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            if (enabled) "AKTIF" else "MATI",
+                            color = if (enabled) Color.Black else Color.White,
+                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    MusicAudioFx.PRESETS.filter { it != "Custom" }.forEach { name ->
+                        val active = preset == name
+                        Box(
+                            Modifier.padding(end = 8.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) Color.White else Color(0xFF1E1E22))
+                                .clickable {
+                                    MusicAudioFx.setEnabled(this@MusicPlayerActivity, true)
+                                    MusicAudioFx.applyPreset(this@MusicPlayerActivity, name, bandCount)
+                                    mService?.refreshAudioFx()
+                                    mFxTick++
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                name, color = if (active) Color.Black else Color(0xFFD4D4D8),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                for (i in 0 until bandCount) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            fx.bandLabel(i), color = Color(0xFFA1A1AA), fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace, modifier = Modifier.size(48.dp, 20.dp)
+                        )
+                        Slider(
+                            value = bands[i].toFloat(),
+                            onValueChange = { v ->
+                                MusicAudioFx.setEnabled(this@MusicPlayerActivity, true)
+                                MusicAudioFx.setBand(this@MusicPlayerActivity, bandCount, i, v.roundToInt())
+                                mService?.refreshAudioFx()
+                                mFxTick++
+                            },
+                            valueRange = range[0].toFloat()..range[1].toFloat(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Text("Bass Boost (${bassVal / 10}%)", color = Color(0xFFD4D4D8), fontSize = 12.sp)
+                Slider(
+                    value = bassVal.toFloat(),
+                    onValueChange = { v ->
+                        MusicAudioFx.setEnabled(this@MusicPlayerActivity, true)
+                        MusicAudioFx.setBass(this@MusicPlayerActivity, v.roundToInt())
+                        mService?.refreshAudioFx()
+                        mFxTick++
+                    },
+                    valueRange = 0f..1000f
+                )
+                Text("Spatial Stage (${stageVal / 10}%)", color = Color(0xFFD4D4D8), fontSize = 12.sp)
+                Slider(
+                    value = stageVal.toFloat(),
+                    onValueChange = { v ->
+                        MusicAudioFx.setEnabled(this@MusicPlayerActivity, true)
+                        MusicAudioFx.setStage(this@MusicPlayerActivity, v.roundToInt())
+                        mService?.refreshAudioFx()
+                        mFxTick++
+                    },
+                    valueRange = 0f..1000f
+                )
+                Text("Loudness Gain (+${loudVal / 100} dB)", color = Color(0xFFD4D4D8), fontSize = 12.sp)
+                Slider(
+                    value = loudVal.toFloat(),
+                    onValueChange = { v ->
+                        MusicAudioFx.setEnabled(this@MusicPlayerActivity, true)
+                        MusicAudioFx.setLoudness(this@MusicPlayerActivity, v.roundToInt())
+                        mService?.refreshAudioFx()
+                        mFxTick++
+                    },
+                    valueRange = 0f..1000f
+                )
+                Spacer(Modifier.height(6.dp))
+                Text("Crossfade Transisi", color = Color(0xFFD4D4D8), fontSize = 12.sp)
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 2, 4, 6).forEach { sec ->
+                        val active = cfSec == sec
+                        Box(
+                            Modifier.clip(RoundedCornerShape(999.dp))
+                                .background(if (active) Color.White else Color(0xFF1E1E22))
+                                .clickable {
+                                    MusicAudioFx.setCrossfadeSeconds(this@MusicPlayerActivity, sec)
+                                    mFxTick++
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                if (sec == 0) "Off" else "${sec}s",
+                                color = if (active) Color.Black else Color(0xFFD4D4D8),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun LyricCardDialog() {
+        val sampleLines = mLyricsLines.filter { !it.text.isNullOrBlank() }
+            .drop((mActiveLine - 1).coerceAtLeast(0))
+            .take(4)
+            .joinToString("\n") { it.text }
+            .ifBlank { mTitle }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { mShowLyricCard = false },
+            containerColor = Color(0xFF111113),
+            title = { Text("Kartu Lirik", color = Color.White) },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.verticalGradient(listOf(mAmbient, Color(0xFF0A0A0C))))
+                        .padding(18.dp)
+                ) {
+                    Text(sampleLines, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 23.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Text("$mTitle — $mArtistLine", color = Color(0xFFD4D4D8), fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    mShowLyricCard = false
+                    shareLyricCardBitmap(sampleLines)
+                }) { Text("Bagikan Gambar", color = Color.White) }
+            },
+            dismissButton = {
+                TextButton(onClick = { mShowLyricCard = false }) { Text("Tutup", color = Color(0xFFA1A1AA)) }
+            }
+        )
+    }
+
+    private fun shareLyricCardBitmap(lyricsText: String) {
+        try {
+            val w = 1080
+            val h = 1350
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            val bgPaint = android.graphics.Paint()
+            bgPaint.shader = android.graphics.LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                intArrayOf(android.graphics.Color.rgb(38, 56, 46), android.graphics.Color.rgb(10, 11, 12)),
+                null, android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
+            mCover?.let { cover ->
+                val dst = android.graphics.Rect(90, 90, 330, 330)
+                canvas.drawBitmap(cover, null, dst, null)
+            }
+            val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = 44f
+                isFakeBoldText = true
+            }
+            canvas.drawText(mTitle.take(28), 360f, 190f, titlePaint)
+            val subPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.LTGRAY
+                textSize = 32f
+            }
+            canvas.drawText(mArtistLine.take(36), 360f, 250f, subPaint)
+
+            val lyricPaint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = 54f
+                isFakeBoldText = true
+            }
+            val layout = android.text.StaticLayout.Builder.obtain(
+                lyricsText, 0, lyricsText.length, lyricPaint, w - 180
+            ).build()
+            canvas.save()
+            canvas.translate(90f, 440f)
+            layout.draw(canvas)
+            canvas.restore()
+
+            val dir = File(cacheDir, "lyric_cards")
+            if (!dir.exists()) dir.mkdirs()
+            val out = File(dir, "kaimux-lyric-" + System.currentTimeMillis() + ".png")
+            java.io.FileOutputStream(out).use { fos -> bmp.compress(Bitmap.CompressFormat.PNG, 95, fos) }
+            val uri = FileProvider.getUriForFile(this, packageName + ".fileprovider", out)
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share, "Bagikan Kartu Lirik"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal membuat kartu lirik", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun translateLyrics() {
+        if (mTranslatingLyrics || mLyricsLines.isEmpty()) return
+        if (!AgnesAi.isConfigured(this)) {
+            Toast.makeText(this, "Atur AI provider di menu AI dulu untuk terjemah lirik", Toast.LENGTH_SHORT).show()
+            return
+        }
+        mTranslatingLyrics = true
+        val linesText = mLyricsLines.take(40).joinToString("\n") { it.text.orEmpty() }
+        Thread {
+            val res = try {
+                AgnesAi.chat(
+                    applicationContext,
+                    "Translate each line of these song lyrics into natural Indonesian. Keep the exact same number of lines and order. Output only the translated lines.",
+                    emptyList(),
+                    linesText
+                )
+            } catch (e: Exception) { "" }
+            runOnUiThread {
+                mTranslatingLyrics = false
+                if (res.isNotBlank()) mTranslatedLyrics = res.split("\n")
+                else Toast.makeText(this, "Gagal menerjemahkan lirik", Toast.LENGTH_SHORT).show()
+            }
+        }.start()
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -978,6 +1303,20 @@ class MusicPlayerActivity : AppCompatActivity() {
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
                 )
+                if (mLyricsLines.isNotEmpty()) {
+                    Text(
+                        text = if (mTranslatingLyrics) "Menerjemah…" else "Terjemah",
+                        color = Color(0xFF96D5AF),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(end = 12.dp).clickable { translateLyrics() }
+                    )
+                    Text(
+                        text = "Kartu",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(end = 10.dp).clickable { mShowLyricCard = true }
+                    )
+                }
                 val source = mLyricsSource
                 if (source != null) {
                     Text(
@@ -1069,13 +1408,8 @@ class MusicPlayerActivity : AppCompatActivity() {
                                 near -> Color(0xFFD4D4D8).copy(alpha = 0.92f)
                                 else -> Color(0xFFD4D4D8).copy(alpha = 0.82f)
                             }
-                            Text(
-                                text = if (empty) " " else line.text,
-                                color = lineColor,
-                                fontSize = if (empty) 6.sp else if (isActive) 18.sp else 15.sp,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                lineHeight = if (isActive) 24.sp else 21.sp,
-                                textAlign = TextAlign.Center,
+                            val translated = mTranslatedLyrics.getOrNull(index)
+                            Column(
                                 modifier = Modifier.fillMaxWidth()
                                     .defaultMinSize(minHeight = 42.dp)
                                     .clickable {
@@ -1085,8 +1419,27 @@ class MusicPlayerActivity : AppCompatActivity() {
                                             mService?.seekTo(line.timeMs.toInt())
                                         }
                                     }
-                                    .padding(horizontal = 28.dp, vertical = 9.dp)
-                            )
+                                    .padding(horizontal = 28.dp, vertical = 9.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = if (empty) " " else line.text,
+                                    color = lineColor,
+                                    fontSize = if (empty) 6.sp else if (isActive) 18.sp else 15.sp,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                    lineHeight = if (isActive) 24.sp else 21.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (!empty && !translated.isNullOrBlank()) {
+                                    Text(
+                                        text = translated,
+                                        color = Color(0xFF96D5AF).copy(alpha = if (isActive) 0.95f else 0.65f),
+                                        fontSize = 12.sp,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1104,15 +1457,29 @@ class MusicPlayerActivity : AppCompatActivity() {
             containerColor = Color(0xFF111113)
         ) {
             Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                Text(
-                    text = resources.getQuantityString(
-                        R.plurals.kaimux_music_queue_title, mQueueTracks.size, IdFormat.number(mQueueTracks.size.toLong())
-                    ),
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
-                )
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = resources.getQuantityString(
+                            R.plurals.kaimux_music_queue_title, mQueueTracks.size, IdFormat.number(mQueueTracks.size.toLong())
+                        ),
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (mQueueTracks.size > 1) {
+                        TextButton(onClick = {
+                            mService?.clearQueueExceptCurrent()
+                            mQueueTracks = mService?.tracks ?: emptyList()
+                            mQueueCurrent = mService?.currentIndex ?: -1
+                        }) {
+                            Text("Bersihkan", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+                        }
+                    }
+                }
                 if (mQueueTracks.isEmpty()) {
                     Text(
                         text = getString(R.string.kaimux_music_queue_empty),
@@ -1192,12 +1559,37 @@ class MusicPlayerActivity : AppCompatActivity() {
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
+                            if (index > 0) {
+                                TextButton(onClick = {
+                                    mService?.moveQueueItem(index, index - 1)
+                                    mQueueTracks = mService?.tracks ?: emptyList()
+                                    mQueueCurrent = mService?.currentIndex ?: -1
+                                }, modifier = Modifier.size(34.dp)) {
+                                    Text("↑", color = Color(0xFFA1A1AA), fontSize = 13.sp)
+                                }
+                            }
+                            if (index < mQueueTracks.size - 1) {
+                                TextButton(onClick = {
+                                    mService?.moveQueueItem(index, index + 1)
+                                    mQueueTracks = mService?.tracks ?: emptyList()
+                                    mQueueCurrent = mService?.currentIndex ?: -1
+                                }, modifier = Modifier.size(34.dp)) {
+                                    Text("↓", color = Color(0xFFA1A1AA), fontSize = 13.sp)
+                                }
+                            }
+                            TextButton(onClick = {
+                                mService?.removeQueueItem(index)
+                                mQueueTracks = mService?.tracks ?: emptyList()
+                                mQueueCurrent = mService?.currentIndex ?: -1
+                            }, modifier = Modifier.size(34.dp)) {
+                                Text("×", color = Color(0xFFFCA5A5), fontSize = 14.sp)
+                            }
                             Text(
                                 text = MusicLibrary.formatDuration(track.durationMs),
                                 color = Color(0xFFA1A1AA),
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.padding(start = 8.dp)
+                                modifier = Modifier.padding(start = 4.dp)
                             )
                         }
                     }

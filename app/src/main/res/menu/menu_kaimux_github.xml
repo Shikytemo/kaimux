@@ -2,10 +2,27 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_github_create_repo"
+        android:icon="@drawable/ic_kaimux_plus"
+        android:title="Buat Repo"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/action_github_refresh"
         android:icon="@drawable/ic_kaimux_refresh"
         android:title="@string/kaimux_github_refresh"
         app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_github_starred"
+        android:title="Repo Berbintang"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_github_notifications"
+        android:title="Notifikasi"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_github_accounts"
+        android:title="Ganti / Tambah Akun"
+        app:showAsAction="never" />
     <item
         android:id="@+id/action_github_profile"
         android:icon="@drawable/ic_kaimux_github"

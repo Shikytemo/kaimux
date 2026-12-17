@@ -105,7 +105,7 @@ import java.util.concurrent.Executors
  */
 class AiActivity : AppCompatActivity() {
 
-    private enum class Kind { USER, ASSISTANT, STEP }
+    private enum class Kind { USER, ASSISTANT, STEP, DIFF }
     private data class Message(val kind: Kind, val text: String)
 
     private val mExecutor = Executors.newSingleThreadExecutor()
@@ -115,6 +115,8 @@ class AiActivity : AppCompatActivity() {
     private var mMode by mutableStateOf("agent")
     private var mSending by mutableStateOf(false)
     private var mThinkingSlow by mutableStateOf(false)
+    private var mStreamingText by mutableStateOf("")
+    private var mStreamingReasoning by mutableStateOf("")
     private var mKeyDraft by mutableStateOf("")
     private var mConfigured by mutableStateOf(false)
     private var mPanel by mutableStateOf<String?>(null)
@@ -124,6 +126,13 @@ class AiActivity : AppCompatActivity() {
     private var mApproval by mutableStateOf<Pair<String, String>?>(null)
     @Volatile private var mApprovalResult: Boolean? = null
     private var mBaseDraft by mutableStateOf("")
+    private var mEditingProfileId by mutableStateOf<String?>(null)
+    private var mProfileNameDraft by mutableStateOf("")
+    private var mAssistantNameDraft by mutableStateOf("")
+    private var mProtoDraft by mutableStateOf(AiProfile.PROTO_OPENAI)
+    private var mPersonaDraft by mutableStateOf("")
+    private var mToolsDraft by mutableStateOf(true)
+    private var mStreamDraft by mutableStateOf(true)
     private var mUiVersion by mutableStateOf(0)
     private var mSendGen = 0
 
@@ -243,18 +252,72 @@ class AiActivity : AppCompatActivity() {
         }
     )
 
-    private fun systemPrompt(): String = when (mMode) {
-        "terminal" -> "You are a Termux shell expert inside Kaimux, an Android " +
-            "terminal. Answer in Indonesian. Give the exact command first in a " +
-            "code block, then a one-line explanation. Warn before destructive commands."
-        "error" -> "You explain terminal and programming errors. Answer in " +
-            "Indonesian: what it means, why it happened, and the concrete fix."
-        "summary" -> "Summarize the user's text in Indonesian, keeping the key " +
-            "points as short bullets."
-        "translate" -> "Translate the user's text. Indonesian becomes English, " +
-            "English becomes Indonesian. Output only the translation."
-        else -> "You are Agnes AI inside Kaimux. Answer in the user's language, " +
-            "concise and helpful."
+    private fun systemPrompt(): String {
+        val profile = AiProviderStore.active(this)
+        val persona = profile.systemPersona.orEmpty().trim()
+        val extra = if (persona.isNotEmpty()) "\n\n$persona" else ""
+        return when (mMode) {
+            "terminal" -> "You are a Termux shell expert inside Kaimux, an Android " +
+                "terminal. Answer in Indonesian. Give the exact command first in a " +
+                "code block, then a one-line explanation. Warn before destructive commands."
+            "error" -> "You explain terminal and programming errors. Answer in " +
+                "Indonesian: what it means, why it happened, and the concrete fix."
+            "summary" -> "Summarize the user's text in Indonesian, keeping the key " +
+                "points as short bullets."
+            "translate" -> "Translate the user's text. Indonesian becomes English, " +
+                "English becomes Indonesian. Output only the translation."
+            else -> "You are ${profile.displayAssistantName()} inside Kaimux. Answer in the user's language, " +
+                "concise and helpful."
+        } + extra
+    }
+
+    private fun openProfileEditor(profile: AiProfile?) {
+        val p = profile?.copy() ?: AiProfile().apply {
+            id = "p-" + System.currentTimeMillis()
+            name = "Custom Provider"
+            assistantName = "Kaimux AI"
+        }
+        mEditingProfileId = p.id
+        mProfileNameDraft = p.name
+        mAssistantNameDraft = p.assistantName
+        mProtoDraft = p.protocol
+        mBaseDraft = p.baseUrl
+        mModelDraft = p.model
+        mPersonaDraft = p.systemPersona
+        mToolsDraft = p.supportsTools
+        mStreamDraft = p.supportsStreaming
+        mKeyDraft = ""
+        mPanel = "settings"
+    }
+
+    private fun exportChat() {
+        val turns = AgentMemory.loadChat(this)
+        if (turns.isEmpty()) {
+            Toast.makeText(this, "Obrolan masih kosong", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val md = buildString {
+            append("# Kaimux Chat Export\n\n")
+            for (t in turns) {
+                append("## ").append(t.role.uppercase()).append("\n\n")
+                append(t.text).append("\n\n---\n\n")
+            }
+        }
+        try {
+            val dir = java.io.File(AgentMemory.agentWorkDir(this), "exports")
+            if (!dir.exists()) dir.mkdirs()
+            val file = java.io.File(dir, "chat-" + System.currentTimeMillis() + ".md")
+            file.writeText(md, Charsets.UTF_8)
+            Toast.makeText(this, "Diekspor: ${file.absolutePath}", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            copy(md)
+        }
+    }
+
+    private fun undoTurn() {
+        val result = AgentTools.undoTurnCheckpoint(this)
+        mMessages = mMessages + Message(Kind.STEP, "↺ $result")
+        mUiVersion++
     }
 
     private fun send() {
@@ -262,12 +325,36 @@ class AiActivity : AppCompatActivity() {
         if (prompt.isEmpty() || mSending) return
         when (prompt.lowercase()) {
             "/new" -> { mInput = ""; newChat(); return }
+            "/clear" -> { mInput = ""; AgentMemory.clearChat(this); mMessages = emptyList(); return }
+            "/undo" -> { mInput = ""; undoTurn(); return }
+            "/export" -> { mInput = ""; exportChat(); return }
+            "/model" -> { mInput = ""; mPanel = "profiles"; return }
             "/memory" -> { mInput = ""; mPanel = "memory"; return }
             "/skills" -> { mInput = ""; mPanel = "skills"; return }
             "/mcp" -> { mInput = ""; mPanel = "mcp"; return }
-            "/settings" -> { mInput = ""; mPanel = "settings"; return }
+            "/eval" -> { mInput = ""; mPanel = "eval"; return }
+            "/settings" -> { mInput = ""; openProfileEditor(AiProviderStore.active(this)); return }
             "/plan" -> { mInput = ""; mMode = "plan"; return }
             "/agent" -> { mInput = ""; mMode = "agent"; return }
+            "/ask" -> { mInput = ""; mMode = "chat"; return }
+            "/terminal" -> { mInput = ""; mMode = "terminal"; return }
+            "/compact" -> {
+                mInput = ""
+                mSending = true
+                mExecutor.execute {
+                    val turns = AgentMemory.loadChat(applicationContext)
+                    AgnesAgent.maybeCompact(applicationContext, turns) { step ->
+                        mMain.post { mMessages = mMessages + Message(Kind.STEP, step) }
+                    }
+                    mMain.post {
+                        mSending = false
+                        mMessages = AgentMemory.loadChat(this@AiActivity)
+                            .filter { it.role != "summary" }
+                            .map { Message(if (it.role == "user") Kind.USER else Kind.ASSISTANT, it.text) }
+                    }
+                }
+                return
+            }
         }
         if (!AgnesAi.isConfigured(this)) {
             mConfigured = false
@@ -276,9 +363,11 @@ class AiActivity : AppCompatActivity() {
         mInput = ""
         mSending = true
         mThinkingSlow = false
+        mStreamingText = ""
+        mStreamingReasoning = ""
         val gen = ++mSendGen
         mMain.postDelayed({ if (mSending && mSendGen == gen) mThinkingSlow = true }, 15000L)
-        val history = mMessages.filter { it.kind != Kind.STEP }.map { it.text }
+        val history = mMessages.filter { it.kind != Kind.STEP && it.kind != Kind.DIFF }.map { it.text }
         mMessages = mMessages + Message(Kind.USER, prompt)
         val system = systemPrompt()
         val agentMode = mMode == "agent" || mMode == "plan"
@@ -289,15 +378,50 @@ class AiActivity : AppCompatActivity() {
                 if (agentMode) {
                     val transcript = AgentMemory.loadChat(applicationContext)
                     AgnesAgent.run(
-                        applicationContext, mTermuxService, transcript, prompt
-                    ) { step ->
-                        mMain.post { mMessages = mMessages + Message(Kind.STEP, step) }
-                    }
+                        applicationContext, mTermuxService, transcript, prompt,
+                        object : AgnesAgent.StreamListener {
+                            override fun onStep(text: String) {
+                                mMain.post {
+                                    mStreamingText = ""
+                                    mMessages = mMessages + Message(Kind.STEP, text)
+                                }
+                            }
+                            override fun onToken(text: String) {
+                                mMain.post { mStreamingText = text }
+                            }
+                            override fun onReasoning(text: String) {
+                                mMain.post { mStreamingReasoning = text }
+                            }
+                            override fun onDiff(path: String, diff: String) {
+                                mMain.post {
+                                    mMessages = mMessages + Message(Kind.DIFF, "$path\n$diff")
+                                }
+                            }
+                        }
+                    )
                 } else {
-                    AgnesAi.chat(applicationContext, system, history, prompt)
+                    val expanded = AgentTools(applicationContext, mTermuxService)
+                        .expandContextMentions(prompt)
+                    val sb = StringBuilder()
+                    val rb = StringBuilder()
+                    AgnesAi.chatStream(
+                        applicationContext, system, history, expanded,
+                        object : AiStreamClient.StreamCallback {
+                            override fun onTextDelta(delta: String) {
+                                sb.append(delta)
+                                val snap = sb.toString()
+                                mMain.post { mStreamingText = snap }
+                            }
+                            override fun onReasoningDelta(delta: String) {
+                                rb.append(delta)
+                                val snap = rb.toString()
+                                mMain.post { mStreamingReasoning = snap }
+                            }
+                        }
+                    )
                 }
             } catch (e: Exception) {
-                val detail = e.message?.take(160).orEmpty()
+                val detail = e.message?.take(200).orEmpty()
                 val base = getString(R.string.kaimux_ai_error)
                 if (detail.isNotEmpty()) "$base ($detail)" else base
             }
@@ -306,8 +430,11 @@ class AiActivity : AppCompatActivity() {
                 if (mSendGen == gen) {
                     mSending = false
                     mThinkingSlow = false
+                    mStreamingText = ""
+                    mStreamingReasoning = ""
                 }
                 mMessages = mMessages + Message(Kind.ASSISTANT, reply.trim())
+                mUiVersion++
             }
         }
     }
@@ -389,34 +516,55 @@ class AiActivity : AppCompatActivity() {
                     }
                     MessageList(Modifier.weight(1f))
                 }
+                mApproval?.let { (tool, args) ->
+                    ApprovalCard(tool, args)
+                }
                 Composer()
             }
             if (mDrawerOpen) Drawer()
             mPanel?.let { Panel(it) }
             if (mAttachMenu && mPanel == null) AttachMenu()
-            mApproval?.let { (tool, args) ->
-                AlertDialog(
-                    onDismissRequest = { mApprovalResult = false },
-                    containerColor = surface,
-                    title = { Text("Izinkan Agnes?", color = textMain) },
-                    text = {
-                        Text("Tool berisiko: $tool\n$args", color = textDim,
-                            fontFamily = FontFamily.Monospace, fontSize = 13.sp)
-                    },
-                    confirmButton = {
-                        Row {
-                            TextButton(onClick = {
-                                AgnesAgent.rememberApproval(tool)
-                                mApprovalResult = true
-                            }) { Text("Selalu") }
-                            TextButton(onClick = { mApprovalResult = true }) { Text("Izinkan") }
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { mApprovalResult = false }) { Text("Tolak") }
-                    }
+            }
+        }
+    }
+
+    @Composable
+    private fun ApprovalCard(tool: String, args: String) {
+        Column(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(surface)
+                .border(1.dp, Color(0x5596D5AF), RoundedCornerShape(16.dp))
+                .padding(14.dp)
+        ) {
+            Text(
+                "Konfirmasi tool · $tool",
+                color = textMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+            )
+            if (args.isNotBlank()) {
+                Text(
+                    args, color = textDim, fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace, maxLines = 4,
+                    modifier = Modifier.padding(top = 6.dp)
                 )
             }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End
+            ) {
+                TextButton(onClick = { mApprovalResult = false }) {
+                    Text("Tolak", color = Color(0xFFFCA5A5))
+                }
+                TextButton(onClick = {
+                    AgnesAgent.rememberApproval(this@AiActivity, tool)
+                    mApprovalResult = true
+                }) {
+                    Text("Selalu", color = textDim)
+                }
+                TextButton(onClick = { mApprovalResult = true }) {
+                    Text("Izinkan", color = accent, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -452,18 +600,30 @@ class AiActivity : AppCompatActivity() {
                     modifier = Modifier.size(18.dp)
                 )
             }
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text("Agnes", color = textMain, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            mUiVersion
+            val activeProfile = AiProviderStore.active(this@AiActivity)
+            Column(
+                Modifier.weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { mPanel = "profiles" }
+                    .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        activeProfile.displayAssistantName(),
+                        color = textMain, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        " ▾", color = textDim, fontSize = 12.sp
+                    )
+                }
                 Text(
-                    AgnesAi.model(this@AiActivity) + " · " + modeLabel(mMode).lowercase(),
-                    color = textDim, fontSize = 12.sp, maxLines = 1
+                    "${activeProfile.model} · ${activeProfile.protocol} · ${modeLabel(mMode).lowercase()}",
+                    color = textDim, fontSize = 11.sp, maxLines = 1
                 )
             }
-            IconButton(onClick = {
-                mModelDraft = AgnesAi.model(this@AiActivity)
-                mBaseDraft = AgnesAi.baseUrl(this@AiActivity)
-                mPanel = "settings"
-            }) {
+            IconButton(onClick = { openProfileEditor(AiProviderStore.active(this@AiActivity)) }) {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_settings),
                     contentDescription = getString(R.string.kaimux_ai_panel_settings),
@@ -630,6 +790,8 @@ class AiActivity : AppCompatActivity() {
             val target = mMessages.size + if (mSending) 1 else 0
             if (target > 0) listState.animateScrollToItem(target - 1)
         }
+        val activeProfile = AiProviderStore.active(this@AiActivity)
+        val assistantLabel = activeProfile.displayAssistantName()
         LazyColumn(
             modifier.fillMaxWidth().padding(horizontal = 20.dp),
             state = listState
@@ -650,6 +812,7 @@ class AiActivity : AppCompatActivity() {
                         }
                     }
                     Kind.STEP -> StepRow(message.text)
+                    Kind.DIFF -> DiffRow(message.text)
                     Kind.ASSISTANT -> Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -664,7 +827,7 @@ class AiActivity : AppCompatActivity() {
                                 )
                             }
                             Text(
-                                "Agnes", color = textDim, fontSize = 13.sp,
+                                assistantLabel, color = textDim, fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(start = 8.dp)
                             )
@@ -686,9 +849,68 @@ class AiActivity : AppCompatActivity() {
                 }
             }
             if (mSending) {
+                if (mStreamingReasoning.isNotEmpty() || mStreamingText.isNotEmpty()) {
+                    item {
+                        Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+                            Text(
+                                assistantLabel, color = accent, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (mStreamingReasoning.isNotEmpty()) {
+                                var showReason by remember { mutableStateOf(false) }
+                                Text(
+                                    if (showReason) "▼ Penalaran" else "▶ Penalaran…",
+                                    color = textDim, fontSize = 12.sp,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                        .clickable { showReason = !showReason }
+                                )
+                                if (showReason) {
+                                    Text(
+                                        mStreamingReasoning, color = textDim, fontSize = 12.sp,
+                                        lineHeight = 17.sp,
+                                        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
+                                    )
+                                }
+                            }
+                            if (mStreamingText.isNotEmpty()) {
+                                MarkdownText(mStreamingText, Modifier.padding(top = 6.dp))
+                            }
+                        }
+                    }
+                }
                 item { WorkingRow() }
             }
             item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+
+    @Composable
+    private fun DiffRow(text: String) {
+        val lines = text.split("\n")
+        val header = lines.firstOrNull().orEmpty()
+        Column(
+            Modifier.fillMaxWidth().padding(top = 8.dp, start = 34.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF0E1110))
+                .border(1.dp, hairline, RoundedCornerShape(12.dp))
+                .padding(12.dp)
+        ) {
+            Text(
+                "Δ $header", color = accent, fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold
+            )
+            lines.drop(1).take(14).forEach { line ->
+                val color = when {
+                    line.startsWith("+") -> Color(0xFF86EFAC)
+                    line.startsWith("-") -> Color(0xFFFCA5A5)
+                    else -> textDim
+                }
+                Text(
+                    line, color = color, fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace, lineHeight = 15.sp,
+                    maxLines = 2
+                )
+            }
         }
     }
 
@@ -876,6 +1098,54 @@ class AiActivity : AppCompatActivity() {
     @Composable
     private fun Composer() {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            if (mInput.endsWith("@")) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp)
+                ) {
+                    listOf("terminal", "git", "repo", "file:~/").forEach { tag ->
+                        Box(
+                            Modifier.padding(end = 6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(surfaceHigh)
+                                .border(1.dp, hairline, RoundedCornerShape(999.dp))
+                                .clickable { mInput = mInput + tag + " " }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("@$tag", color = accent, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+            } else if (mInput.startsWith("/") && !mInput.contains(" ")) {
+                val needle = mInput.lowercase()
+                val cmds = listOf(
+                    "/agent", "/plan", "/ask", "/terminal", "/model",
+                    "/undo", "/compact", "/export", "/clear", "/new",
+                    "/memory", "/skills", "/mcp", "/settings", "/eval"
+                ).filter { it.startsWith(needle) }
+                if (cmds.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .padding(bottom = 8.dp)
+                    ) {
+                        cmds.forEach { cmd ->
+                            Box(
+                                Modifier.padding(end = 6.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(surfaceHigh)
+                                    .border(1.dp, hairline, RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        mInput = cmd
+                                        send()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(cmd, color = textMain, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                    }
+                }
+            }
             Row(
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(28.dp))
@@ -1058,6 +1328,50 @@ class AiActivity : AppCompatActivity() {
                     }
                 }
                 Spacer(Modifier.height(16.dp))
+                if (AgentTools.hasTurnCheckpoint(this@AiActivity)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                            .clip(RoundedCornerShape(14.dp)).background(surfaceHigh)
+                            .clickable(role = Role.Button) {
+                                mDrawerOpen = false
+                                undoTurn()
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("↺ Undo Edit Turn Terakhir", color = accent, fontSize = 14.sp)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button) {
+                            mDrawerOpen = false
+                            exportChat()
+                        }
+                        .padding(vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(painterResource(R.drawable.ic_kaimux_share),
+                        contentDescription = null, tint = accent,
+                        modifier = Modifier.size(19.dp))
+                    Text("Ekspor Obrolan (.md)", color = textMain, fontSize = 15.sp,
+                        modifier = Modifier.padding(start = 12.dp))
+                }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clickable(role = Role.Button) {
+                            mDrawerOpen = false
+                            mPanel = "profiles"
+                        }
+                        .padding(vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(painterResource(R.drawable.ic_kaimux_sparkles),
+                        contentDescription = null, tint = accent,
+                        modifier = Modifier.size(19.dp))
+                    Text("Provider & Model AI", color = textMain, fontSize = 15.sp,
+                        modifier = Modifier.padding(start = 12.dp))
+                }
                 listOf(
                     "memory" to R.string.kaimux_ai_panel_memory,
                     "skills" to R.string.kaimux_ai_panel_skills,
@@ -1070,8 +1384,8 @@ class AiActivity : AppCompatActivity() {
                             .clickable(role = Role.Button) {
                                 mDrawerOpen = false
                                 if (key == "settings") {
-                                    mModelDraft = AgnesAi.model(this@AiActivity)
-                                    mBaseDraft = AgnesAi.baseUrl(this@AiActivity)
+                                    openProfileEditor(AiProviderStore.active(this@AiActivity))
+                                    return@clickable
                                 }
                                 mPanel = key
                             }
@@ -1096,13 +1410,14 @@ class AiActivity : AppCompatActivity() {
 
     @Composable
     private fun Panel(kind: String) {
-        val title = getString(when (kind) {
-            "memory" -> R.string.kaimux_ai_panel_memory
-            "skills" -> R.string.kaimux_ai_panel_skills
-            "mcp" -> R.string.kaimux_ai_panel_mcp
-            "eval" -> R.string.kaimux_ai_panel_eval
-            else -> R.string.kaimux_ai_panel_settings
-        })
+        val title = when (kind) {
+            "profiles" -> "Provider & Model AI"
+            "memory" -> getString(R.string.kaimux_ai_panel_memory)
+            "skills" -> getString(R.string.kaimux_ai_panel_skills)
+            "mcp" -> getString(R.string.kaimux_ai_panel_mcp)
+            "eval" -> getString(R.string.kaimux_ai_panel_eval)
+            else -> getString(R.string.kaimux_ai_panel_settings)
+        }
         AlertDialog(
             onDismissRequest = { mPanel = null },
             containerColor = surface,
@@ -1110,6 +1425,60 @@ class AiActivity : AppCompatActivity() {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     when (kind) {
+                        "profiles" -> {
+                            mUiVersion
+                            val all = AiProviderStore.list(this@AiActivity)
+                            val activeId = AiProviderStore.activeId(this@AiActivity)
+                            all.forEach { p ->
+                                val isActive = p.id == activeId
+                                Row(
+                                    Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (isActive) surfaceHigh else Color.Transparent)
+                                        .border(1.dp, if (isActive) accent else hairline, RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            AiProviderStore.setActiveId(this@AiActivity, p.id)
+                                            mConfigured = AgnesAi.isConfigured(this@AiActivity)
+                                            mUiVersion++
+                                            mPanel = null
+                                        }
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            p.name + if (isActive) " · Aktif" else "",
+                                            color = if (isActive) accent else textMain,
+                                            fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            "${p.model} (${p.protocol})",
+                                            color = textDim, fontSize = 12.sp, maxLines = 1
+                                        )
+                                    }
+                                    TextButton(onClick = { openProfileEditor(p) }) {
+                                        Text("Edit", color = textDim, fontSize = 12.sp)
+                                    }
+                                    if (all.size > 1) {
+                                        IconButton(onClick = {
+                                            AiProviderStore.deleteProfile(this@AiActivity, p.id)
+                                            mConfigured = AgnesAi.isConfigured(this@AiActivity)
+                                            mUiVersion++
+                                        }, modifier = Modifier.size(32.dp)) {
+                                            Icon(painterResource(R.drawable.ic_kaimux_delete),
+                                                contentDescription = null, tint = textDim,
+                                                modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                            TextButton(
+                                onClick = { openProfileEditor(null) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("+ Tambah Provider / Model Baru", color = accent)
+                            }
+                        }
                         "memory" -> {
                             mUiVersion
                             val facts = AgentMemory.factsMap(this@AiActivity)
@@ -1157,44 +1526,91 @@ class AiActivity : AppCompatActivity() {
                                 fontFamily = FontFamily.Monospace, lineHeight = 19.sp)
                         }
                         else -> {
+                            Text("Template Cepat", color = textDim, fontSize = 12.sp)
                             Row(
                                 Modifier.horizontalScroll(rememberScrollState())
-                                    .padding(bottom = 10.dp)
+                                    .padding(top = 6.dp, bottom = 10.dp)
                             ) {
-                                listOf(
-                                    Triple("Agnes Flash", AgnesAi.DEFAULT_MODEL, AgnesAi.DEFAULT_BASE_URL),
-                                    Triple("Ollama Lokal", "qwen2.5-coder:7b", "http://127.0.0.1:11434/v1"),
-                                    Triple("OpenRouter", "anthropic/claude-sonnet-4", "https://openrouter.ai/api/v1")
-                                ).forEach { (label, presetModel, presetBase) ->
+                                AiProviderStore.presets().forEach { preset ->
                                     Box(
                                         Modifier.padding(end = 8.dp)
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(surfaceHigh)
                                             .border(1.dp, hairline, RoundedCornerShape(999.dp))
                                             .clickable {
-                                                mModelDraft = presetModel
-                                                mBaseDraft = presetBase
+                                                mProfileNameDraft = preset.name
+                                                mAssistantNameDraft = preset.assistantName
+                                                mProtoDraft = preset.protocol
+                                                mModelDraft = preset.model
+                                                mBaseDraft = preset.baseUrl
+                                                mToolsDraft = preset.supportsTools
+                                                mStreamDraft = preset.supportsStreaming
                                             }
                                             .padding(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
-                                        Text(label, color = accent, fontSize = 12.sp)
+                                        Text(preset.name, color = accent, fontSize = 12.sp)
                                     }
                                 }
                             }
-                            Text("Model", color = textDim, fontSize = 13.sp)
+                            Text("Protokol API", color = textDim, fontSize = 12.sp)
+                            Row(Modifier.padding(top = 6.dp, bottom = 10.dp)) {
+                                listOf(
+                                    AiProfile.PROTO_OPENAI to "OpenAI",
+                                    AiProfile.PROTO_ANTHROPIC to "Anthropic",
+                                    AiProfile.PROTO_GEMINI to "Gemini"
+                                ).forEach { (protoId, label) ->
+                                    val selected = mProtoDraft == protoId
+                                    Box(
+                                        Modifier.padding(end = 8.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(if (selected) textMain else surfaceHigh)
+                                            .border(1.dp, if (selected) textMain else hairline, RoundedCornerShape(999.dp))
+                                            .clickable { mProtoDraft = protoId }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(label, color = if (selected) bg else textDim, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                            Text("Nama Profil", color = textDim, fontSize = 12.sp)
+                            OutlinedTextField(mProfileNameDraft, { mProfileNameDraft = it },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                            Text("Nama Asisten", color = textDim, fontSize = 12.sp)
+                            OutlinedTextField(mAssistantNameDraft, { mAssistantNameDraft = it },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                            Text("Model", color = textDim, fontSize = 12.sp)
                             OutlinedTextField(mModelDraft, { mModelDraft = it },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                            Text("Base URL", color = textDim, fontSize = 13.sp)
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                            Text("Base URL", color = textDim, fontSize = 12.sp)
                             OutlinedTextField(mBaseDraft, { mBaseDraft = it },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-                            Text("API key", color = textDim, fontSize = 13.sp)
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                            Text("API key", color = textDim, fontSize = 12.sp)
                             OutlinedTextField(mKeyDraft, { mKeyDraft = it },
                                 singleLine = true,
                                 placeholder = { Text("Kosongkan kalau tidak diganti") },
                                 visualTransformation = PasswordVisualTransformation(),
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                            Text("Instruksi / Persona (opsional)", color = textDim, fontSize = 12.sp)
+                            OutlinedTextField(mPersonaDraft, { mPersonaDraft = it },
+                                maxLines = 3,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = { mToolsDraft = !mToolsDraft }) {
+                                    Text(if (mToolsDraft) "✓ Native Tools" else "○ JSON Tools",
+                                        color = if (mToolsDraft) accent else textDim, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { mStreamDraft = !mStreamDraft }) {
+                                    Text(if (mStreamDraft) "✓ Streaming" else "○ Non-stream",
+                                        color = if (mStreamDraft) accent else textDim, fontSize = 12.sp)
+                                }
+                            }
                         }
                     }
                 }
@@ -1202,11 +1618,25 @@ class AiActivity : AppCompatActivity() {
             confirmButton = {
                 if (kind == "settings") {
                     TextButton(onClick = {
-                        val key = if (mKeyDraft.isBlank()) AgnesAi.apiKey(this@AiActivity)
-                            else mKeyDraft
-                        AgnesAi.saveSettings(this@AiActivity, key, mModelDraft, mBaseDraft)
+                        val existingId = mEditingProfileId ?: AiProviderStore.activeId(this@AiActivity)
+                        val existing = AiProviderStore.list(this@AiActivity)
+                            .firstOrNull { it.id == existingId }
+                        val profile = (existing?.copy() ?: AiProfile()).apply {
+                            id = existingId
+                            name = mProfileNameDraft.ifBlank { "Custom" }
+                            assistantName = mAssistantNameDraft.ifBlank { name }
+                            protocol = mProtoDraft
+                            model = mModelDraft.trim()
+                            baseUrl = mBaseDraft.trim()
+                            systemPersona = mPersonaDraft
+                            supportsTools = mToolsDraft
+                            supportsStreaming = mStreamDraft
+                            if (mKeyDraft.isNotBlank()) apiKey = mKeyDraft.trim()
+                        }
+                        AiProviderStore.saveProfile(this@AiActivity, profile, true)
                         mKeyDraft = ""
                         mConfigured = AgnesAi.isConfigured(this@AiActivity)
+                        mUiVersion++
                         mPanel = null
                     }) { Text("Simpan") }
                 } else {

@@ -25,7 +25,13 @@ public final class AgnesAgent {
         void onStep(String text);
     }
 
-    private static final int MAX_STEPS = 16;
+    public interface StreamListener extends Listener {
+        void onToken(String text);
+        void onReasoning(String text);
+        void onDiff(String path, String diff);
+    }
+
+    private static final int MAX_STEPS = 20;
     private static final int COMPACT_TOKEN_BUDGET = 9000;
     private static final int KEEP_RECENT_TURNS = 12;
 
@@ -52,15 +58,24 @@ public final class AgnesAgent {
 
     private AgnesAgent() {}
 
-    private static String systemPrompt(Context context) {
-        return "Kamu Agnes, agent penuh di dalam Kaimux, terminal Android (fork Termux) "
+    private static String systemPrompt(Context context, AiProfile profile) {
+        String name = profile == null ? "Agnes" : profile.displayAssistantName();
+        String persona = profile != null && profile.systemPersona != null
+            && !profile.systemPersona.trim().isEmpty()
+            ? "\n\nINSTRUKSI TAMBAHAN PENGGUNA:\n" + profile.systemPersona.trim() : "";
+        boolean nativeTools = profile != null && profile.supportsTools;
+        String proto = nativeTools
+            ? "Gunakan tool yang tersedia secara langsung untuk memeriksa file, terminal, git, web, dan MCP. "
+              + "Saat tugas selesai, balas langsung dengan teks Markdown yang jelas dan ringkas.\n\n"
+            : "PROTOKOL WAJIB: setiap balasan HANYA satu objek JSON, tanpa markdown, "
+              + "tanpa teks lain.\n"
+              + "- Panggil tool: {\"tool\":\"nama\",\"args\":{...}}\n"
+              + "- Selesai: {\"final\":\"jawaban akhir untuk pengguna\"}\n\n";
+        return "Kamu " + name + ", AI coding & terminal agent penuh di dalam Kaimux, terminal Android (fork Termux) "
             + "di HP pengguna. Home: " + TermuxConstants.TERMUX_HOME_DIR_PATH
             + ", prefix: " + TermuxConstants.TERMUX_PREFIX_DIR_PATH + ". "
             + "Kamu bisa benar-benar bertindak lewat tool, bukan cuma memberi saran.\n\n"
-            + "PROTOKOL WAJIB: setiap balasan HANYA satu objek JSON, tanpa markdown, "
-            + "tanpa teks lain.\n"
-            + "- Panggil tool: {\"tool\":\"nama\",\"args\":{...}}\n"
-            + "- Selesai: {\"final\":\"jawaban akhir untuk pengguna\"}\n\n"
+            + proto
             + "TOOL:\n"
             + "- list_sessions {} daftar sesi terminal\n"
             + "- open_session {name} buka sesi terminal baru\n"
@@ -113,6 +128,7 @@ public final class AgnesAgent {
             + "INGATAN JANGKA PANJANG:\n" + AgentMemory.listFacts(context)
             + "\n\nSKILL TERSEDIA:\n"
             + new AgentTools(context, null).skillList()
+            + persona
             + projectInstructions();
     }
 
@@ -293,9 +309,13 @@ public final class AgnesAgent {
                       List<AgentMemory.Turn> history, String prompt,
                       Listener listener, int depth) throws Exception {
         if (depth == 0) maybeCompact(context, history, listener);
+        AiProfile profile = AiProviderStore.active(context);
         AgentTools tools = new AgentTools(context, service, depth);
+        if (depth == 0) tools.beginTurnCheckpoint();
+        String expandedPrompt = depth == 0 ? tools.expandContextMentions(prompt) : prompt;
+
         JSONArray messages = new JSONArray();
-        messages.put(message("system", systemPrompt(context)));
+        messages.put(message("system", systemPrompt(context, profile)));
         for (AgentMemory.Turn turn : history) {
             if ("summary".equals(turn.role)) {
                 messages.put(message("system",
@@ -304,7 +324,10 @@ public final class AgnesAgent {
                 messages.put(message(turn.role, turn.text));
             }
         }
-        messages.put(message("user", prompt));
+        messages.put(message("user", expandedPrompt));
+
+        JSONArray nativeToolSchemas = profile.supportsTools ? AgentTools.toolDefinitionsJson() : null;
+        final StreamListener sl = listener instanceof StreamListener ? (StreamListener) listener : null;
 
         final String targetChatId = depth == 0 ? AgentMemory.activeChatId(context) : null;
         if (depth == 0) cancelRequested = false;
@@ -320,19 +343,47 @@ public final class AgnesAgent {
             if (listener != null && depth == 0) {
                 listener.onStep("⏳ Langkah " + (step + 1) + "/" + MAX_STEPS + "…");
             }
-            String reply = AgnesAi.chatMessages(context, messages, 2000);
-            JSONObject action = parseAction(reply);
-            if (action == null) {
-                // Model answered in plain text: treat as final.
-                finalAnswer = reply.trim();
-                break;
+            final StringBuilder liveText = new StringBuilder();
+            final StringBuilder liveReason = new StringBuilder();
+            AiStreamClient.StreamCallback streamCb = sl == null ? null
+                : new AiStreamClient.StreamCallback() {
+                    @Override
+                    public void onTextDelta(String delta) {
+                        liveText.append(delta);
+                        if (profile.supportsTools) sl.onToken(liveText.toString());
+                    }
+                    @Override
+                    public void onReasoningDelta(String delta) {
+                        liveReason.append(delta);
+                        sl.onReasoning(liveReason.toString());
+                    }
+                };
+            AiStreamClient.Response res = AiStreamClient.complete(
+                profile, messages, nativeToolSchemas, streamCb);
+
+            String tool = null;
+            JSONObject args = null;
+            String assistantRecord = null;
+            if (!res.toolCalls.isEmpty()) {
+                AiStreamClient.ToolCall tc = res.toolCalls.get(0);
+                tool = tc.name;
+                args = tc.arguments;
+                assistantRecord = "{\"tool\":\"" + tool + "\",\"args\":" + args + "}";
+            } else {
+                JSONObject action = parseAction(res.text);
+                if (action == null) {
+                    finalAnswer = res.text.trim();
+                    break;
+                }
+                if (action.has("final")) {
+                    finalAnswer = action.optString("final").trim();
+                    break;
+                }
+                tool = action.optString("tool");
+                args = action.optJSONObject("args");
+                assistantRecord = action.toString();
             }
-            if (action.has("final")) {
-                finalAnswer = action.optString("final").trim();
-                break;
-            }
-            String tool = action.optString("tool");
-            JSONObject args = action.optJSONObject("args");
+
             String callKey = tool + (args == null ? "" : args.toString());
             repeatCount = callKey.equals(lastCall) ? repeatCount + 1 : 0;
             lastCall = callKey;
@@ -358,6 +409,11 @@ public final class AgnesAgent {
                 observation = tools.execute(tool, args);
                 runHook("post", tool);
             }
+            if (sl != null && ("edit_file".equals(tool) || "write_file".equals(tool))
+                    && !observation.startsWith("error")) {
+                String path = args == null ? "" : args.optString("path");
+                sl.onDiff(path, observation);
+            }
             if (depth == 0) saveRunState(context, prompt, step, tool);
             audit(context, "tool " + tool + " -> "
                 + observation.substring(0, Math.min(120, observation.length()))
@@ -368,16 +424,21 @@ public final class AgnesAgent {
                 break;
             }
             if (listener != null) listener.onStep("↳ " + firstLine(observation));
-            messages.put(message("assistant", action.toString()));
+            messages.put(message("assistant", assistantRecord));
             messages.put(message("user",
                 "Hasil tool " + tool + ":\n" + observation
-                    + "\nLanjut: panggil tool berikutnya atau {\"final\":...}."));
+                    + (profile.supportsTools
+                        ? "\nLanjut: panggil tool berikutnya atau tulis jawaban akhir."
+                        : "\nLanjut: panggil tool berikutnya atau {\"final\":...}.")));
         }
         if (finalAnswer == null || finalAnswer.isEmpty()) {
             finalAnswer = "Budget langkah agent habis sebelum tugas tuntas. "
                 + "Kirim \"lanjut\" untuk meneruskan dari sini.";
         }
-        if (depth == 0) clearRunState(context);
+        if (depth == 0) {
+            tools.finishTurnCheckpoint();
+            clearRunState(context);
+        }
         history.add(new AgentMemory.Turn("user", prompt));
         history.add(new AgentMemory.Turn("assistant", finalAnswer));
         if (depth == 0) AgentMemory.saveChat(context, targetChatId, history);

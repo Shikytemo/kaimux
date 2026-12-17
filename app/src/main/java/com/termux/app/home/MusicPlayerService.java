@@ -107,6 +107,8 @@ public class MusicPlayerService extends Service {
     private String mRadioSeedKey = "";
     private float mPlaybackSpeed = 1.0f;
     private long mSleepDeadlineMs = 0L;
+    private String mFormatBadge = "";
+    private final MusicAudioFx mAudioFx = new MusicAudioFx();
     private final Runnable mSleepRunnable = () -> {
         mSleepDeadlineMs = 0L;
         pause();
@@ -346,6 +348,82 @@ public class MusicPlayerService extends Service {
         return mLastError;
     }
 
+    public String getFormatBadge() {
+        return mFormatBadge;
+    }
+
+    public MusicAudioFx getAudioFx() {
+        return mAudioFx;
+    }
+
+    public void refreshAudioFx() {
+        if (mPlayer != null) {
+            mAudioFx.attach(this, mPlayer.getAudioSessionId());
+        }
+    }
+
+    public void addNext(Track track) {
+        if (track == null) return;
+        if (mTracks.isEmpty()) {
+            mTracks.add(track);
+            playIndex(0);
+            return;
+        }
+        int insertAt = Math.min(mTracks.size(), Math.max(0, mIndex + 1));
+        mTracks.add(insertAt, track);
+        notifyListeners();
+    }
+
+    public void addToQueue(Track track) {
+        if (track == null) return;
+        if (mTracks.isEmpty()) {
+            mTracks.add(track);
+            playIndex(0);
+            return;
+        }
+        mTracks.add(track);
+        notifyListeners();
+    }
+
+    public void moveQueueItem(int from, int to) {
+        if (from < 0 || from >= mTracks.size() || to < 0 || to >= mTracks.size() || from == to) return;
+        Track item = mTracks.remove(from);
+        mTracks.add(to, item);
+        if (mIndex == from) mIndex = to;
+        else if (from < mIndex && to >= mIndex) mIndex--;
+        else if (from > mIndex && to <= mIndex) mIndex++;
+        notifyListeners();
+    }
+
+    public void removeQueueItem(int index) {
+        if (index < 0 || index >= mTracks.size()) return;
+        mTracks.remove(index);
+        if (mTracks.isEmpty()) {
+            stopPlayback();
+            return;
+        }
+        if (index < mIndex) {
+            mIndex--;
+        } else if (index == mIndex) {
+            mIndex = Math.min(mIndex, mTracks.size() - 1);
+            playIndex(mIndex);
+            return;
+        }
+        notifyListeners();
+    }
+
+    public void clearQueueExceptCurrent() {
+        Track cur = getCurrentTrack();
+        mTracks.clear();
+        if (cur != null) {
+            mTracks.add(cur);
+            mIndex = 0;
+        } else {
+            mIndex = -1;
+        }
+        notifyListeners();
+    }
+
     /** Re-attach a freshly renewed Monochrome session and retry the current track. */
     public void refreshMonochromeSession() {
         String session = MusicProviders.monochromeSession(this);
@@ -464,7 +542,10 @@ public class MusicPlayerService extends Service {
                 track.uri = base + "?s=" + MusicProviders.encode(session);
             }
         }
-        mCacheExecutor.execute(() -> MusicHistory.record(getApplicationContext(), track));
+        mCacheExecutor.execute(() -> {
+            MusicHistory.record(getApplicationContext(), track);
+            MusicStats.recordPlay(getApplicationContext(), track);
+        });
         // Spotify-style autoplay: reaching the last queued track quietly
         // extends the queue with radio picks so playback never just stops.
         if (mIndex == mTracks.size() - 1 && mRepeat == REPEAT_OFF && !mShuffle) {
@@ -509,11 +590,15 @@ public class MusicPlayerService extends Service {
 
     private void startPlayback(Track track, String uri, boolean fromCache) {
         ensurePlayer();
+        mFormatBadge = inferFormatBadge(track, fromCache);
         try {
             mPlayer.stop();
             mPlayer.clearMediaItems();
             mPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(
                 fromCache ? Uri.fromFile(new File(uri)) : Uri.parse(uri)));
+            int cf = MusicAudioFx.crossfadeSeconds(this);
+            if (cf > 0) startFadeIn(cf);
+            else mPlayer.setVolume(1f);
             mPlayer.setPlayWhenReady(mPlayWhenReady);
             mPlayer.prepare();
         } catch (Exception e) {
@@ -524,6 +609,30 @@ public class MusicPlayerService extends Service {
         updateSession();
         updateNotification();
         notifyListeners();
+    }
+
+    private String inferFormatBadge(Track track, boolean fromCache) {
+        if (track == null) return "";
+        String p = track.provider == null ? "" : track.provider;
+        if (MusicProviders.MONOCHROME.equals(p)) return fromCache ? "FLAC · Cached" : "FLAC";
+        if (MusicProviders.SOUNDCLOUD.equals(p)) return "HLS · Stream";
+        if (MusicProviders.NAVIDROME.equals(p)) return "Subsonic";
+        if (MusicProviders.LOCAL.equals(p)) return "Local";
+        return "";
+    }
+
+    private void startFadeIn(int seconds) {
+        if (mPlayer == null) return;
+        final int steps = Math.max(4, seconds * 5);
+        mPlayer.setVolume(0.05f);
+        for (int i = 1; i <= steps; i++) {
+            final float vol = Math.min(1f, (float) i / steps);
+            mHandler.postDelayed(() -> {
+                try {
+                    if (mPlayer != null && mPrepared) mPlayer.setVolume(vol);
+                } catch (Exception ignored) {}
+            }, i * 200L);
+        }
     }
 
     /** Append radio picks after the seed track, once per seed. */
@@ -682,6 +791,8 @@ public class MusicPlayerService extends Service {
                     mLastError = "";
                     long duration = mPlayer.getDuration();
                     if (duration > 0) mKnownDurationMs = (int) duration;
+                    mAudioFx.attach(MusicPlayerService.this, mPlayer.getAudioSessionId());
+                    resolveAudioFormatBadge();
                     if (mPlayWhenReady) startTicker();
                 } else if (state == androidx.media3.common.Player.STATE_ENDED) {
                     playNext(false);
@@ -709,7 +820,34 @@ public class MusicPlayerService extends Service {
         });
     }
 
+    private void resolveAudioFormatBadge() {
+        try {
+            if (mPlayer == null) return;
+            androidx.media3.common.Format fmt = mPlayer.getAudioFormat();
+            if (fmt == null) return;
+            String mime = fmt.sampleMimeType == null ? "" : fmt.sampleMimeType.toLowerCase(Locale.US);
+            String codec = mime.contains("flac") ? "FLAC"
+                : mime.contains("opus") ? "OPUS"
+                : mime.contains("mp4a") || mime.contains("aac") ? "AAC"
+                : mime.contains("mpeg") ? "MP3"
+                : mime.contains("vorbis") ? "OGG"
+                : mime.contains("raw") ? "PCM" : "";
+            StringBuilder sb = new StringBuilder();
+            if (!codec.isEmpty()) sb.append(codec);
+            if (fmt.sampleRate > 0) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(String.format(Locale.US, "%.1fkHz", fmt.sampleRate / 1000f));
+            }
+            if (fmt.bitrate > 0) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(fmt.bitrate / 1000).append("kbps");
+            }
+            if (sb.length() > 0) mFormatBadge = sb.toString();
+        } catch (Exception ignored) {}
+    }
+
     private void releasePlayer() {
+        mAudioFx.release();
         try {
             if (mPlayer != null) {
                 mPlayer.stop();

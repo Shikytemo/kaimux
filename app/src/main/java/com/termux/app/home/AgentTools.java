@@ -39,6 +39,7 @@ public final class AgentTools {
     private final Context mContext;
     private final TermuxService mService;
     private final int mDepth;
+    private JSONArray mTurnBackups;
 
     public AgentTools(Context context, TermuxService service) {
         this(context, service, 0);
@@ -48,6 +49,86 @@ public final class AgentTools {
         mContext = context.getApplicationContext();
         mService = service;
         mDepth = depth;
+    }
+
+    public void beginTurnCheckpoint() {
+        mTurnBackups = new JSONArray();
+    }
+
+    public void finishTurnCheckpoint() {
+        if (mTurnBackups != null && mTurnBackups.length() > 0) {
+            try {
+                Files.write(agentHomeFile("turn-checkpoint.json").toPath(),
+                    mTurnBackups.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    public static boolean hasTurnCheckpoint(Context context) {
+        return new File(AgentMemory.agentWorkDir(context), "turn-checkpoint.json").isFile();
+    }
+
+    public static String undoTurnCheckpoint(Context context) {
+        try {
+            File dir = AgentMemory.agentWorkDir(context);
+            File file = new File(dir, "turn-checkpoint.json");
+            if (!file.isFile()) return "error: tidak ada checkpoint turn terakhir";
+            JSONArray arr = new JSONArray(new String(
+                Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            File cpDir = new File(dir, "checkpoints");
+            int restored = 0;
+            for (int i = arr.length() - 1; i >= 0; i--) {
+                JSONObject item = arr.optJSONObject(i);
+                if (item == null) continue;
+                File target = new File(item.optString("target"));
+                if (item.optBoolean("existed", true)) {
+                    File saved = new File(cpDir, item.optString("stamp"));
+                    if (saved.isFile()) {
+                        Files.copy(saved.toPath(), target.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        restored++;
+                    }
+                } else if (target.isFile()) {
+                    target.delete();
+                    restored++;
+                }
+            }
+            file.delete();
+            return "Checkpoint turn dipulihkan (" + restored + " file)";
+        } catch (Exception e) {
+            return "error: " + e.getMessage();
+        }
+    }
+
+    public String expandContextMentions(String prompt) {
+        if (prompt == null || !prompt.contains("@")) return prompt;
+        StringBuilder extra = new StringBuilder();
+        try {
+            if (prompt.contains("@terminal")) {
+                String term = readTerminal(0, 80);
+                extra.append("\n\n[Konteks @terminal]:\n").append(term);
+            }
+            if (prompt.contains("@git")) {
+                String git = runCommand("git status --short --branch && git diff --stat", null, 15);
+                extra.append("\n\n[Konteks @git]:\n").append(git);
+            }
+            if (prompt.contains("@repo")) {
+                String map = repoMap("");
+                extra.append("\n\n[Konteks @repo]:\n").append(map);
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("@file:([^\\s]+)").matcher(prompt);
+            int filesAdded = 0;
+            while (m.find() && filesAdded < 4) {
+                String path = m.group(1);
+                extra.append("\n\n[Konteks @file:").append(path).append("]:\n")
+                    .append(readFile(path, 0, 200));
+                filesAdded++;
+            }
+        } catch (Exception ignored) {
+        }
+        return extra.length() == 0 ? prompt : prompt + extra.toString();
     }
 
     public String execute(String tool, JSONObject args) {
@@ -411,14 +492,23 @@ public final class AgentTools {
 
     private void backup(File file) {
         try {
-            if (!file.isFile()) return;
             File dir = agentHomeFile("checkpoints");
             if (!dir.exists()) dir.mkdirs();
+            boolean existed = file.isFile();
             String stamp = System.currentTimeMillis() + "__"
                 + file.getAbsolutePath().replace('/', '_');
-            Files.copy(file.toPath(), new File(dir, stamp).toPath());
-            Files.write(agentHomeFile("last-edit.txt").toPath(),
-                (file.getAbsolutePath() + "\n" + stamp).getBytes(StandardCharsets.UTF_8));
+            if (existed) {
+                Files.copy(file.toPath(), new File(dir, stamp).toPath());
+                Files.write(agentHomeFile("last-edit.txt").toPath(),
+                    (file.getAbsolutePath() + "\n" + stamp).getBytes(StandardCharsets.UTF_8));
+            }
+            if (mTurnBackups != null) {
+                JSONObject item = new JSONObject();
+                item.put("target", file.getAbsolutePath());
+                item.put("stamp", stamp);
+                item.put("existed", existed);
+                mTurnBackups.put(item);
+            }
         } catch (Exception ignored) {
         }
     }
@@ -1079,6 +1169,96 @@ public final class AgentTools {
             if (response.optInt("id", -1) == id) return response;
         }
         throw new Exception("MCP tidak menjawab (timeout/tertutup)");
+    }
+
+    public static JSONArray toolDefinitionsJson() {
+        JSONArray tools = new JSONArray();
+        addToolSchema(tools, "run_command", "Jalankan perintah shell di Termux",
+            new String[]{"command", "cwd", "timeout_seconds"}, new String[]{"command"});
+        addToolSchema(tools, "read_file", "Baca file bernomor baris",
+            new String[]{"path", "offset", "limit"}, new String[]{"path"});
+        addToolSchema(tools, "write_file", "Tulis atau buat file baru",
+            new String[]{"path", "content", "append"}, new String[]{"path", "content"});
+        addToolSchema(tools, "edit_file", "Edit bagian tertentu file secara presisi",
+            new String[]{"path", "old_text", "new_text", "replace_all"},
+            new String[]{"path", "old_text", "new_text"});
+        addToolSchema(tools, "list_dir", "Daftar isi direktori",
+            new String[]{"path"}, new String[]{});
+        addToolSchema(tools, "search_files", "Cari pola teks dalam file (grep)",
+            new String[]{"pattern", "path"}, new String[]{"pattern"});
+        addToolSchema(tools, "glob_files", "Cari file berdasarkan pola nama",
+            new String[]{"pattern", "path"}, new String[]{"pattern"});
+        addToolSchema(tools, "list_sessions", "Daftar sesi terminal Termux yang aktif",
+            new String[]{}, new String[]{});
+        addToolSchema(tools, "open_session", "Buka sesi terminal baru",
+            new String[]{"name"}, new String[]{});
+        addToolSchema(tools, "read_terminal", "Baca output layar sesi terminal",
+            new String[]{"index", "lines"}, new String[]{});
+        addToolSchema(tools, "send_command", "Kirim perintah ke sesi terminal yang sedang berjalan",
+            new String[]{"index", "command", "wait_seconds"}, new String[]{"index", "command"});
+        addToolSchema(tools, "git_status", "Cek git status & branch",
+            new String[]{"cwd"}, new String[]{});
+        addToolSchema(tools, "git_diff", "Lihat git diff",
+            new String[]{"cwd"}, new String[]{});
+        addToolSchema(tools, "repo_map", "Peta file & simbol utama di repo",
+            new String[]{"path"}, new String[]{});
+        addToolSchema(tools, "web_search", "Cari informasi di web",
+            new String[]{"query"}, new String[]{"query"});
+        addToolSchema(tools, "web_fetch", "Ambil isi halaman web HTTPS",
+            new String[]{"url"}, new String[]{"url"});
+        addToolSchema(tools, "memory_save", "Simpan fakta jangka panjang",
+            new String[]{"key", "value"}, new String[]{"key", "value"});
+        addToolSchema(tools, "memory_search", "Cari ingatan tersimpan",
+            new String[]{"query"}, new String[]{"query"});
+        addToolSchema(tools, "todo_write", "Perbarui rencana kerja todo",
+            new String[]{"items"}, new String[]{"items"});
+        addToolSchema(tools, "ask_user", "Tanyakan klarifikasi kepada pengguna",
+            new String[]{"question"}, new String[]{"question"});
+        addToolSchema(tools, "mcp_list_servers", "Daftar server MCP",
+            new String[]{}, new String[]{});
+        addToolSchema(tools, "mcp_list_tools", "Daftar tool di server MCP",
+            new String[]{"server"}, new String[]{"server"});
+        addToolSchema(tools, "mcp_call", "Panggil tool MCP",
+            new String[]{"server", "tool", "arguments"}, new String[]{"server", "tool"});
+        return tools;
+    }
+
+    private static void addToolSchema(JSONArray tools, String name, String desc,
+                                      String[] props, String[] req) {
+        try {
+            JSONObject properties = new JSONObject();
+            for (String p : props) {
+                JSONObject spec = new JSONObject();
+                if ("timeout_seconds".equals(p) || "offset".equals(p) || "limit".equals(p)
+                        || "index".equals(p) || "lines".equals(p) || "wait_seconds".equals(p)) {
+                    spec.put("type", "integer");
+                } else if ("append".equals(p) || "replace_all".equals(p)) {
+                    spec.put("type", "boolean");
+                } else if ("items".equals(p)) {
+                    spec.put("type", "array");
+                } else if ("arguments".equals(p)) {
+                    spec.put("type", "object");
+                } else {
+                    spec.put("type", "string");
+                }
+                properties.put(p, spec);
+            }
+            JSONObject params = new JSONObject();
+            params.put("type", "object");
+            params.put("properties", properties);
+            JSONArray required = new JSONArray();
+            for (String r : req) required.put(r);
+            params.put("required", required);
+            JSONObject fn = new JSONObject();
+            fn.put("name", name);
+            fn.put("description", desc);
+            fn.put("parameters", params);
+            JSONObject wrapper = new JSONObject();
+            wrapper.put("type", "function");
+            wrapper.put("function", fn);
+            tools.put(wrapper);
+        } catch (Exception ignored) {
+        }
     }
 
     private String readStream(InputStream in) throws Exception {

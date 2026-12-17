@@ -1,0 +1,123 @@
+package com.termux.app.home;
+
+import org.json.JSONObject;
+
+/**
+ * Configuration profile for an AI provider/model used by Kaimux Agent and Music AI.
+ * Supports OpenAI-compatible, Anthropic Messages, and Google Gemini protocols.
+ */
+public final class AiProfile {
+
+    public static final String PROTO_OPENAI = "openai";
+    public static final String PROTO_ANTHROPIC = "anthropic";
+    public static final String PROTO_GEMINI = "gemini";
+
+    public String id;
+    public String name;
+    public String assistantName;
+    public String protocol;
+    public String baseUrl;
+    public String apiKey;
+    public String model;
+    public String systemPersona;
+    public int maxTokens;
+    public double temperature;
+    public boolean supportsTools;
+    public boolean supportsStreaming;
+
+    public AiProfile() {
+        this.id = "default";
+        this.name = "Agnes";
+        this.assistantName = "Agnes";
+        this.protocol = PROTO_OPENAI;
+        this.baseUrl = AgnesAi.DEFAULT_BASE_URL;
+        this.apiKey = "";
+        this.model = AgnesAi.DEFAULT_MODEL;
+        this.systemPersona = "";
+        this.maxTokens = 4096;
+        this.temperature = 0.4;
+        this.supportsTools = true;
+        this.supportsStreaming = true;
+    }
+
+    public AiProfile copy() {
+        AiProfile p = new AiProfile();
+        p.id = id;
+        p.name = name;
+        p.assistantName = assistantName;
+        p.protocol = protocol;
+        p.baseUrl = baseUrl;
+        p.apiKey = apiKey;
+        p.model = model;
+        p.systemPersona = systemPersona;
+        p.maxTokens = maxTokens;
+        p.temperature = temperature;
+        p.supportsTools = supportsTools;
+        p.supportsStreaming = supportsStreaming;
+        return p;
+    }
+
+    public boolean isConfigured() {
+        if (PROTO_OPENAI.equals(protocol) && isLocalUrl(baseUrl)) {
+            return model != null && !model.trim().isEmpty();
+        }
+        return apiKey != null && !apiKey.trim().isEmpty()
+            && model != null && !model.trim().isEmpty();
+    }
+
+    public static boolean isLocalUrl(String url) {
+        if (url == null) return false;
+        String low = url.toLowerCase();
+        return low.contains("://localhost") || low.contains("://127.0.0.1")
+            || low.contains("://192.168.") || low.contains("://10.");
+    }
+
+    public String displayAssistantName() {
+        return assistantName == null || assistantName.trim().isEmpty()
+            ? (name == null || name.trim().isEmpty() ? "Kaimux AI" : name.trim())
+            : assistantName.trim();
+    }
+
+    public JSONObject toJson() {
+        JSONObject obj = new JSONObject();
+        try {
+            obj.put("id", id);
+            obj.put("name", name);
+            obj.put("assistantName", assistantName);
+            obj.put("protocol", protocol);
+            obj.put("baseUrl", baseUrl);
+            obj.put("apiKey", apiKey);
+            obj.put("model", model);
+            obj.put("systemPersona", systemPersona);
+            obj.put("maxTokens", maxTokens);
+            obj.put("temperature", temperature);
+            obj.put("supportsTools", supportsTools);
+            obj.put("supportsStreaming", supportsStreaming);
+        } catch (Exception ignored) {
+        }
+        return obj;
+    }
+
+    public static AiProfile fromJson(JSONObject obj) {
+        AiProfile p = new AiProfile();
+        if (obj == null) return p;
+        p.id = obj.optString("id", "default");
+        p.name = obj.optString("name", "Agnes");
+        p.assistantName = obj.optString("assistantName", p.name);
+        String proto = obj.optString("protocol", PROTO_OPENAI);
+        if (!PROTO_OPENAI.equals(proto) && !PROTO_ANTHROPIC.equals(proto)
+                && !PROTO_GEMINI.equals(proto)) {
+            proto = PROTO_OPENAI;
+        }
+        p.protocol = proto;
+        p.baseUrl = obj.optString("baseUrl", AgnesAi.DEFAULT_BASE_URL);
+        p.apiKey = obj.optString("apiKey", "");
+        p.model = obj.optString("model", AgnesAi.DEFAULT_MODEL);
+        p.systemPersona = obj.optString("systemPersona", "");
+        p.maxTokens = Math.max(256, Math.min(32768, obj.optInt("maxTokens", 4096)));
+        p.temperature = Math.max(0.0, Math.min(2.0, obj.optDouble("temperature", 0.4)));
+        p.supportsTools = obj.optBoolean("supportsTools", true);
+        p.supportsStreaming = obj.optBoolean("supportsStreaming", true);
+        return p;
+    }
+}

@@ -56,6 +56,7 @@ public class GitHubActivity extends AppCompatActivity {
     private final List<JSONObject> mVisibleRepos = new ArrayList<>();
     private RepoAdapter mAdapter;
     private int mLoadGen;
+    private boolean mShowingStarred;
     private final android.os.Handler mMain = new android.os.Handler(android.os.Looper.getMainLooper());
 
     @Override
@@ -80,8 +81,26 @@ public class GitHubActivity extends AppCompatActivity {
         KaimuxToolbarLabels.apply(toolbar);
         toolbar.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
+            if (id == R.id.action_github_create_repo) {
+                showCreateRepoDialog();
+                return true;
+            }
             if (id == R.id.action_github_refresh) {
                 loadRepos();
+                return true;
+            }
+            if (id == R.id.action_github_starred) {
+                mShowingStarred = !mShowingStarred;
+                item.setTitle(mShowingStarred ? "Semua Repo" : "Repo Berbintang");
+                loadRepos();
+                return true;
+            }
+            if (id == R.id.action_github_notifications) {
+                showNotificationsDialog();
+                return true;
+            }
+            if (id == R.id.action_github_accounts) {
+                showAccountsDialog();
                 return true;
             }
             if (id == R.id.action_github_profile) {
@@ -110,7 +129,12 @@ public class GitHubActivity extends AppCompatActivity {
         mList.setOnItemClickListener((parent, view, position, id) -> {
             if (position < 0 || position >= mVisibleRepos.size()) return;
             JSONObject repo = mVisibleRepos.get(position);
-            openUrl(repo.optString("html_url", "https://github.com/" + repo.optString("full_name")));
+            Intent detail = new Intent(this, GitHubRepoActivity.class);
+            detail.putExtra(GitHubRepoActivity.EXTRA_FULL_NAME, repo.optString("full_name"));
+            detail.putExtra(GitHubRepoActivity.EXTRA_DEFAULT_BRANCH, repo.optString("default_branch", "main"));
+            detail.putExtra(GitHubRepoActivity.EXTRA_DESC, repo.optString("description", ""));
+            detail.putExtra(GitHubRepoActivity.EXTRA_HTML_URL, repo.optString("html_url", ""));
+            startActivity(detail);
         });
         mList.setOnItemLongClickListener((parent, view, position, id) -> {
             if (position < 0 || position >= mVisibleRepos.size()) return true;
@@ -210,7 +234,7 @@ public class GitHubActivity extends AppCompatActivity {
                 showEmpty(getString(R.string.kaimux_github_loading_timeout));
             }
         }, 40000L);
-        GitHubClient.getRepos(GitHubAuth.getToken(this), new GitHubClient.Callback() {
+        GitHubClient.Callback repoCallback = new GitHubClient.Callback() {
             @Override
             public void onSuccess(Object result) {
                 if (gen != mLoadGen) return;
@@ -235,7 +259,12 @@ public class GitHubActivity extends AppCompatActivity {
                 mList.setVisibility(View.INVISIBLE);
                 showEmpty(getString(R.string.kaimux_github_load_error, message));
             }
-        });
+        };
+        if (mShowingStarred) {
+            GitHubClient.getStarredRepos(GitHubAuth.getToken(this), repoCallback);
+        } else {
+            GitHubClient.getRepos(GitHubAuth.getToken(this), repoCallback);
+        }
     }
 
     private void filter(String query) {
@@ -306,6 +335,104 @@ public class GitHubActivity extends AppCompatActivity {
         if (clipboard != null)
             clipboard.setPrimaryClip(ClipData.newPlainText("GitHub", value));
         Toast.makeText(this, R.string.kaimux_github_copied, Toast.LENGTH_SHORT).show();
+    }
+
+    private void showCreateRepoDialog() {
+        android.widget.LinearLayout root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (18 * getResources().getDisplayMetrics().density);
+        root.setPadding(pad, pad / 2, pad, 0);
+
+        EditText nameInput = new EditText(this);
+        nameInput.setHint("Nama repository (mis. my-project)");
+        nameInput.setSingleLine(true);
+        root.addView(nameInput);
+
+        EditText descInput = new EditText(this);
+        descInput.setHint("Deskripsi (opsional)");
+        root.addView(descInput);
+
+        android.widget.CheckBox privBox = new android.widget.CheckBox(this);
+        privBox.setText("Private repository");
+        root.addView(privBox);
+
+        new MaterialAlertDialogBuilder(this)
+            .setTitle("Buat Repository Baru")
+            .setView(root)
+            .setPositiveButton("Buat", (d, w) -> {
+                String name = nameInput.getText().toString().trim();
+                if (name.isEmpty()) return;
+                GitHubClient.createRepo(GitHubAuth.getToken(this), name,
+                    descInput.getText().toString().trim(), privBox.isChecked(), true,
+                    new GitHubClient.Callback() {
+                        @Override public void onSuccess(Object result) {
+                            Toast.makeText(GitHubActivity.this, "Repo dibuat: " + name, Toast.LENGTH_SHORT).show();
+                            loadRepos();
+                        }
+                        @Override public void onError(String message) {
+                            Toast.makeText(GitHubActivity.this, message, Toast.LENGTH_LONG).show();
+                        }
+                    });
+            })
+            .setNegativeButton(R.string.kaimux_cancel, null)
+            .show();
+    }
+
+    private void showNotificationsDialog() {
+        GitHubClient.getNotifications(GitHubAuth.getToken(this), new GitHubClient.Callback() {
+            @Override public void onSuccess(Object result) {
+                JSONArray arr = result instanceof JSONArray ? (JSONArray) result : new JSONArray();
+                if (arr.length() == 0) {
+                    Toast.makeText(GitHubActivity.this, "Tidak ada notifikasi baru", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                List<String> lines = new ArrayList<>();
+                List<String> urls = new ArrayList<>();
+                for (int i = 0; i < Math.min(arr.length(), 20); i++) {
+                    JSONObject n = arr.optJSONObject(i);
+                    if (n == null) continue;
+                    String repo = n.optJSONObject("repository") != null
+                        ? n.optJSONObject("repository").optString("full_name") : "";
+                    String title = n.optJSONObject("subject") != null
+                        ? n.optJSONObject("subject").optString("title") : "";
+                    lines.add(repo + "\n" + title);
+                    urls.add("https://github.com/" + repo);
+                }
+                new MaterialAlertDialogBuilder(GitHubActivity.this)
+                    .setTitle("Notifikasi GitHub")
+                    .setItems(lines.toArray(new String[0]), (d, which) -> openUrl(urls.get(which)))
+                    .setPositiveButton("Tutup", null)
+                    .show();
+            }
+            @Override public void onError(String message) {
+                Toast.makeText(GitHubActivity.this, message, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void showAccountsDialog() {
+        List<JSONObject> accounts = GitHubAuth.listAccounts(this);
+        String active = GitHubAuth.getLogin(this);
+        List<String> labels = new ArrayList<>();
+        for (JSONObject acc : accounts) {
+            String login = acc.optString("login");
+            labels.add("@" + login + (login.equalsIgnoreCase(active) ? " (aktif)" : ""));
+        }
+        labels.add("+ Tambah Akun Baru");
+        new MaterialAlertDialogBuilder(this)
+            .setTitle("Akun GitHub")
+            .setItems(labels.toArray(new String[0]), (d, which) -> {
+                if (which == accounts.size()) {
+                    startActivity(new Intent(this, GitHubConnectActivity.class));
+                } else {
+                    String login = accounts.get(which).optString("login");
+                    if (GitHubAuth.switchAccount(this, login)) {
+                        bindProfile();
+                        loadRepos();
+                    }
+                }
+            })
+            .show();
     }
 
     private void confirmDisconnect() {

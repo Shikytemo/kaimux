@@ -51,61 +51,74 @@ public final class AgnesAi {
         return MusicProviders.prefs(context);
     }
 
-    public static String apiKey(Context context) {
+    public static String legacyApiKey(Context context) {
         return MusicProviders.value(prefs(context).getString(KEY_API_KEY, "")).trim();
     }
 
-    public static String model(Context context) {
+    public static String legacyModel(Context context) {
         String model = MusicProviders.value(prefs(context).getString(KEY_MODEL, "")).trim();
-        // Stale model ids with spaces/control chars can never resolve.
-        if (model.isEmpty() || model.length() > 80
-                || hasControl(model)) {
-            if (!model.isEmpty()) prefs(context).edit().remove(KEY_MODEL).apply();
+        if (model.isEmpty() || model.length() > 80 || hasControl(model)) {
             return DEFAULT_MODEL;
         }
         return model;
     }
 
-    public static String baseUrl(Context context) {
+    public static String legacyBaseUrl(Context context) {
         String base = MusicProviders.value(prefs(context).getString(KEY_BASE_URL, "")).trim();
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-        // Stale non-https/garbage base URL failed every AI call forever.
         boolean valid = false;
         try {
             java.net.URL url = new java.net.URL(base);
             String proto = url.getProtocol();
             String host = url.getHost();
-            if ("https".equals(proto) && host != null && host.contains(".")) {
-                valid = true;
-            } else if ("http".equals(proto) && isLocalHost(host)) {
-                valid = true;
-            }
+            if ("https".equals(proto) && host != null && host.contains(".")) valid = true;
+            else if ("http".equals(proto) && isLocalHost(host)) valid = true;
         } catch (Exception ignored) {
         }
-        if (!valid) {
-            if (!base.isEmpty()) prefs(context).edit().remove(KEY_BASE_URL).apply();
-            return DEFAULT_BASE_URL;
-        }
-        return base;
+        return valid ? base : DEFAULT_BASE_URL;
     }
 
-    public static void saveSettings(Context context, String apiKey, String model,
-                                    String baseUrl) {
+    static void syncLegacyFromProfile(Context context, AiProfile profile) {
+        if (profile == null) return;
         prefs(context).edit()
-            .putString(KEY_API_KEY, MusicProviders.value(apiKey).trim())
-            .putString(KEY_MODEL, MusicProviders.value(model).trim())
-            .putString(KEY_BASE_URL, MusicProviders.value(baseUrl).trim())
+            .putString(KEY_API_KEY, MusicProviders.value(profile.apiKey).trim())
+            .putString(KEY_MODEL, MusicProviders.value(profile.model).trim())
+            .putString(KEY_BASE_URL, MusicProviders.value(profile.baseUrl).trim())
             .remove(KEY_CACHE)
             .remove(KEY_CACHE_AT)
             .remove(KEY_CACHE_SIG)
             .apply();
     }
 
+    public static String apiKey(Context context) {
+        return MusicProviders.value(AiProviderStore.active(context).apiKey).trim();
+    }
+
+    public static String model(Context context) {
+        String model = MusicProviders.value(AiProviderStore.active(context).model).trim();
+        if (model.isEmpty() || model.length() > 120 || hasControl(model)) {
+            return DEFAULT_MODEL;
+        }
+        return model;
+    }
+
+    public static String baseUrl(Context context) {
+        return AiProviderStore.cleanBaseUrl(
+            AiProviderStore.active(context).baseUrl,
+            AiProviderStore.active(context).protocol);
+    }
+
+    public static void saveSettings(Context context, String apiKey, String model,
+                                    String baseUrl) {
+        AiProfile active = AiProviderStore.active(context).copy();
+        active.apiKey = MusicProviders.value(apiKey).trim();
+        active.model = MusicProviders.value(model).trim();
+        active.baseUrl = MusicProviders.value(baseUrl).trim();
+        AiProviderStore.saveProfile(context, active, true);
+    }
+
     public static boolean isConfigured(Context context) {
-        // Also prunes stale model/base-url prefs even before a key exists.
-        model(context);
-        baseUrl(context);
-        return !apiKey(context).isEmpty();
+        return AiProviderStore.active(context).isConfigured();
     }
 
     /**
@@ -343,8 +356,12 @@ public final class AgnesAi {
      */
     public static String chat(Context context, String systemPrompt,
                               List<String> history, String prompt) throws Exception {
-        JSONObject body = new JSONObject();
-        body.put("model", model(context));
+        return chatStream(context, systemPrompt, history, prompt, null);
+    }
+
+    public static String chatStream(Context context, String systemPrompt,
+                                    List<String> history, String prompt,
+                                    AiStreamClient.StreamCallback callback) throws Exception {
         JSONArray messages = new JSONArray();
         if (systemPrompt != null && !systemPrompt.isEmpty()) {
             JSONObject system = new JSONObject();
@@ -362,110 +379,31 @@ public final class AgnesAi {
         message.put("role", "user");
         message.put("content", prompt);
         messages.put(message);
-        body.put("messages", messages);
-        body.put("temperature", 0.7);
-        body.put("max_tokens", 1500);
-        return postChat(context, body);
+        AiProfile profile = AiProviderStore.active(context);
+        AiStreamClient.Response res = AiStreamClient.complete(profile, messages, null, callback);
+        return res.text;
     }
 
-    /** Raw OpenAI-compatible messages call, used by the agent loop. */
+    /** Raw multi-protocol messages call, used by the agent loop. */
     public static String chatMessages(Context context, JSONArray messages,
                                       int maxTokens) throws Exception {
-        JSONObject body = new JSONObject();
-        body.put("model", model(context));
-        body.put("messages", messages);
-        body.put("temperature", 0.4);
-        body.put("max_tokens", maxTokens);
-        return postChat(context, body);
+        AiProfile profile = AiProviderStore.active(context).copy();
+        profile.maxTokens = Math.max(profile.maxTokens, maxTokens);
+        return AiStreamClient.complete(profile, messages, null, null).text;
     }
 
     private static String chat(Context context, String prompt) throws Exception {
-        JSONObject body = new JSONObject();
-        body.put("model", model(context));
         JSONArray messages = new JSONArray();
         JSONObject message = new JSONObject();
         message.put("role", "user");
         message.put("content", prompt);
         messages.put(message);
-        body.put("messages", messages);
-        body.put("temperature", 0.8);
-        body.put("max_tokens", 300);
-        return postChat(context, body);
-    }
-
-    private static String postChat(Context context, JSONObject body) throws Exception {
-        Exception last = null;
-        for (int attempt = 0; attempt < 3; attempt++) {
-            try {
-                return postChatOnce(context, body);
-            } catch (Exception e) {
-                last = e;
-                String message = String.valueOf(e.getMessage()).toLowerCase();
-                boolean retryable = e instanceof java.net.SocketTimeoutException
-                    || message.contains("http 429")
-                    || message.contains("http 500") || message.contains("http 502")
-                    || message.contains("http 503") || message.contains("timeout")
-                    || message.contains("timed out");
-                if (!retryable || attempt == 2) throw e;
-                Thread.sleep(1000L << attempt);
-            }
-        }
-        throw last;
-    }
-
-    private static String postChatOnce(Context context, JSONObject body) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(
-            baseUrl(context) + "/chat/completions").openConnection();
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(60000);
-        connection.setRequestMethod("POST");
-        connection.setRequestProperty("Authorization", "Bearer " + apiKey(context));
-        connection.setRequestProperty("Content-Type", "application/json");
-        connection.setDoOutput(true);
-        try {
-            try (OutputStream out = connection.getOutputStream()) {
-                out.write(body.toString().getBytes(StandardCharsets.UTF_8));
-            }
-            int code = connection.getResponseCode();
-            InputStream stream = code >= 200 && code < 300
-                ? connection.getInputStream() : connection.getErrorStream();
-            String response = readAll(stream);
-            if (code < 200 || code >= 300) {
-                String detail = "";
-                try {
-                    JSONObject errRoot = new JSONObject(response);
-                    JSONObject errObj = errRoot.optJSONObject("error");
-                    if (errObj != null) detail = errObj.optString("message");
-                } catch (Exception ignored) {
-                }
-                throw new Exception(detail.isEmpty()
-                    ? "HTTP " + code : "HTTP " + code + ": " + detail);
-            }
-            JSONObject root = new JSONObject(response);
-            JSONArray choices = root.optJSONArray("choices");
-            if (choices == null || choices.length() == 0) return "";
-            JSONObject first = choices.optJSONObject(0);
-            JSONObject reply = first == null ? null : first.optJSONObject("message");
-            return reply == null ? "" : reply.optString("content");
-        } finally {
-            connection.disconnect();
-        }
-    }
-
-    private static String readAll(InputStream in) throws Exception {
-        if (in == null) return "";
-        try (InputStream stream = in) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int read;
-            long total = 0;
-            while ((read = stream.read(buffer)) != -1) {
-                total += read;
-                if (total > 1024L * 1024) throw new Exception("response too large");
-                out.write(buffer, 0, read);
-            }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        }
+        AiProfile profile = AiProviderStore.active(context).copy();
+        profile.temperature = 0.8;
+        profile.maxTokens = 300;
+        profile.supportsStreaming = false;
+        profile.supportsTools = false;
+        return AiStreamClient.complete(profile, messages, null, null).text;
     }
 
     private static boolean isLocalHost(String host) {

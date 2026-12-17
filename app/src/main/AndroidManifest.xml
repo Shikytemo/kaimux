@@ -155,6 +155,13 @@
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
         <activity
+            android:name=".app.home.GitHubRepoActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false"
+            android:label="@string/kaimux_github_title"
+            android:theme="@style/Theme.Kaimux.Music" />
+
+        <activity
             android:name=".app.home.GitHubConnectActivity"
             android:exported="false"
             android:label="@string/kaimux_github_connect"

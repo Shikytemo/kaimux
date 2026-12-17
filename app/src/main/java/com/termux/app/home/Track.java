@@ -71,4 +71,40 @@ public class Track implements Serializable {
         }
         return "path:" + path;
     }
+
+    public org.json.JSONObject toJson() {
+        org.json.JSONObject obj = new org.json.JSONObject();
+        try {
+            obj.put("id", id);
+            obj.put("title", title == null ? "" : title);
+            obj.put("artist", artist == null ? "" : artist);
+            obj.put("album", album == null ? "" : album);
+            obj.put("uri", uri == null ? "" : uri);
+            obj.put("path", path == null ? "" : path);
+            obj.put("albumId", albumId);
+            obj.put("durationMs", durationMs);
+            obj.put("provider", provider == null ? "local" : provider);
+            obj.put("artUrl", artUrl == null ? "" : artUrl);
+            obj.put("reason", reason == null ? "" : reason);
+        } catch (Exception ignored) {
+        }
+        return obj;
+    }
+
+    public static Track fromJson(org.json.JSONObject obj) {
+        if (obj == null) return null;
+        Track t = new Track();
+        t.id = obj.optLong("id", 0);
+        t.title = obj.optString("title", "");
+        t.artist = obj.optString("artist", "");
+        t.album = obj.optString("album", "");
+        t.uri = obj.optString("uri", "");
+        t.path = obj.optString("path", "");
+        t.albumId = obj.optLong("albumId", -1);
+        t.durationMs = obj.optLong("durationMs", 0);
+        t.provider = obj.optString("provider", "local");
+        t.artUrl = obj.optString("artUrl", "");
+        t.reason = obj.optString("reason", "");
+        return t;
+    }
 }

@@ -27,12 +27,12 @@
             android:paddingStart="20dp"
             android:paddingTop="8dp"
             android:paddingEnd="20dp"
-            android:paddingBottom="24dp">
+            android:paddingBottom="28dp">
 
             <ImageView
                 android:layout_width="56dp"
                 android:layout_height="56dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="4dp"
                 android:background="@drawable/bg_kaimux_icon_circle"
                 android:contentDescription="@null"
                 android:padding="14dp"
@@ -42,7 +42,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="16dp"
                 android:fontFamily="sans-serif-medium"
                 android:text="@string/kaimux_github_connect_title"
                 android:textColor="?attr/colorOnSurface"
@@ -51,88 +51,190 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="@string/kaimux_github_connect_body"
+                android:text="Login instan dengan GitHub OAuth atau tempel Personal Access Token. Kredensial otomatis tersinkron ke Termux &amp; CLI."
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="14sp" />
 
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/github_token_layout"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            <!-- Primary OAuth Device Flow Card -->
+            <com.termux.app.home.KaimuxGlassCard
+                style="@style/Widget.Kaimux.GlassCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="22dp"
-                android:hint="@string/kaimux_github_token_label"
-                app:boxCornerRadiusBottomEnd="12dp"
-                app:boxCornerRadiusBottomStart="12dp"
-                app:boxCornerRadiusTopEnd="12dp"
-                app:boxCornerRadiusTopStart="12dp"
-                app:endIconMode="password_toggle"
-                app:passwordToggleContentDescription="@string/kaimux_show_token">
+                android:layout_marginTop="18dp"
+                app:contentPadding="18dp">
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/github_token_input"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:imeOptions="actionDone"
-                    android:importantForAutofill="no"
-                    android:inputType="textPassword|textNoSuggestions"
-                    android:saveEnabled="false"
-                    android:maxLines="1"
-                    android:textSize="13sp" />
-            </com.google.android.material.textfield.TextInputLayout>
+                    android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/github_connect_error"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="?attr/colorError"
-                android:textSize="12sp"
-                android:visibility="gone" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Login dengan GitHub OAuth"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="16sp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/github_connect_button"
-                style="@style/Widget.Kaimux.Button"
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Aman tanpa password di app. Salin kode perangkat lalu konfirmasi di browser GitHub."
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:id="@+id/github_oauth_code_box"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_kaimux_icon_circle"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="KODE VERIFIKASI PERANGKAT"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="10sp"
+                            android:letterSpacing="0.12" />
+
+                        <TextView
+                            android:id="@+id/github_oauth_user_code"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:fontFamily="monospace"
+                            android:letterSpacing="0.18"
+                            android:textColor="?attr/colorPrimary"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/github_oauth_status"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="Menunggu persetujuan di GitHub…"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/github_oauth_start"
+                        style="@style/Widget.Kaimux.Button"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="Masuk lewat GitHub OAuth"
+                        app:icon="@drawable/ic_kaimux_github" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/github_oauth_open_browser"
+                        style="@style/Widget.Kaimux.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Salin Kode &amp; Buka GitHub"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </com.termux.app.home.KaimuxGlassCard>
+
+            <!-- Secondary PAT Card -->
+            <com.termux.app.home.KaimuxGlassCard
+                style="@style/Widget.Kaimux.GlassCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:text="@string/kaimux_github_connect"
-                app:icon="@drawable/ic_kaimux_github" />
+                app:contentPadding="18dp">
 
-            <ProgressBar
-                android:id="@+id/github_connect_progress"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="3dp"
-                android:layout_marginTop="4dp"
-                android:indeterminate="true"
-                android:visibility="gone" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/github_create_token"
-                style="@style/Widget.Kaimux.Button.Text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="@string/kaimux_github_create_token" />
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="Atau gunakan Personal Access Token"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="14sp" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:lineSpacingExtra="2dp"
-                android:text="@string/kaimux_github_scope_note"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="11sp" />
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/github_token_layout"
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:hint="@string/kaimux_github_token_label"
+                        app:boxCornerRadiusBottomEnd="12dp"
+                        app:boxCornerRadiusBottomStart="12dp"
+                        app:boxCornerRadiusTopEnd="12dp"
+                        app:boxCornerRadiusTopStart="12dp"
+                        app:endIconMode="password_toggle"
+                        app:passwordToggleContentDescription="@string/kaimux_show_token">
+
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/github_token_input"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="monospace"
+                            android:imeOptions="actionDone"
+                            android:importantForAutofill="no"
+                            android:inputType="textPassword|textNoSuggestions"
+                            android:maxLines="1"
+                            android:saveEnabled="false"
+                            android:textSize="13sp" />
+                    </com.google.android.material.textfield.TextInputLayout>
+
+                    <TextView
+                        android:id="@+id/github_connect_error"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="?attr/colorError"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/github_connect_button"
+                        style="@style/Widget.Kaimux.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="Hubungkan dengan Token" />
+
+                    <ProgressBar
+                        android:id="@+id/github_connect_progress"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="match_parent"
+                        android:layout_height="3dp"
+                        android:layout_marginTop="6dp"
+                        android:indeterminate="true"
+                        android:visibility="gone" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/github_create_token"
+                        style="@style/Widget.Kaimux.Button.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/kaimux_github_create_token" />
+                </LinearLayout>
+            </com.termux.app.home.KaimuxGlassCard>
 
             <com.termux.app.home.KaimuxGlassCard
                 style="@style/Widget.Kaimux.GlassCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
+                android:layout_marginTop="14dp"
                 app:contentPadding="14dp">
 
                 <LinearLayout

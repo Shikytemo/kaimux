@@ -193,6 +193,10 @@ class MusicActivity : AppCompatActivity() {
     private var mAiModel by mutableStateOf("")
     private var mAiBaseUrl by mutableStateOf("")
     private var mTastes by mutableStateOf<Set<String>>(emptySet())
+    private var mSelectedPlaylist by mutableStateOf<MusicPlaylists.Playlist?>(null)
+    private var mShowNewPlaylist by mutableStateOf(false)
+    private var mPlaylistTick by mutableStateOf(0)
+    private var mOptionTrack by mutableStateOf<Track?>(null)
 
     private val mRemoteSearch = Runnable { loadRemote(currentQuery()) }
 
@@ -933,6 +937,7 @@ class MusicActivity : AppCompatActivity() {
     }
 
     private fun toggleCollection(id: String) {
+        mSelectedPlaylist = null
         mCollection = if (mCollection == id) "" else id
         if (mCollection.isEmpty()) {
             applyFilter(currentQuery())
@@ -942,6 +947,12 @@ class MusicActivity : AppCompatActivity() {
     }
 
     private fun showCollection() {
+        if (mCollection == "playlists" || mCollection == "stats") {
+            mShown = ArrayList()
+            mStateVisible = false
+            mEmptyHint = null
+            return
+        }
         val tracks = when (mCollection) {
             "loved" -> MusicFavorites.all(this)
             "history" -> MusicHistory.all(this)
@@ -960,6 +971,8 @@ class MusicActivity : AppCompatActivity() {
         "loved" -> getString(R.string.kaimux_music_loved)
         "history" -> getString(R.string.kaimux_music_history)
         "downloads" -> getString(R.string.kaimux_music_downloads)
+        "playlists" -> mSelectedPlaylist?.name ?: "Playlist"
+        "stats" -> "Statistik Rewrap"
         else -> ""
     }
 
@@ -1084,6 +1097,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             if (mShowNavidrome) NavidromeDialog()
             if (mShowNameDialog) NameDialog()
             if (mShowAi) AiDialog()
+            if (mShowNewPlaylist) NewPlaylistDialog()
+            mOptionTrack?.let { TrackOptionsSheet(it) }
         }
     }
 
@@ -1234,8 +1249,10 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             verticalAlignment = Alignment.CenterVertically
         ) {
             LibraryChip(getString(R.string.kaimux_music_loved), "loved", R.drawable.ic_kaimux_heart)
+            LibraryChip("Playlist", "playlists", R.drawable.ic_kaimux_queue)
             LibraryChip(getString(R.string.kaimux_music_history), "history", R.drawable.ic_kaimux_refresh)
             LibraryChip(getString(R.string.kaimux_music_downloads), "downloads", R.drawable.ic_kaimux_download)
+            LibraryChip("Rewrap", "stats", R.drawable.ic_kaimux_sparkles)
         }
     }
 
@@ -1468,22 +1485,28 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     )
                 }
             }
-            val hint = mEmptyHint
-            if (hint != null) {
-                item {
-                    Text(
-                        text = hint,
-                        color = Color(0xFFA1A1AA),
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                            .padding(start = 18.dp, end = 18.dp, top = 16.dp)
-                    )
+            if (mCollection == "playlists" && currentQuery().trim().isEmpty()) {
+                item(key = "playlists-body") { PlaylistsSection() }
+            } else if (mCollection == "stats" && currentQuery().trim().isEmpty()) {
+                item(key = "stats-body") { StatsSection() }
+            } else {
+                val hint = mEmptyHint
+                if (hint != null) {
+                    item {
+                        Text(
+                            text = hint,
+                            color = Color(0xFFA1A1AA),
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(start = 18.dp, end = 18.dp, top = 16.dp)
+                        )
+                    }
                 }
-            }
-            itemsIndexed(mShown) { index, track ->
-                TrackRow(track, index)
+                itemsIndexed(mShown) { index, track ->
+                    TrackRow(track, index)
+                }
             }
         }
     }
@@ -1637,7 +1660,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     MusicFavorites.toggle(this@MusicActivity, track)
                     if (mCollection == "loved") showCollection() else mLoveTick++
                 },
-                modifier = Modifier.size(48.dp).semantics { selected = loved }
+                modifier = Modifier.size(44.dp).semantics { selected = loved }
             ) {
                 Icon(
                     painterResource(
@@ -1650,7 +1673,259 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     modifier = Modifier.size(20.dp)
                 )
             }
+            IconButton(
+                onClick = { mOptionTrack = track },
+                modifier = Modifier.size(40.dp)
+            ) {
+                Text("⋯", color = Color(0xFFA1A1AA), fontSize = 18.sp)
+            }
         }
+    }
+
+    @Composable
+    private fun PlaylistsSection() {
+        mPlaylistTick
+        val playlists = MusicPlaylists.all(this@MusicActivity)
+        val selected = mSelectedPlaylist
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+            if (selected == null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(glassBrush())
+                        .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
+                        .clickable { mShowNewPlaylist = true }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("+ Buat Playlist Baru", color = Color(0xFF96D5AF), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                if (playlists.isEmpty()) {
+                    Text(
+                        "Belum ada playlist. Buat playlist lalu tambahkan lagu dari menu ⋯.",
+                        color = Color(0xFFA1A1AA), fontSize = 13.sp, lineHeight = 19.sp
+                    )
+                }
+                playlists.forEach { pl ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF141615))
+                            .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
+                            .clickable { mSelectedPlaylist = pl }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(pl.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${pl.tracks.size} lagu", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+                        }
+                        TextButton(onClick = {
+                            if (pl.tracks.isNotEmpty()) play(pl.tracks, 0)
+                        }) {
+                            Text("Putar", color = Color(0xFF96D5AF), fontSize = 12.sp)
+                        }
+                        TextButton(onClick = {
+                            MusicPlaylists.delete(this@MusicActivity, pl.id)
+                            mPlaylistTick++
+                        }) {
+                            Text("Hapus", color = Color(0xFFFCA5A5), fontSize = 12.sp)
+                        }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { mSelectedPlaylist = null }) {
+                        Text("← Semua Playlist", color = Color(0xFF96D5AF), fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (selected.tracks.isNotEmpty()) {
+                        TextButton(onClick = { play(selected.tracks, 0) }) {
+                            Text("Putar Semua", color = Color.White, fontSize = 13.sp)
+                        }
+                    }
+                }
+                if (selected.tracks.isEmpty()) {
+                    Text("Playlist ini masih kosong.", color = Color(0xFFA1A1AA), fontSize = 13.sp)
+                }
+                selected.tracks.forEachIndexed { idx, track ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF141615))
+                            .clickable { play(selected.tracks, idx) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(track.displayTitle(), color = Color.White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(track.displayArtist(), color = Color(0xFFA1A1AA), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        TextButton(onClick = {
+                            MusicPlaylists.removeTrack(this@MusicActivity, selected.id, track.stableKey())
+                            mSelectedPlaylist = MusicPlaylists.all(this@MusicActivity).firstOrNull { it.id == selected.id }
+                            mPlaylistTick++
+                        }) {
+                            Text("×", color = Color(0xFFFCA5A5), fontSize = 15.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun StatsSection() {
+        val plays = MusicStats.totalPlays(this@MusicActivity)
+        val mins = MusicStats.totalMinutes(this@MusicActivity)
+        val topArtists = MusicStats.topArtists(this@MusicActivity, 5)
+        val topTracks = MusicStats.topTracks(this@MusicActivity, 5)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                        .background(glassBrush()).border(1.dp, glassBorder, RoundedCornerShape(16.dp))
+                        .padding(16.dp)
+                ) {
+                    Text(IdFormat.number(plays), color = Color(0xFF96D5AF), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("Total Putar", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+                }
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                        .background(glassBrush()).border(1.dp, glassBorder, RoundedCornerShape(16.dp))
+                        .padding(16.dp)
+                ) {
+                    Text(IdFormat.number(mins) + "m", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("Waktu Dengar", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+                }
+            }
+            if (topArtists.isNotEmpty()) {
+                Text("ARTIS TERATAS", color = Color(0xFFC4C4CC), fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+                topArtists.forEachIndexed { idx, item ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(Color(0xFF141615))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${idx + 1}. ${item.label}", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text("${item.count}x", color = Color(0xFF96D5AF), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
+            if (topTracks.isNotEmpty()) {
+                Text("LAGU TERATAS", color = Color(0xFFC4C4CC), fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+                topTracks.forEachIndexed { idx, item ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(Color(0xFF141615))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${idx + 1}. ${item.label}", color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text("${item.count}x", color = Color(0xFF96D5AF), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun NewPlaylistDialog() {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { mShowNewPlaylist = false },
+            containerColor = Color(0xFF161618),
+            title = { Text("Buat Playlist", color = Color.White) },
+            text = {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("Nama playlist") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    MusicPlaylists.create(this@MusicActivity, name)
+                    mPlaylistTick++
+                    mShowNewPlaylist = false
+                }) { Text("Buat", color = Color(0xFF96D5AF)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { mShowNewPlaylist = false }) { Text("Batal", color = Color(0xFFA1A1AA)) }
+            }
+        )
+    }
+
+    @Composable
+    private fun TrackOptionsSheet(track: Track) {
+        mPlaylistTick
+        val playlists = MusicPlaylists.all(this@MusicActivity)
+        AlertDialog(
+            onDismissRequest = { mOptionTrack = null },
+            containerColor = Color(0xFF161618),
+            title = { Text(track.displayTitle(), color = Color.White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    listOf(
+                        "Putar Berikutnya" to {
+                            mService?.addNext(track)
+                            Toast.makeText(this@MusicActivity, "Ditambahkan ke Putar Berikutnya", Toast.LENGTH_SHORT).show()
+                        },
+                        "Tambah ke Antrean" to {
+                            mService?.addToQueue(track)
+                            Toast.makeText(this@MusicActivity, "Ditambahkan ke Antrean", Toast.LENGTH_SHORT).show()
+                        },
+                        "Unduh Offline" to {
+                            MusicDownloads.download(this@MusicActivity, track)
+                        }
+                    ).forEach { (label, act) ->
+                        Text(
+                            label, color = Color.White, fontSize = 14.sp,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                mOptionTrack = null
+                                act()
+                            }.padding(vertical = 11.dp)
+                        )
+                    }
+                    if (playlists.isNotEmpty()) {
+                        Text("TAMBAH KE PLAYLIST", color = Color(0xFFA1A1AA), fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+                        playlists.forEach { pl ->
+                            Text(
+                                "+ ${pl.name}", color = Color(0xFF96D5AF), fontSize = 14.sp,
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    val added = MusicPlaylists.addTrack(this@MusicActivity, pl.id, track)
+                                    mPlaylistTick++
+                                    mOptionTrack = null
+                                    Toast.makeText(
+                                        this@MusicActivity,
+                                        if (added) "Ditambahkan ke ${pl.name}" else "Sudah ada di ${pl.name}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }.padding(vertical = 9.dp)
+                            )
+                        }
+                    } else {
+                        Text(
+                            "+ Buat Playlist Baru & Tambah", color = Color(0xFF96D5AF), fontSize = 14.sp,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                val pl = MusicPlaylists.create(this@MusicActivity, "Favorit Ku")
+                                MusicPlaylists.addTrack(this@MusicActivity, pl.id, track)
+                                mPlaylistTick++
+                                mOptionTrack = null
+                                Toast.makeText(this@MusicActivity, "Ditambahkan ke ${pl.name}", Toast.LENGTH_SHORT).show()
+                            }.padding(vertical = 11.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { mOptionTrack = null }) { Text("Tutup", color = Color(0xFFA1A1AA)) }
+            }
+        )
     }
 
     @Composable

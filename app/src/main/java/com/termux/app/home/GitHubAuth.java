@@ -19,6 +19,9 @@ import java.nio.charset.StandardCharsets;
  */
 public final class GitHubAuth {
 
+    public static final String OAUTH_CLIENT_ID = "Ov23liXXGHkF4Et7Y4pN";
+    public static final String OAUTH_SCOPE = "repo user gist read:org workflow";
+
     private static final String PREFS = "kaimux_github";
     private static final String KEY_TOKEN = "token";
     private static final String KEY_LOGIN = "login";
@@ -27,6 +30,7 @@ public final class GitHubAuth {
     private static final String KEY_REPOS = "public_repos";
     private static final String KEY_FOLLOWERS = "followers";
     private static final String KEY_URL = "html_url";
+    private static final String KEY_ACCOUNTS = "accounts_json";
 
     public static final File TOKEN_FILE =
         new File(TermuxConstants.TERMUX_HOME_DIR_PATH + "/.config/kaimux/github_token");
@@ -94,22 +98,116 @@ public final class GitHubAuth {
      */
     public static String save(Context context, String token, JSONObject user) {
         String login = user.optString("login", "");
+        String name = user.optString("name", "");
+        String avatar = user.optString("avatar_url", "");
+        int repos = user.optInt("public_repos", 0);
+        int followers = user.optInt("followers", 0);
+        String url = user.optString("html_url", "https://github.com/" + login);
         prefs(context).edit()
             .putString(KEY_TOKEN, token)
             .putString(KEY_LOGIN, login)
-            .putString(KEY_NAME, user.optString("name", ""))
-            .putString(KEY_AVATAR, user.optString("avatar_url", ""))
-            .putInt(KEY_REPOS, user.optInt("public_repos", 0))
-            .putInt(KEY_FOLLOWERS, user.optInt("followers", 0))
-            .putString(KEY_URL, user.optString("html_url", "https://github.com/" + login))
+            .putString(KEY_NAME, name)
+            .putString(KEY_AVATAR, avatar)
+            .putInt(KEY_REPOS, repos)
+            .putInt(KEY_FOLLOWERS, followers)
+            .putString(KEY_URL, url)
             .apply();
+        upsertAccount(context, token, login, name, avatar, repos, followers, url);
         return exportTerminalToken(token);
     }
 
+    public static java.util.List<JSONObject> listAccounts(Context context) {
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        try {
+            String raw = prefs(context).getString(KEY_ACCOUNTS, "[]");
+            org.json.JSONArray arr = new org.json.JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject item = arr.optJSONObject(i);
+                if (item != null && !item.optString("login").isEmpty()) out.add(item);
+            }
+        } catch (Exception ignored) {
+        }
+        String curLogin = getLogin(context);
+        String curToken = getToken(context);
+        if (!curLogin.isEmpty() && !TextUtils.isEmpty(curToken)) {
+            boolean found = false;
+            for (JSONObject item : out) {
+                if (curLogin.equalsIgnoreCase(item.optString("login"))) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                try {
+                    JSONObject cur = new JSONObject();
+                    cur.put("login", curLogin);
+                    cur.put("token", curToken);
+                    cur.put("name", getName(context));
+                    cur.put("avatar_url", getAvatarUrl(context));
+                    cur.put("public_repos", getPublicRepos(context));
+                    cur.put("followers", getFollowers(context));
+                    cur.put("html_url", getHtmlUrl(context));
+                    out.add(0, cur);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return out;
+    }
+
+    private static void upsertAccount(Context context, String token, String login,
+                                      String name, String avatar, int repos,
+                                      int followers, String url) {
+        if (TextUtils.isEmpty(login) || TextUtils.isEmpty(token)) return;
+        try {
+            java.util.List<JSONObject> all = listAccounts(context);
+            org.json.JSONArray arr = new org.json.JSONArray();
+            JSONObject entry = new JSONObject();
+            entry.put("login", login);
+            entry.put("token", token);
+            entry.put("name", name);
+            entry.put("avatar_url", avatar);
+            entry.put("public_repos", repos);
+            entry.put("followers", followers);
+            entry.put("html_url", url);
+            arr.put(entry);
+            for (JSONObject item : all) {
+                if (!login.equalsIgnoreCase(item.optString("login"))) arr.put(item);
+            }
+            prefs(context).edit().putString(KEY_ACCOUNTS, arr.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static boolean switchAccount(Context context, String login) {
+        for (JSONObject item : listAccounts(context)) {
+            if (login.equalsIgnoreCase(item.optString("login"))) {
+                String token = item.optString("token");
+                if (TextUtils.isEmpty(token)) return false;
+                save(context, token, item);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void disconnect(Context context) {
-        prefs(context).edit().clear().apply();
-        deleteIfExists(TOKEN_FILE);
-        deleteIfExists(HELPER_FILE);
+        String current = getLogin(context);
+        java.util.List<JSONObject> remaining = new java.util.ArrayList<>();
+        for (JSONObject item : listAccounts(context)) {
+            if (!current.equalsIgnoreCase(item.optString("login"))) remaining.add(item);
+        }
+        if (remaining.isEmpty()) {
+            prefs(context).edit().clear().apply();
+            deleteIfExists(TOKEN_FILE);
+            deleteIfExists(HELPER_FILE);
+        } else {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (JSONObject item : remaining) arr.put(item);
+            prefs(context).edit().putString(KEY_ACCOUNTS, arr.toString()).apply();
+            JSONObject next = remaining.get(0);
+            save(context, next.optString("token"), next);
+        }
     }
 
     /**
