@@ -159,8 +159,31 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mBottomNav.setActive(R.id.nav_home);
 
         maybeShowOnboarding();
+        handleOpenExtra(getIntent());
         loadWallpaper();
         refreshUpdateSummary();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOpenExtra(intent);
+    }
+
+    /** App shortcut / widget entry: kaimux_open=music|ai|settings|files. */
+    private void handleOpenExtra(Intent intent) {
+        if (intent == null) return;
+        String open = intent.getStringExtra("kaimux_open");
+        if (open == null) return;
+        intent.removeExtra("kaimux_open");
+        switch (open) {
+            case "music": openMusic(); break;
+            case "ai": startActivity(new Intent(this, AiActivity.class)); break;
+            case "settings": startActivity(new Intent(this, SettingsActivity.class)); break;
+            case "files": openFiles(); break;
+            default: break;
+        }
     }
 
     @Override

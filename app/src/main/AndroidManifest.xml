@@ -55,7 +55,10 @@
             android:exported="true"
             android:label="@string/application_name"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar">
+            android:theme="@style/Theme.Kaimux.Splash">
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -77,11 +80,7 @@
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:theme="@style/Theme.TermuxActivity.DayNight.NoActionBar"
-            tools:targetApi="n">
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
-        </activity>
+            tools:targetApi="n" />
 
         <activity
             android:name=".app.home.OnboardingActivity"
@@ -148,6 +147,18 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar"
             android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".app.home.KaimuxWidgetProvider"
+            android:exported="false"
+            android:label="@string/kaimux_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kaimux_widget_info" />
+        </receiver>
 
         <service
             android:name=".app.home.MusicPlayerService"

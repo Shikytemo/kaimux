@@ -810,4 +810,14 @@
     <string name="kaimux_ok">OK</string>
     <string name="kaimux_now_playing">Sedang diputar: %1$s</string>
     <string name="kaimux_null_session">Sesi kosong</string>
+    <string name="kaimux_shortcut_terminal">Terminal</string>
+    <string name="kaimux_shortcut_terminal_long">Buka terminal Kaimux</string>
+    <string name="kaimux_shortcut_music">Musik</string>
+    <string name="kaimux_shortcut_music_long">Putar musik di Kaimux</string>
+    <string name="kaimux_shortcut_ai">Agnes AI</string>
+    <string name="kaimux_shortcut_ai_long">Tanya Agnes, teman terminalmu</string>
+    <string name="kaimux_shortcut_settings_long">Buka pengaturan Kaimux</string>
+    <string name="kaimux_shortcut_failsafe_long">Sesi aman tanpa berkas awal</string>
+    <string name="kaimux_widget_label">Kaimux</string>
+    <string name="kaimux_widget_description">Jalan pintas Terminal, Musik, dan Agnes AI</string>
 </resources>
