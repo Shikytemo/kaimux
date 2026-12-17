@@ -157,7 +157,14 @@ public class OnboardingActivity extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions,
                                            int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_STORAGE) refreshStorageButton();
+        if (requestCode == REQ_STORAGE) {
+            refreshStorageButton();
+            if (grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                Toast.makeText(this, R.string.kaimux_onboarding_storage_granted,
+                    Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     private void refreshStorageButton() {
@@ -165,10 +172,6 @@ public class OnboardingActivity extends AppCompatActivity {
             Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
         mStorageButton.setEnabled(!granted);
         mStorageButton.setAlpha(granted ? 0.5f : 1f);
-        if (granted) {
-            Toast.makeText(this, R.string.kaimux_onboarding_storage_body,
-                Toast.LENGTH_SHORT).show();
-        }
     }
 
     private TextView text(int resId, int sp, int color, boolean bold) {

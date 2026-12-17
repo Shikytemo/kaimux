@@ -729,6 +729,7 @@
     <string name="kaimux_onboarding_start_skip">Nanti saja, ke Home</string>
     <string name="kaimux_onboarding_storage_button">Izinkan akses file</string>
     <string name="kaimux_onboarding_storage_body">Biar Kaimux bisa membaca folder Download dan Musik di HP-mu.</string>
+    <string name="kaimux_onboarding_storage_granted">Akses file diizinkan.</string>
     <string name="kaimux_ai_empty_title">Agnes, teman terminalmu</string>
     <string name="kaimux_ai_empty_body">Tanya perintah, jelaskan error, ringkas teks, atau terjemahkan. Agnes menjawab dalam bahasa Indonesia.</string>
     <string name="kaimux_ai_empty_connected_title">Mau tanya apa?</string>
