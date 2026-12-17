@@ -317,10 +317,17 @@ public class GitHubActivity extends AppCompatActivity {
 
     private void openUrl(String url) {
         if (TextUtils.isEmpty(url)) return;
+        Uri uri = Uri.parse(url.trim());
+        String host = uri.getHost();
+        if (!"https".equals(uri.getScheme()) || host == null
+                || !(host.equals("github.com") || host.endsWith(".github.com"))) {
+            Toast.makeText(this, R.string.kaimux_github_link_invalid, Toast.LENGTH_LONG).show();
+            return;
+        }
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (Exception e) {
-            Toast.makeText(this, url, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.kaimux_github_no_browser, Toast.LENGTH_LONG).show();
         }
     }
 

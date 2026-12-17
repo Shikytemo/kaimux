@@ -52,7 +52,9 @@ public class GitHubConnectActivity extends AppCompatActivity {
         findViewById(R.id.github_create_token).setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(TOKEN_URL)));
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                android.widget.Toast.makeText(this, R.string.kaimux_github_no_browser, android.widget.Toast.LENGTH_LONG).show();
+            }
         });
 
         mTokenInput.setOnEditorActionListener((v, actionId, event) -> {

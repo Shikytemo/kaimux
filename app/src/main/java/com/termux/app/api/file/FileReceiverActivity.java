@@ -34,7 +34,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.regex.Pattern;
+import android.widget.Toast;
 
 public class FileReceiverActivity extends AppCompatActivity {
 
@@ -49,6 +51,7 @@ public class FileReceiverActivity extends AppCompatActivity {
      * when showing the error dialog.
      */
     boolean mFinishOnDismissNameDialog = true;
+    private boolean mHandled;
 
     private static final String API_TAG = TermuxConstants.TERMUX_APP_NAME + " — terima file";
 
@@ -61,9 +64,34 @@ public class FileReceiverActivity extends AppCompatActivity {
             || Pattern.matches("magnet:\\?xt=urn:btih:.*?", sharedText);
     }
 
+    static String sanitizeFileName(String name) {
+        if (name == null) return null;
+        String base = name.replace('\\', '/');
+        base = base.substring(base.lastIndexOf('/') + 1);
+        base = base.replaceAll("[\\p{Cc}\\p{Cf}]", "").trim();
+        while (base.startsWith(".")) base = base.substring(1).trim();
+        if (base.length() > 120) base = base.substring(0, 120).trim();
+        return base.isEmpty() ? null : base;
+    }
+
+    static File uniqueFile(File dir, String name) {
+        File f = new File(dir, name);
+        if (!f.exists()) return f;
+        int dot = name.lastIndexOf('.');
+        String stem = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        for (int i = 1; i < 1000; i++) {
+            f = new File(dir, stem + " (" + i + ")" + ext);
+            if (!f.exists()) return f;
+        }
+        return f;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (mHandled) return;
+        mHandled = true;
 
         final Intent intent = getIntent();
         final String action = intent.getAction();
@@ -74,19 +102,42 @@ public class FileReceiverActivity extends AppCompatActivity {
 
         final String sharedTitle = IntentUtils.getStringExtraIfSet(intent, Intent.EXTRA_TITLE, null);
 
-        if (Intent.ACTION_SEND.equals(action) && type != null) {
+        if (Intent.ACTION_SEND_MULTIPLE.equals(action) && type != null) {
+            ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (uris == null || uris.isEmpty()) {
+                showErrorDialogAndQuit("Tidak ada file yang dibagikan, jadi tidak ada yang bisa disimpan.");
+                return;
+            }
+            int saved = 0;
+            for (Uri uri : uris) {
+                try {
+                    String name = null;
+                    try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                        if (c != null && c.moveToFirst()) {
+                            int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                            if (idx >= 0) name = c.getString(idx);
+                        }
+                    }
+                    if (name == null) name = UriUtils.getUriFileBasename(uri, true);
+                    InputStream in = getContentResolver().openInputStream(uri);
+                    if (in != null && saveStreamQuiet(in, name) != null) saved++;
+                } catch (Exception ignored) { }
+            }
+            Toast.makeText(this, saved + " file disimpan di ~/downloads/", Toast.LENGTH_LONG).show();
+            finish();
+        } else if (Intent.ACTION_SEND.equals(action) && type != null) {
             final String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
             final Uri sharedUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
 
             if (sharedUri != null) {
                 handleContentUri(sharedUri, sharedTitle);
             } else if (sharedText != null) {
-                if (isSharedTextAnUrl(sharedText)) {
-                    handleUrlAndFinish(sharedText);
+                if (isSharedTextAnUrl(sharedText.trim())) {
+                    handleUrlAndFinish(sharedText.trim());
                 } else {
                     String subject = IntentUtils.getStringExtraIfSet(intent, Intent.EXTRA_SUBJECT, null);
                     if (subject == null) subject = sharedTitle;
-                    if (subject != null) subject += ".txt";
+                    if (subject != null && !subject.toLowerCase().endsWith(".txt")) subject += ".txt";
                     promptNameAndSave(new ByteArrayInputStream(sharedText.getBytes(StandardCharsets.UTF_8)), subject);
                 }
             } else {
@@ -198,34 +249,33 @@ public class FileReceiverActivity extends AppCompatActivity {
             });
     }
 
-    public File saveStreamWithName(InputStream in, String attachmentFileName) {
+    File saveStreamQuiet(InputStream in, String attachmentFileName) {
+        String safe = sanitizeFileName(attachmentFileName);
+        if (safe == null) return null;
         File receiveDir = new File(TERMUX_RECEIVEDIR);
-
-        if (DataUtils.isNullOrEmpty(attachmentFileName)) {
-            showErrorDialogAndQuit("Nama file tidak boleh kosong.");
-            return null;
-        }
-
-        if (!receiveDir.isDirectory() && !receiveDir.mkdirs()) {
-            showErrorDialogAndQuit("Tidak bisa membuat folder: " + receiveDir.getAbsolutePath());
-            return null;
-        }
-
-        try {
-            final File outFile = new File(receiveDir, attachmentFileName);
-            try (FileOutputStream f = new FileOutputStream(outFile)) {
-                byte[] buffer = new byte[4096];
-                int readBytes;
-                while ((readBytes = in.read(buffer)) > 0) {
-                    f.write(buffer, 0, readBytes);
-                }
-            }
+        if (!receiveDir.isDirectory() && !receiveDir.mkdirs()) return null;
+        File outFile = uniqueFile(receiveDir, safe);
+        try (InputStream input = in; FileOutputStream f = new FileOutputStream(outFile)) {
+            byte[] buffer = new byte[8192];
+            int readBytes;
+            while ((readBytes = input.read(buffer)) > 0) f.write(buffer, 0, readBytes);
             return outFile;
         } catch (IOException e) {
-            showErrorDialogAndQuit("Gagal menyimpan file:\n\n" + e);
+            //noinspection ResultOfMethodCallIgnored
+            outFile.delete();
             Logger.logStackTraceWithMessage(LOG_TAG, "Error saving file", e);
             return null;
         }
+    }
+
+    public File saveStreamWithName(InputStream in, String attachmentFileName) {
+        if (sanitizeFileName(attachmentFileName) == null) {
+            showErrorDialogAndQuit("Nama file tidak boleh kosong.");
+            return null;
+        }
+        File outFile = saveStreamQuiet(in, attachmentFileName);
+        if (outFile == null) showErrorDialogAndQuit("Gagal menyimpan file. Cek ruang penyimpanan, lalu bagikan lagi.");
+        return outFile;
     }
 
     void handleUrlAndFinish(final String url) {

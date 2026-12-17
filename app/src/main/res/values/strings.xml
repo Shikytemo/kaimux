@@ -383,6 +383,8 @@
     <string name="kaimux_github_copy_clone">Salin URL clone</string>
     <string name="kaimux_github_copy_name">Salin nama lengkap</string>
     <string name="kaimux_github_open_browser">Buka di browser</string>
+    <string name="kaimux_github_link_invalid">Link GitHub tidak valid, jadi tidak dibuka.</string>
+    <string name="kaimux_github_no_browser">Tidak ada browser untuk membuka link. Pasang browser dulu, lalu coba lagi.</string>
     <string name="kaimux_github_copied">Disalin</string>
     <string name="kaimux_github_avatar">Avatar GitHub</string>
     <string name="kaimux_github_meta">%1$s · diperbarui %2$s</string>
