@@ -441,7 +441,7 @@ public class FileBrowserActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
             .setTitle(R.string.kaimux_files_info)
             .setMessage(message)
-            .setPositiveButton(android.R.string.ok, null)
+            .setPositiveButton(R.string.kaimux_ok, null)
             .show();
     }
 
@@ -532,7 +532,7 @@ public class FileBrowserActivity extends AppCompatActivity {
             .setTitle(titleRes)
             .setView(container)
             .setNegativeButton(R.string.kaimux_cancel, null)
-            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+            .setPositiveButton(R.string.kaimux_ok, (dialog, which) -> {
                 String value = input.getText() == null ? "" : input.getText().toString().trim();
                 if (TextUtils.isEmpty(value) || (!allowPath && value.contains("/"))
                     || value.equals(".") || value.equals("..")) {

@@ -33,7 +33,9 @@ public class SettingsActivity extends AppCompatActivity {
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
 
         setContentView(R.layout.activity_settings);
-        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        // Paint status/nav bars from the resolved surface so light theme
+        // gets dark icons instead of white-on-light.
+        com.termux.app.home.KaimuxSystemBars.apply(this);
         if (savedInstanceState == null) {
             getSupportFragmentManager()
                 .beginTransaction()
