@@ -167,6 +167,7 @@ public class TextEditorActivity extends AppCompatActivity {
             new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.kaimux_editor_title)
                 .setMessage(messageRes)
+                .setNeutralButton(R.string.kaimux_music_retry, (dialog, which) -> loadFile())
                 .setPositiveButton(R.string.kaimux_ok, (dialog, which) -> finish())
                 .show();
         });

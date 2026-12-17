@@ -223,6 +223,7 @@ public class GitHubActivity extends AppCompatActivity {
     }
 
     private void showEmpty(String message) {
+        mEmpty.setOnClickListener(v -> loadRepos());
         mEmptyText.setText(message);
         mEmpty.setVisibility(View.VISIBLE);
         mList.setVisibility(View.INVISIBLE);
