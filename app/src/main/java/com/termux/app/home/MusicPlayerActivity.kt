@@ -501,7 +501,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                     Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().height(44.dp),
+                        Modifier.fillMaxWidth().height(48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { finish() }) {
