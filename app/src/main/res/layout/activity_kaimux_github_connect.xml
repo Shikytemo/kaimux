@@ -43,7 +43,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="@font/kaimux_sans"
                 android:text="@string/kaimux_github_connect_title"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="26sp" />
@@ -73,7 +73,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
+                        android:fontFamily="@font/kaimux_sans"
                         android:text="Login dengan GitHub OAuth"
                         android:textColor="?attr/colorOnSurface"
                         android:textSize="16sp" />
@@ -110,7 +110,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
-                            android:fontFamily="monospace"
+                            android:fontFamily="@font/kaimux_mono"
                             android:letterSpacing="0.18"
                             android:textColor="?attr/colorPrimary"
                             android:textSize="24sp"
@@ -162,7 +162,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
+                        android:fontFamily="@font/kaimux_sans"
                         android:text="Atau gunakan Personal Access Token"
                         android:textColor="?attr/colorOnSurface"
                         android:textSize="14sp" />
@@ -185,7 +185,7 @@
                             android:id="@+id/github_token_input"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:fontFamily="monospace"
+                            android:fontFamily="@font/kaimux_mono"
                             android:imeOptions="actionDone"
                             android:importantForAutofill="no"
                             android:inputType="textPassword|textNoSuggestions"
@@ -245,7 +245,7 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
+                        android:fontFamily="@font/kaimux_sans"
                         android:text="@string/kaimux_github_terminal_title"
                         android:textColor="?attr/colorOnSurface"
                         android:textSize="13sp" />

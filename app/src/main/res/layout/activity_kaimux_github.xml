@@ -50,7 +50,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="@font/kaimux_sans"
                 android:maxLines="1"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="16sp" />
@@ -59,7 +59,7 @@
                 android:id="@+id/github_login"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFamily="monospace"
+                android:fontFamily="@font/kaimux_mono"
                 android:textColor="?attr/colorOnSurfaceVariant"
                 android:textSize="11sp" />
 
@@ -81,7 +81,7 @@
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:background="@drawable/bg_glass_input"
-        android:fontFamily="sans-serif"
+        android:fontFamily="@font/kaimux_sans"
         android:hint="@string/kaimux_github_search"
         android:imeOptions="actionSearch"
         android:importantForAutofill="no"
@@ -100,7 +100,7 @@
         android:layout_marginStart="16dp"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="16dp"
-        android:fontFamily="monospace"
+        android:fontFamily="@font/kaimux_mono"
         android:text="@string/kaimux_github_token_hint"
         android:textColor="?attr/colorOnSurfaceVariant"
         android:textSize="11sp" />
