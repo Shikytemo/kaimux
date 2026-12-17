@@ -235,17 +235,42 @@ public final class AgnesAi {
             + trackList(history, 5) + "|" + extra).hashCode() + "";
     }
 
+    private static void pruneSeedCache(SharedPreferences prefs) {
+        prefs.edit().remove(KEY_CACHE).remove(KEY_CACHE_AT).remove(KEY_CACHE_SIG).apply();
+    }
+
+    /**
+     * Cached seeds, cleaned like fresh ones. Expired, future-dated (clock
+     * skew or restored backup), signature-mismatched, or corrupt caches are
+     * pruned instead of lingering, so stale seeds cannot resurrect when the
+     * signature happens to match again. Blank/duplicate/overlong entries
+     * from an older version are dropped and the cleaned list written back.
+     */
     private static List<String> cachedSeeds(Context context, String signature) {
         SharedPreferences prefs = prefs(context);
-        long at = prefs.getLong(KEY_CACHE_AT, 0L);
-        if (System.currentTimeMillis() - at > CACHE_TTL_MS) return new ArrayList<>();
-        if (!signature.equals(prefs.getString(KEY_CACHE_SIG, ""))) return new ArrayList<>();
+        long age = System.currentTimeMillis() - prefs.getLong(KEY_CACHE_AT, 0L);
+        if (age < 0 || age > CACHE_TTL_MS
+                || !signature.equals(prefs.getString(KEY_CACHE_SIG, ""))) {
+            pruneSeedCache(prefs);
+            return new ArrayList<>();
+        }
         try {
             JSONArray array = new JSONArray(prefs.getString(KEY_CACHE, "[]"));
             List<String> seeds = new ArrayList<>();
-            for (int i = 0; i < array.length(); i++) seeds.add(array.optString(i));
+            Set<String> seen = new HashSet<>();
+            for (int i = 0; i < array.length() && seeds.size() < 8; i++) {
+                String seed = array.optString(i).trim();
+                if (!seed.isEmpty() && seed.length() <= 60
+                        && seen.add(seed.toLowerCase())) seeds.add(seed);
+            }
+            if (seeds.isEmpty()) {
+                pruneSeedCache(prefs);
+            } else if (seeds.size() != array.length()) {
+                prefs.edit().putString(KEY_CACHE, new JSONArray(seeds).toString()).apply();
+            }
             return seeds;
         } catch (Exception e) {
+            pruneSeedCache(prefs);
             return new ArrayList<>();
         }
     }
