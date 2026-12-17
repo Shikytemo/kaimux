@@ -423,6 +423,27 @@ class MusicActivity : AppCompatActivity() {
         mLoading = true
         mSearchLoading = true
         val keepPrevious = mAll.isNotEmpty() && requestQuery.isNotEmpty()
+        // Anti spinner abadi: copy jujur saat lambat, timeout state + retry.
+        mMain.postDelayed({
+            if (mLoading && seq == mSearchSeq) {
+                if (keepPrevious) mEmptyHint = getString(R.string.kaimux_music_loading_slow)
+                else showState(getString(R.string.kaimux_music_loading_slow), "", false)
+            }
+        }, 20000L)
+        mMain.postDelayed({
+            if (mLoading && seq == mSearchSeq) {
+                mSearchSeq++
+                mLoading = false
+                mSearchLoading = false
+                mLoaded = true
+                showState(
+                    getString(R.string.kaimux_music_catalog_error_title),
+                    getString(R.string.kaimux_music_loading_timeout), true
+                )
+                mStateActionText = getString(R.string.kaimux_music_retry)
+                mStateActionMode = ACTION_RETRY
+            }
+        }, 45000L)
         if (!keepPrevious) {
             showState(getString(R.string.kaimux_music_loading_remote), "", false)
         }

@@ -152,6 +152,7 @@ final class TermuxInstaller {
                     }
 
                     Logger.logInfo(LOG_TAG, "Extracting bootstrap zip to prefix staging directory \"" + TERMUX_STAGING_PREFIX_DIR_PATH + "\".");
+                    activity.runOnUiThread(() -> progress.setMessage(activity.getString(R.string.bootstrap_installer_extract)));
 
                     final byte[] buffer = new byte[8096];
                     final List<Pair<String, String>> symlinks = new ArrayList<>(50);
@@ -211,6 +212,7 @@ final class TermuxInstaller {
                     }
 
                     Logger.logInfo(LOG_TAG, "Relocating bootstrap prefix to \"" + TermuxConstants.TERMUX_PACKAGE_NAME + "\".");
+                    activity.runOnUiThread(() -> progress.setMessage(activity.getString(R.string.bootstrap_installer_relocate)));
                     BootstrapRelocator.relocate(activity, TERMUX_STAGING_PREFIX_DIR);
 
                     Logger.logInfo(LOG_TAG, "Moving termux prefix staging to prefix directory.");

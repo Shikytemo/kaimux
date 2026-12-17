@@ -111,6 +111,7 @@ public class TextEditorActivity extends AppCompatActivity {
 
     private void loadFile() {
         mProgress.setVisibility(View.VISIBLE);
+        mProgress.setContentDescription(getString(R.string.kaimux_editor_loading));
         mEditor.setEnabled(false);
         new Thread(() -> {
             try {

@@ -55,6 +55,8 @@ public class GitHubActivity extends AppCompatActivity {
     private final List<JSONObject> mAllRepos = new ArrayList<>();
     private final List<JSONObject> mVisibleRepos = new ArrayList<>();
     private RepoAdapter mAdapter;
+    private int mLoadGen;
+    private final android.os.Handler mMain = new android.os.Handler(android.os.Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -167,13 +169,29 @@ public class GitHubActivity extends AppCompatActivity {
     }
 
     private void loadRepos() {
+        final int gen = ++mLoadGen;
         mProgress.setVisibility(View.VISIBLE);
-        mEmpty.setVisibility(View.GONE);
+        mProgress.setContentDescription(getString(R.string.kaimux_github_loading));
         mList.setVisibility(View.INVISIBLE);
+        showEmpty(getString(R.string.kaimux_github_loading));
+        // Anti spinner abadi: copy lambat lalu timeout state.
+        mMain.postDelayed(() -> {
+            if (gen == mLoadGen && mProgress.getVisibility() == View.VISIBLE)
+                showEmpty(getString(R.string.kaimux_github_loading_slow));
+        }, 20000L);
+        mMain.postDelayed(() -> {
+            if (gen == mLoadGen && mProgress.getVisibility() == View.VISIBLE) {
+                mLoadGen++;
+                mProgress.setVisibility(View.GONE);
+                showEmpty(getString(R.string.kaimux_github_loading_timeout));
+            }
+        }, 40000L);
         GitHubClient.getRepos(GitHubAuth.getToken(this), new GitHubClient.Callback() {
             @Override
             public void onSuccess(Object result) {
+                if (gen != mLoadGen) return;
                 mProgress.setVisibility(View.GONE);
+                mEmpty.setVisibility(View.GONE);
                 mList.setVisibility(View.VISIBLE);
                 mAllRepos.clear();
                 if (result instanceof JSONArray) {
@@ -188,6 +206,7 @@ public class GitHubActivity extends AppCompatActivity {
 
             @Override
             public void onError(String message) {
+                if (gen != mLoadGen) return;
                 mProgress.setVisibility(View.GONE);
                 mList.setVisibility(View.INVISIBLE);
                 showEmpty(getString(R.string.kaimux_github_load_error, message));

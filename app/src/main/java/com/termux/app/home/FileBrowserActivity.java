@@ -69,6 +69,8 @@ public class FileBrowserActivity extends AppCompatActivity {
     private TextView mCount;
     private TextView mEmptyText;
     private View mEmpty;
+    private View mProgress;
+    private int mLoadGen;
     private MaterialButton mNew;
     private MaterialButton mUpload;
 
@@ -98,6 +100,7 @@ public class FileBrowserActivity extends AppCompatActivity {
         mCount = findViewById(R.id.files_count);
         mEmptyText = findViewById(R.id.files_empty_text);
         mEmpty = findViewById(R.id.files_empty);
+        mProgress = findViewById(R.id.files_progress);
         mNew = findViewById(R.id.files_new);
         mUpload = findViewById(R.id.files_upload);
         mDate = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
@@ -181,16 +184,33 @@ public class FileBrowserActivity extends AppCompatActivity {
             toast(R.string.kaimux_files_error);
             return;
         }
-        File[] listed;
-        try {
-            listed = dir.listFiles();
-        } catch (Exception e) {
-            listed = null;
+        // Folder besar jangan membekukan UI: list di thread, indikator jujur.
+        final int gen = ++mLoadGen;
+        if (mProgress != null) {
+            mProgress.setVisibility(View.VISIBLE);
+            mProgress.setContentDescription(getString(R.string.kaimux_files_loading));
         }
-        if (listed == null) {
-            toast(R.string.kaimux_files_error);
-            return;
-        }
+        new Thread(() -> {
+            File[] listed;
+            try {
+                listed = dir.listFiles();
+            } catch (Exception e) {
+                listed = null;
+            }
+            final File[] result = listed;
+            runOnUiThread(() -> {
+                if (gen != mLoadGen || isFinishing()) return;
+                if (mProgress != null) mProgress.setVisibility(View.GONE);
+                if (result == null) {
+                    toast(R.string.kaimux_files_error);
+                    return;
+                }
+                applyDir(dir, result);
+            });
+        }, "kaimux-files-load").start();
+    }
+
+    private void applyDir(File dir, File[] listed) {
 
         mCurrentDir = dir;
         mFiles.clear();

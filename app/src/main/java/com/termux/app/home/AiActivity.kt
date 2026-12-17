@@ -82,6 +82,7 @@ class AiActivity : AppCompatActivity() {
     private var mInput by mutableStateOf("")
     private var mMode by mutableStateOf("chat")
     private var mSending by mutableStateOf(false)
+    private var mThinkingSlow by mutableStateOf(false)
     private var mKeyDraft by mutableStateOf("")
     private var mConfigured by mutableStateOf(false)
 
@@ -142,6 +143,8 @@ class AiActivity : AppCompatActivity() {
         }
         mInput = ""
         mSending = true
+        mThinkingSlow = false
+        mMain.postDelayed({ if (mSending) mThinkingSlow = true }, 15000L)
         val history = mMessages.map { it.text }
         mMessages = mMessages + Message(true, prompt)
         val system = systemPrompt()
@@ -153,6 +156,7 @@ class AiActivity : AppCompatActivity() {
             }
             mMain.post {
                 mSending = false
+                mThinkingSlow = false
                 mMessages = mMessages + Message(false, reply.trim())
             }
         }
@@ -472,7 +476,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = getString(R.string.kaimux_ai_thinking),
+                            text = getString(if (mThinkingSlow) R.string.kaimux_ai_thinking_slow else R.string.kaimux_ai_thinking),
                             color = Color(0xFFA1A1AA),
                             fontSize = 13.sp,
                             modifier = Modifier.padding(start = 10.dp)
