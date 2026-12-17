@@ -161,8 +161,8 @@ public class GitHubActivity extends AppCompatActivity {
         int repos = GitHubAuth.getPublicRepos(this);
         int followers = GitHubAuth.getFollowers(this);
         mStats.setText(getString(R.string.kaimux_github_summary,
-            getResources().getQuantityString(R.plurals.kaimux_github_repo_count, repos, repos),
-            getResources().getQuantityString(R.plurals.kaimux_github_follower_count, followers, followers)));
+            getResources().getQuantityString(R.plurals.kaimux_github_repo_count, repos, IdFormat.number(repos)),
+            getResources().getQuantityString(R.plurals.kaimux_github_follower_count, followers, IdFormat.number(followers))));
 
         String avatarUrl = GitHubAuth.getAvatarUrl(this);
         if (!TextUtils.isEmpty(avatarUrl)) loadAvatar(avatarUrl);
@@ -356,13 +356,12 @@ public class GitHubActivity extends AppCompatActivity {
             }
 
             int starCount = repo.optInt("stargazers_count", 0);
-            stars.setText(getString(R.string.kaimux_github_stars, starCount));
+            stars.setText(getString(R.string.kaimux_github_stars, IdFormat.number(starCount)));
 
             String language = repo.optString("language", "");
             if ("null".equals(language)) language = "";
             if (language.isEmpty()) language = "code";
-            String updated = repo.optString("updated_at", "");
-            if (updated.length() > 10) updated = updated.substring(0, 10);
+            String updated = IdFormat.dateOnlyIso(repo.optString("updated_at", ""));
             meta.setText(getString(R.string.kaimux_github_meta, language, updated));
 
             return view;

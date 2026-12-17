@@ -9,7 +9,6 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
-import android.text.format.Formatter;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
@@ -103,7 +102,7 @@ public class FileBrowserActivity extends AppCompatActivity {
         mProgress = findViewById(R.id.files_progress);
         mNew = findViewById(R.id.files_new);
         mUpload = findViewById(R.id.files_upload);
-        mDate = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+        mDate = new SimpleDateFormat("d MMM yyyy, HH.mm", IdFormat.LOCALE);
 
         mToolbar.setNavigationContentDescription(R.string.kaimux_back);
         mToolbar.setNavigationOnClickListener(v -> onBackPressed());
@@ -239,10 +238,10 @@ public class FileBrowserActivity extends AppCompatActivity {
         long free = mCurrentDir.getFreeSpace();
         long total = mCurrentDir.getTotalSpace();
         mCount.setText(getResources().getQuantityString(
-            R.plurals.kaimux_files_count, mFiles.size(), mFiles.size()));
+            R.plurals.kaimux_files_count, mFiles.size(), IdFormat.number(mFiles.size())));
         mCount.append(getString(R.string.kaimux_files_free_of,
-            android.text.format.Formatter.formatShortFileSize(this, free),
-            android.text.format.Formatter.formatShortFileSize(this, total)));
+            IdFormat.bytes(free),
+            IdFormat.bytes(total)));
         mAdapter.notifyDataSetChanged();
         mList.setSelection(0);
 
@@ -469,7 +468,7 @@ public class FileBrowserActivity extends AppCompatActivity {
 
     private void info(File file) {
         String size = file.isDirectory() ? getString(R.string.kaimux_files_folder)
-            : Formatter.formatShortFileSize(this, file.length());
+            : IdFormat.bytes(file.length());
         String modified = mDate.format(new Date(file.lastModified()));
         String message = getString(R.string.kaimux_files_details,
             file.getAbsolutePath(), size, modified,
@@ -515,7 +514,7 @@ public class FileBrowserActivity extends AppCompatActivity {
                 loadDir(destinationDir);
                 if (finalCopied > 0)
                     Toast.makeText(this, getResources().getQuantityString(
-                            R.plurals.kaimux_files_upload_done, finalCopied, finalCopied),
+                            R.plurals.kaimux_files_upload_done, finalCopied, IdFormat.number(finalCopied)),
                         Toast.LENGTH_SHORT).show();
                 if (finalError != null)
                     Toast.makeText(this, getString(R.string.kaimux_files_upload_failed, finalError),
@@ -695,7 +694,7 @@ public class FileBrowserActivity extends AppCompatActivity {
             if (directory) {
                 meta.setText(R.string.kaimux_files_folder);
             } else {
-                String size = Formatter.formatShortFileSize(FileBrowserActivity.this, file.length());
+                String size = IdFormat.bytes(file.length());
                 String date = mDate.format(new Date(file.lastModified()));
                 meta.setText(getString(R.string.kaimux_files_size, size, date));
             }

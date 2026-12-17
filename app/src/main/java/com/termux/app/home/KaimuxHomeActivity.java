@@ -299,7 +299,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         }
 
         mSessionsTitle.setText(getResources().getQuantityString(
-            R.plurals.kaimux_sessions_running, sessions.size(), sessions.size()));
+            R.plurals.kaimux_sessions_running, sessions.size(), IdFormat.number(sessions.size())));
         mOpenTerminal.setText(R.string.kaimux_sessions_resume);
         for (int i = 0; i < sessions.size(); i++) {
             String title = null;
@@ -411,8 +411,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         int repos = GitHubAuth.getPublicRepos(this);
         int followers = GitHubAuth.getFollowers(this);
         String summary = getString(R.string.kaimux_github_summary,
-            getResources().getQuantityString(R.plurals.kaimux_github_repo_count, repos, repos),
-            getResources().getQuantityString(R.plurals.kaimux_github_follower_count, followers, followers));
+            getResources().getQuantityString(R.plurals.kaimux_github_repo_count, repos, IdFormat.number(repos)),
+            getResources().getQuantityString(R.plurals.kaimux_github_follower_count, followers, IdFormat.number(followers)));
         mGitHubChip.setText(R.string.kaimux_github_linked);
         mGitHubBody.setText(getString(R.string.kaimux_github_connected, login) + "\n" + summary
             + "\n" + getString(R.string.kaimux_github_terminal_ready));

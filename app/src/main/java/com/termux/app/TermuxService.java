@@ -790,9 +790,9 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
         // Set notification text
         int sessionCount = getTermuxSessionsSize();
         int taskCount = mShellManager.mTermuxTasks.size();
-        String notificationText = res.getString(R.string.notification_sessions, sessionCount);
+        String notificationText = res.getString(R.string.notification_sessions, com.termux.app.home.IdFormat.number(sessionCount));
         if (taskCount > 0) {
-            notificationText += res.getString(R.string.notification_tasks, taskCount);
+            notificationText += res.getString(R.string.notification_tasks, com.termux.app.home.IdFormat.number(taskCount));
         }
 
         final boolean wakeLockHeld = mWakeLock != null;

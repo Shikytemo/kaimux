@@ -39,8 +39,8 @@
     <string name="title_sessions">Sesi</string>
     <string name="action_open_session_list">Buka daftar sesi</string>
     <plurals name="session_count">
-        <item quantity="one">%d sesi</item>
-        <item quantity="other">%d sesi</item>
+        <item quantity="one">%1$s sesi</item>
+        <item quantity="other">%1$s sesi</item>
     </plurals>
     <string name="session_rail_starting">Memulai sesi</string>
     <string name="no_sessions">Belum ada sesi</string>
@@ -112,8 +112,8 @@
     <string name="notification_action_exit">Keluar</string>
     <string name="notification_action_wake_lock">Ambil wakelock</string>
     <string name="notification_action_wake_unlock">Lepas wakelock</string>
-    <string name="notification_sessions">%1$d sesi</string>
-    <string name="notification_tasks">, %1$d tugas</string>
+    <string name="notification_sessions">%1$s sesi</string>
+    <string name="notification_tasks">, %1$s tugas</string>
     <string name="notification_wakelock_held"> (wakelock aktif)</string>
     <string name="toast_session_exited">%1$s - selesai</string>
     <string name="error_extra_keys_load">Gagal memuat properti "%1$s" dari file properti: %2$s</string>
@@ -282,8 +282,8 @@
     <string name="kaimux_sessions_none_title">Tidak ada sesi jalan</string>
     <string name="kaimux_sessions_none_body">Mulai shell. Sesi tetap jalan saat app di latar.</string>
     <plurals name="kaimux_sessions_running">
-        <item quantity="one">%1$d sesi jalan</item>
-        <item quantity="other">%1$d sesi jalan</item>
+        <item quantity="one">%1$s sesi jalan</item>
+        <item quantity="other">%1$s sesi jalan</item>
     </plurals>
     <string name="kaimux_sessions_resume">Lanjut sesi</string>
     <string name="kaimux_tile_music_title">Musik</string>
@@ -325,12 +325,12 @@
     <string name="kaimux_github_token_hint">Token terminal: ~/.config/kaimux/github_token</string>
     <string name="kaimux_github_token_copied">Jalur token disalin</string>
     <plurals name="kaimux_github_repo_count">
-        <item quantity="one">%1$d repo publik</item>
-        <item quantity="other">%1$d repo publik</item>
+        <item quantity="one">%1$s repo publik</item>
+        <item quantity="other">%1$s repo publik</item>
     </plurals>
     <plurals name="kaimux_github_follower_count">
-        <item quantity="one">%1$d pengikut</item>
-        <item quantity="other">%1$d pengikut</item>
+        <item quantity="one">%1$s pengikut</item>
+        <item quantity="other">%1$s pengikut</item>
     </plurals>
     <string name="kaimux_github_summary">%1$s · %2$s</string>
     <string name="kaimux_github_private">privat</string>
@@ -386,7 +386,7 @@
     <string name="kaimux_github_copied">Disalin</string>
     <string name="kaimux_github_avatar">Avatar GitHub</string>
     <string name="kaimux_github_meta">%1$s · diperbarui %2$s</string>
-    <string name="kaimux_github_stars">★ %1$d</string>
+    <string name="kaimux_github_stars">★ %1$s</string>
     <string name="kaimux_github_repo_actions">%1$s</string>
     <string name="kaimux_github_connected_toast">Terhubung sebagai @%1$s</string>
     <string name="kaimux_github_disconnected">Terputus</string>
@@ -395,8 +395,8 @@
     <string name="kaimux_files_browser_title">File</string>
     <string name="kaimux_files_path">Jalur</string>
     <plurals name="kaimux_files_count">
-        <item quantity="one">%1$d item</item>
-        <item quantity="other">%1$d item</item>
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s item</item>
     </plurals>
     <string name="kaimux_files_empty">Belum ada apa-apa di sini.\nBaru membuat folder, Unggah menambah file dari HP-mu.</string>
     <string name="kaimux_files_error">Tidak bisa membaca folder ini. Cek izin akses file, lalu buka foldernya lagi.</string>
@@ -431,8 +431,8 @@
     <string name="kaimux_files_deleted">Terhapus</string>
     <string name="kaimux_files_upload_failed">Unggah gagal: %1$s Cek internet dan izin file, lalu coba lagi.</string>
     <plurals name="kaimux_files_upload_done">
-        <item quantity="one">%1$d file terunggah</item>
-        <item quantity="other">%1$d file terunggah</item>
+        <item quantity="one">%1$s file terunggah</item>
+        <item quantity="other">%1$s file terunggah</item>
     </plurals>
     <string name="kaimux_files_uploading">Menyalin file…</string>
     <string name="kaimux_files_size">%1$s · %2$s</string>
@@ -455,8 +455,8 @@
     <string name="kaimux_editor_cancel">Batal</string>
     <string name="kaimux_editor_new_file">File baru</string>
     <plurals name="kaimux_editor_status">
-        <item quantity="one">UTF-8 · %1$d baris · %2$s</item>
-        <item quantity="other">UTF-8 · %1$d baris · %2$s</item>
+        <item quantity="one">UTF-8 · %1$s baris · %2$s</item>
+        <item quantity="other">UTF-8 · %1$s baris · %2$s</item>
     </plurals>
     <string name="kaimux_editor_file_missing">File ini sudah tidak ada.</string>
     <string name="kaimux_editor_title_named">%1$s</string>
@@ -523,8 +523,8 @@
     <string name="kaimux_music_play_all">Putar semua</string>
     <string name="kaimux_music_songs">Lagu</string>
     <plurals name="kaimux_music_song_count">
-        <item quantity="one">%1$d lagu</item>
-        <item quantity="other">%1$d lagu</item>
+        <item quantity="one">%1$s lagu</item>
+        <item quantity="other">%1$s lagu</item>
     </plurals>
     <string name="kaimux_music_empty">Musik tidak ditemukan. Salin file audio ke ~/Music atau folder Musik HP, lalu pindai ulang.</string>
     <string name="kaimux_music_no_matches">Tidak ada lagu yang cocok.</string>
@@ -561,8 +561,8 @@
     <string name="kaimux_music_repeat_one">Ulang satu</string>
     <string name="kaimux_music_queue">Antrean</string>
     <plurals name="kaimux_music_queue_title">
-        <item quantity="one">Antrean · %1$d lagu</item>
-        <item quantity="other">Antrean · %1$d lagu</item>
+        <item quantity="one">Antrean · %1$s lagu</item>
+        <item quantity="other">Antrean · %1$s lagu</item>
     </plurals>
     <string name="kaimux_music_queue_empty">Antrean kosong. Putar lagu, antreannya muncul di sini.</string>
     <string name="kaimux_music_lyrics">Lirik</string>

@@ -105,4 +105,24 @@ public class XuMuPruneLogicTest {
             String.join("", Collections.nCopies(60, "s")));
         assertEquals(40, out.length());
     }
+
+    // --- Indonesian formatting ---
+    @Test public void idNumberGroupsWithDots() {
+        assertEquals("1.234", IdFormat.number(1234));
+        assertEquals("1.234.567", IdFormat.number(1234567));
+        assertEquals("85%", IdFormat.percent(85));
+    }
+
+    @Test public void idBytesUsesCommaDecimal() {
+        assertEquals("512 B", IdFormat.bytes(512));
+        assertEquals("1,5 KB", IdFormat.bytes(1536));
+        assertEquals("1 GB", IdFormat.bytes(1073741824L));
+    }
+
+    @Test public void idDateAndUptime() {
+        assertEquals("17 Des 2026", IdFormat.dateOnlyIso("2026-12-17T05:00:00Z"));
+        assertEquals("2 hari 3 jam 5 mnt", IdFormat.uptime(2*86400 + 3*3600 + 5*60));
+        assertEquals("5 mnt", IdFormat.uptime(300));
+        assertEquals("3 menit 48 detik", IdFormat.durationSpoken(228000));
+    }
 }

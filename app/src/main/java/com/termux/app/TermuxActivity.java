@@ -195,6 +195,47 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     private int mNavBarHeight;
 
+    // Music mini player floating over the terminal.
+    private com.termux.app.home.MusicPlayerService mMusicService;
+    // Dynamic island: one space in the navbar, content switches by activity.
+    private String mIslandActivity = "session";
+    private String mIslandTitle = "";
+    private String mIslandSubtitle = "";
+    private android.widget.LinearLayout mIslandRoot;
+    private android.widget.ImageView mIslandIcon;
+    private TextView mIslandPreview;
+    private TextView mIslandDetail;
+    private android.widget.LinearLayout mIslandExpanded;
+    private android.widget.LinearLayout mIslandControls;
+    private android.widget.ImageButton mIslandToggle;
+    private boolean mIslandExpandedState = false;
+    private int mIslandDest = -1;
+    private boolean mIslandSuppressClick = false;
+    private long mIslandLastSwipe = 0;
+    private android.widget.LinearLayout mIslandSessions;
+    private final android.os.Handler mIslandHandler =
+        new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean mMusicBound;
+    private final com.termux.app.home.MusicPlayerService.Listener mMusicListener =
+        this::refreshMiniPlayer;
+    private final android.content.ServiceConnection mMusicConnection =
+        new android.content.ServiceConnection() {
+            @Override
+            public void onServiceConnected(android.content.ComponentName name,
+                                           android.os.IBinder binder) {
+                mMusicService = ((com.termux.app.home.MusicPlayerService.LocalBinder) binder)
+                    .getService();
+                mMusicService.addListener(mMusicListener);
+                refreshMiniPlayer();
+            }
+
+            @Override
+            public void onServiceDisconnected(android.content.ComponentName name) {
+                mMusicService = null;
+                refreshMiniPlayer();
+            }
+        };
+
     private float mTerminalToolbarDefaultHeight;
 
     private float mTerminalToolbarTextInputHeight;
@@ -327,6 +368,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             addTermuxActivityRootViewGlobalLayoutListener();
 
         registerTermuxActivityBroadcastReceiver();
+        bindMiniPlayer();
     }
 
     @Override
@@ -336,10 +378,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         Logger.logVerbose(LOG_TAG, "onResume");
 
         if (mIsInvalidState) return;
-
-        com.termux.app.home.KaimuxBottomNav bottomNav =
-            findViewById(R.id.terminal_bottom_nav);
-        if (bottomNav != null) bottomNav.setActive(R.id.nav_terminal);
 
         if (mTermuxTerminalSessionActivityClient != null)
             mTermuxTerminalSessionActivityClient.onResume();
@@ -373,6 +411,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         removeTermuxActivityRootViewGlobalLayoutListener();
 
         unregisterTermuxActivityBroadcastReceiver();
+        unbindMiniPlayer();
         getDrawer().closeDrawers();
     }
 
@@ -679,10 +718,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         mSessionRailProgress = findViewById(R.id.session_rail_progress);
         mSessionCountView = findViewById(R.id.session_count);
 
+        findViewById(R.id.session_rail_home_button).setOnClickListener(v -> goHome());
         findViewById(R.id.session_rail_menu_button).setOnClickListener(v -> getDrawer().openDrawer(Gravity.LEFT));
-        com.termux.app.home.KaimuxBottomNav bottomNav =
-            findViewById(R.id.terminal_bottom_nav);
-        if (bottomNav != null) bottomNav.setActive(R.id.nav_terminal);
+        findViewById(R.id.session_rail_music_button).setOnClickListener(v ->
+            startActivity(new Intent(this, com.termux.app.home.MusicActivity.class)));
+        setupMiniPlayer();
         findViewById(R.id.session_rail_ai_button).setOnClickListener(v ->
             showAiCommandPalette());
 
@@ -735,6 +775,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                     if (prompt.isEmpty()) return;
                     result.setVisibility(View.VISIBLE);
                     result.setText(R.string.kaimux_ai_palette_thinking);
+                    setIslandAiActivity("Agnes AI", "Thinking...");
                     new Thread(() -> {
                         try {
                             String answer = com.termux.app.home.AgnesAi.chat(this,
@@ -744,6 +785,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                                     + "Warn clearly before destructive commands.",
                                 java.util.Collections.emptyList(), prompt);
                             command[0] = parseAiCommand(answer);
+                            setIslandAiActivity("Agnes AI", "Command ready");
                             runOnUiThread(() -> {
                                 result.setText(answer);
                                 if (command[0] != null) {
@@ -754,6 +796,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                                 }
                             });
                         } catch (Exception e) {
+                            setIslandAiActivity("Agnes AI", "Could not answer");
                             runOnUiThread(() -> result.setText(
                                 R.string.kaimux_ai_palette_failed));
                         }
@@ -788,6 +831,476 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     /**
+     * Dynamic island, 1:1 with meashishpatel/DynamicIsland: one floating
+     * black pill at the top centre. Collapsed it is an icon plus a preview
+     * line; tapping expands the detail below it; new activity pulses it.
+     * One space, content switches by activity: AI, music, session.
+     */
+    private void setupMiniPlayer() {
+        // Navbar is a normal navbar again; the island floats above it.
+        // Navbar and island are one: the island is the navbar.
+        View navbarView = findViewById(R.id.dynamic_navbar);
+        if (navbarView != null) navbarView.setVisibility(View.GONE);
+        View oldPlayer = findViewById(R.id.terminal_mini_player);
+        if (oldPlayer != null) oldPlayer.setVisibility(View.GONE);
+        View divider = findViewById(R.id.terminal_mini_divider);
+        if (divider != null) divider.setVisibility(View.GONE);
+        // Terminal starts below the island so nothing collides.
+        View drawer = findViewById(R.id.drawer_layout);
+        if (drawer != null && drawer.getLayoutParams()
+                instanceof android.widget.RelativeLayout.LayoutParams) {
+            android.widget.RelativeLayout.LayoutParams drawerParams =
+                (android.widget.RelativeLayout.LayoutParams) drawer.getLayoutParams();
+            drawerParams.topMargin = (int) (44
+                * getResources().getDisplayMetrics().density);
+            drawer.setLayoutParams(drawerParams);
+        }
+
+        float density = getResources().getDisplayMetrics().density;
+        java.util.function.IntFunction<Integer> dp =
+            value -> (int) (value * density);
+
+        mIslandRoot = new android.widget.LinearLayout(this) {
+            private float downX;
+            @Override
+            public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) downX = e.getX();
+                else if (e.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                    float dx = e.getX() - downX;
+                    if (Math.abs(dx) > 24 * getResources().getDisplayMetrics().density) {
+                        swipeIsland(dx); downX = e.getX(); return true;
+                    }
+                }
+                return super.onInterceptTouchEvent(e);
+            }
+            @Override
+            public boolean onTouchEvent(android.view.MotionEvent e) {
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) downX = e.getX();
+                else if (e.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                    float dx = e.getX() - downX;
+                    if (Math.abs(dx) > 24 * getResources().getDisplayMetrics().density) {
+                        swipeIsland(dx); downX = e.getX(); return true;
+                    }
+                }
+                return super.onTouchEvent(e);
+            }
+        };
+        mIslandRoot.setOrientation(android.widget.LinearLayout.VERTICAL);
+        // iOS glass: translucent gradient, specular top edge, bright rim.
+        android.graphics.drawable.GradientDrawable islandBg =
+            new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF2E2F34, 0xFF1C1D21, 0xFF121316});
+        islandBg.setCornerRadius(dp.apply(32));
+        islandBg.setStroke(dp.apply(1), 0x66FFFFFF);
+        mIslandRoot.setBackground(islandBg);
+        mIslandRoot.setPadding(dp.apply(14), dp.apply(8), dp.apply(14), dp.apply(8));
+        mIslandRoot.setElevation(dp.apply(12));
+
+        android.widget.LinearLayout collapsed =
+            new android.widget.LinearLayout(this);
+        collapsed.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        collapsed.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        mIslandIcon = new android.widget.ImageView(this);
+        mIslandIcon.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+            dp.apply(28), dp.apply(28)));
+        collapsed.addView(mIslandIcon);
+        mIslandPreview = new TextView(this);
+        mIslandPreview.setTextColor(0xFFFFFFFF);
+        mIslandPreview.setTextSize(14);
+        mIslandPreview.setMaxLines(1);
+        mIslandPreview.setMaxWidth(dp.apply(220));
+        mIslandPreview.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        android.widget.LinearLayout.LayoutParams previewParams =
+            new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        previewParams.setMarginStart(dp.apply(8));
+        mIslandPreview.setLayoutParams(previewParams);
+        mIslandPreview.setVisibility(View.GONE);
+        collapsed.addView(mIslandPreview);
+        mIslandRoot.addView(collapsed);
+
+        mIslandExpanded = new android.widget.LinearLayout(this);
+        mIslandExpanded.setOrientation(android.widget.LinearLayout.VERTICAL);
+        mIslandExpanded.setVisibility(View.GONE);
+        mIslandExpanded.setPadding(0, dp.apply(8), 0, 0);
+        // Navigation lives inside the island: home, drawer, AI, music, new.
+        android.widget.LinearLayout navRow = new android.widget.LinearLayout(this);
+        navRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        navRow.setGravity(android.view.Gravity.CENTER);
+        navRow.addView(islandNavItem(R.drawable.ic_kaimux_home, "Home",
+            v -> goHome()));
+        navRow.addView(islandNavItem(R.drawable.ic_menu, "Sessions",
+            v -> getDrawer().openDrawer(Gravity.LEFT)));
+        navRow.addView(islandNavItem(R.drawable.ic_kaimux_sparkles, "AI",
+            v -> showAiCommandPalette()));
+        navRow.addView(islandNavItem(R.drawable.ic_kaimux_music_note, "Music",
+            v -> startActivity(new Intent(this,
+                com.termux.app.home.MusicActivity.class))));
+        navRow.addView(islandNavItem(R.drawable.ic_add, "New",
+            v -> mTermuxTerminalSessionActivityClient.addNewSession(false, null)));
+        navRow.setVisibility(View.GONE);
+        mIslandExpanded.addView(navRow);
+
+        // Session chips: switch without opening the drawer.
+        mIslandSessions = new android.widget.LinearLayout(this);
+        mIslandSessions.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        mIslandSessions.setGravity(android.view.Gravity.CENTER);
+        mIslandSessions.setPadding(0, dp.apply(6), 0, 0);
+        mIslandExpanded.addView(mIslandSessions);
+
+        mIslandDetail = new TextView(this);
+        mIslandDetail.setTextColor(0xFFFFFFFF);
+        mIslandDetail.setTextSize(13);
+        mIslandDetail.setGravity(android.view.Gravity.CENTER);
+        mIslandDetail.setMaxLines(5);
+        mIslandDetail.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        mIslandExpanded.addView(mIslandDetail);
+
+        mIslandControls = new android.widget.LinearLayout(this);
+        mIslandControls.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        mIslandControls.setGravity(android.view.Gravity.CENTER);
+        mIslandControls.setPadding(0, dp.apply(6), 0, 0);
+        mIslandToggle = islandButton(R.drawable.ic_kaimux_pause, v -> {
+            if (mMusicService != null) mMusicService.toggle();
+        });
+        mIslandControls.addView(islandButton(R.drawable.ic_kaimux_volume, v ->
+            adjustMusicVolume(android.media.AudioManager.ADJUST_LOWER)));
+        mIslandControls.addView(islandButton(R.drawable.ic_kaimux_previous, v -> {
+            if (mMusicService != null) mMusicService.playPrevious();
+        }));
+        mIslandControls.addView(mIslandToggle);
+        mIslandControls.addView(islandButton(R.drawable.ic_kaimux_next, v -> {
+            if (mMusicService != null) mMusicService.playNext(true);
+        }));
+        mIslandControls.addView(islandButton(R.drawable.ic_kaimux_volume, v ->
+            adjustMusicVolume(android.media.AudioManager.ADJUST_RAISE)));
+        mIslandControls.addView(islandButton(R.drawable.ic_kaimux_stop, v -> {
+            if (mMusicService != null) mMusicService.stopPlayback();
+        }));
+        mIslandControls.addView(islandButton(R.drawable.ic_kaimux_music_note, v ->
+            startActivity(new Intent(this,
+                com.termux.app.home.MusicPlayerActivity.class))));
+        mIslandExpanded.addView(mIslandControls);
+        mIslandRoot.addView(mIslandExpanded);
+
+        mIslandRoot.setOnClickListener(v -> {
+            if (mIslandSuppressClick) { mIslandSuppressClick = false; return; }
+            if (mIslandDest >= 0) { goIslandDest(); return; }
+            applyIslandState(!mIslandExpandedState);
+        });
+
+        android.widget.FrameLayout decor =
+            (android.widget.FrameLayout) getWindow().getDecorView();
+        android.widget.FrameLayout.LayoutParams params =
+            new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+        params.topMargin = dp.apply(10);
+        params.leftMargin = dp.apply(16);
+        params.rightMargin = dp.apply(16);
+        decor.addView(mIslandRoot, params);
+
+        View terminalView = findViewById(R.id.terminal_view);
+        if (terminalView != null) terminalView.setPadding(0, 0, 0, 0);
+        refreshIsland();
+    }
+
+    /** Swipe cycles one icon: session, Home, Files, Music, AI, Settings, New. */
+    private void swipeIsland(float dx) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - mIslandLastSwipe < 450) return;
+        mIslandLastSwipe = now;
+        mIslandSuppressClick = true;
+        int count = 7;
+        mIslandDest = mIslandDest + (dx < 0 ? 1 : -1);
+        if (mIslandDest >= count) mIslandDest = -1;
+        if (mIslandDest < -1) mIslandDest = count - 1;
+        int[] icons = {R.drawable.ic_kaimux_home, R.drawable.ic_kaimux_files,
+            R.drawable.ic_kaimux_music_note, R.drawable.ic_kaimux_sparkles,
+            R.drawable.ic_kaimux_settings, R.drawable.ic_add,
+            R.drawable.ic_menu};
+        if (mIslandDest >= 0) {
+            mIslandIcon.setImageResource(icons[mIslandDest]);
+            applyIslandState(false);
+        } else {
+            refreshIsland();
+        }
+        float density = getResources().getDisplayMetrics().density;
+        mIslandRoot.setTranslationX(dx < 0 ? 18 * density : -18 * density);
+        mIslandRoot.animate().translationX(0).setDuration(260)
+            .setInterpolator(new android.view.animation.OvershootInterpolator(1.8f))
+            .start();
+    }
+
+    private void goIslandDest() {
+        int dest = mIslandDest;
+        mIslandDest = -1;
+        refreshIsland();
+        switch (dest) {
+            case 0: goHome(); break;
+            case 1: startActivity(new Intent(this,
+                com.termux.app.home.FileBrowserActivity.class)); break;
+            case 2: startActivity(new Intent(this,
+                com.termux.app.home.MusicActivity.class)); break;
+            case 3: showAiCommandPalette(); break;
+            case 4: startActivity(new Intent(this,
+                com.termux.app.activities.SettingsActivity.class)); break;
+            case 5: mTermuxTerminalSessionActivityClient.addNewSession(false, null); break;
+            case 6: getDrawer().openDrawer(Gravity.LEFT); break;
+            default: break;
+        }
+        overridePendingTransition(0, 0);
+    }
+
+    private android.widget.ImageButton islandButton(int icon,
+            View.OnClickListener listener) {
+        float density = getResources().getDisplayMetrics().density;
+        android.widget.ImageButton button = new android.widget.ImageButton(this);
+        button.setImageResource(icon);
+        button.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        button.setColorFilter(0xFFFFFFFF);
+        int size = (int) (40 * density);
+        button.setLayoutParams(new android.widget.LinearLayout.LayoutParams(size, size));
+        button.setOnClickListener(listener);
+        return button;
+    }
+
+    private android.widget.LinearLayout islandNavItem(int icon, String label,
+            View.OnClickListener listener) {
+        float density = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout item = new android.widget.LinearLayout(this);
+        item.setOrientation(android.widget.LinearLayout.VERTICAL);
+        item.setGravity(android.view.Gravity.CENTER);
+        int width = (int) (56 * density);
+        item.setLayoutParams(new android.widget.LinearLayout.LayoutParams(
+            width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        android.widget.ImageButton button = islandButton(icon, listener);
+        item.addView(button);
+        TextView text = new TextView(this);
+        text.setText(label);
+        text.setTextColor(0xFFC4C4CC);
+        text.setTextSize(10);
+        text.setGravity(android.view.Gravity.CENTER);
+        item.addView(text);
+        item.setOnClickListener(listener);
+        return item;
+    }
+
+    private void refreshIslandSessions() {
+        if (mIslandSessions == null || mTermuxService == null) return;
+        mIslandSessions.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        java.util.List<com.termux.shared.termux.shell.command.runner.terminal.TermuxSession> sessions =
+            mTermuxService.getTermuxSessions();
+        com.termux.terminal.TerminalSession current = getCurrentSession();
+        for (int i = 0; i < sessions.size(); i++) {
+            com.termux.terminal.TerminalSession session =
+                sessions.get(i).getTerminalSession();
+            if (session == null) continue;
+            TextView chip = new TextView(this);
+            String title = session.getTitle();
+            chip.setText(title != null && !title.isEmpty()
+                ? title : "Session " + (i + 1));
+            chip.setTextSize(12);
+            chip.setMaxLines(1);
+            chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            boolean active = session == current;
+            chip.setTextColor(active ? 0xFF0C120E : 0xFFFFFFFF);
+            android.graphics.drawable.GradientDrawable bg =
+                new android.graphics.drawable.GradientDrawable();
+            bg.setColor(active ? 0xFF96D5AF : 0xFF2A2A2E);
+            bg.setCornerRadius(14 * density);
+            chip.setBackground(bg);
+            int padH = (int) (12 * density);
+            int padV = (int) (6 * density);
+            chip.setPadding(padH, padV, padH, padV);
+            android.widget.LinearLayout.LayoutParams params =
+                new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.setMarginStart((int) (6 * density));
+            chip.setLayoutParams(params);
+            chip.setOnClickListener(v -> {
+                mTermuxTerminalSessionActivityClient.setCurrentSession(session);
+                refreshIsland();
+            });
+            mIslandSessions.addView(chip);
+        }
+    }
+
+    /** Tap toggles; terminal slides down instead of being covered. */
+    private void applyIslandState(boolean expanded) {
+        mIslandExpandedState = expanded;
+        if (expanded) refreshIslandSessions();
+        if (mIslandExpanded != null) {
+            mIslandExpanded.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        }
+        // Springy pop on every toggle.
+        if (mIslandRoot != null) {
+            mIslandRoot.setScaleX(0.92f);
+            mIslandRoot.setScaleY(0.92f);
+            mIslandRoot.animate().scaleX(1f).scaleY(1f).setDuration(320)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f))
+                .start();
+            // Push terminal below the island's current height.
+            mIslandRoot.post(() -> {
+                View drawer = findViewById(R.id.drawer_layout);
+                if (drawer != null && drawer.getLayoutParams()
+                        instanceof android.widget.RelativeLayout.LayoutParams) {
+                    android.widget.RelativeLayout.LayoutParams params =
+                        (android.widget.RelativeLayout.LayoutParams)
+                            drawer.getLayoutParams();
+                    int target = mIslandRoot.getHeight()
+                        + (int) (18 * getResources().getDisplayMetrics().density);
+                    android.animation.ValueAnimator animator =
+                        android.animation.ValueAnimator.ofInt(params.topMargin, target);
+                    animator.setDuration(300);
+                    animator.setInterpolator(
+                        new android.view.animation.OvershootInterpolator(1.4f));
+                    animator.addUpdateListener(a -> {
+                        params.topMargin = (int) a.getAnimatedValue();
+                        drawer.setLayoutParams(params);
+                    });
+                    animator.start();
+                }
+            });
+        }
+    }
+
+    /** Pulse on new activity; music bounces, the rest scales. */
+    private void pulseIsland(boolean music) {
+        if (mIslandRoot == null) return;
+        if (music) {
+            mIslandRoot.animate().translationYBy(-10f).alpha(0.8f)
+                .setDuration(200).withEndAction(() ->
+                    mIslandRoot.animate().translationYBy(10f).alpha(1f)
+                        .setDuration(200).start()).start();
+        } else {
+            mIslandRoot.animate().scaleX(1.05f).scaleY(1.05f)
+                .setDuration(100).withEndAction(() ->
+                    mIslandRoot.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(100).start()).start();
+        }
+    }
+
+    private void adjustMusicVolume(int direction) {
+        android.media.AudioManager audio = (android.media.AudioManager)
+            getSystemService(android.content.Context.AUDIO_SERVICE);
+        if (audio != null) {
+            audio.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, direction,
+                android.media.AudioManager.FLAG_SHOW_UI);
+        }
+    }
+
+    private void bindMiniPlayer() {
+        if (mMusicBound) return;
+        mMusicBound = bindService(
+            new Intent(this, com.termux.app.home.MusicPlayerService.class),
+            mMusicConnection, android.content.Context.BIND_AUTO_CREATE);
+    }
+
+    private void unbindMiniPlayer() {
+        if (!mMusicBound) return;
+        if (mMusicService != null) mMusicService.removeListener(mMusicListener);
+        try {
+            unbindService(mMusicConnection);
+        } catch (Exception ignored) {
+        }
+        mMusicBound = false;
+        mMusicService = null;
+    }
+
+    private void refreshMiniPlayer() {
+        runOnUiThread(this::refreshIsland);
+    }
+
+    /**
+     * One island space, many activities. Priority: AI working, then music,
+     * then the live session with battery.
+     */
+    private void refreshIsland() {
+        if (mIslandRoot == null) return;
+        com.termux.app.home.Track track =
+            mMusicService != null ? mMusicService.getCurrentTrack() : null;
+        String previousActivity = mIslandActivity;
+
+        if ("ai".equals(mIslandActivity)) {
+            mIslandIcon.setImageResource(R.drawable.ic_kaimux_sparkles);
+            mIslandPreview.setText(mIslandTitle);
+            mIslandDetail.setText(mIslandSubtitle);
+            mIslandControls.setVisibility(View.GONE);
+        } else if (track != null) {
+            mIslandActivity = "music";
+            mIslandTitle = track.displayTitle();
+            mIslandSubtitle = track.displayArtist();
+            android.graphics.Bitmap cached =
+                com.termux.app.home.ArtworkLoader.getCached(track);
+            if (cached != null) {
+                mIslandIcon.setImageBitmap(cached);
+            } else {
+                mIslandIcon.setImageResource(R.drawable.ic_kaimux_music_note);
+                com.termux.app.home.ArtworkLoader.load(this, track, bitmap -> {
+                    if (bitmap != null && "music".equals(mIslandActivity)) {
+                        runOnUiThread(() -> mIslandIcon.setImageBitmap(bitmap));
+                    }
+                });
+            }
+            mIslandPreview.setText(getString(R.string.kaimux_now_playing, mIslandTitle));
+            mIslandDetail.setText(mIslandTitle + "\n" + mIslandSubtitle);
+            mIslandControls.setVisibility(View.VISIBLE);
+            mIslandToggle.setImageResource(mMusicService.isPlaying()
+                ? R.drawable.ic_kaimux_pause : R.drawable.ic_kaimux_play);
+        } else {
+            mIslandActivity = "session";
+            mIslandIcon.setImageResource(R.drawable.ic_kaimux_terminal);
+            int sessions = mTermuxService != null
+                ? mTermuxService.getTermuxSessions().size() : 0;
+            mIslandTitle = sessions == 1 ? "1 session" : sessions + " sessions";
+            mIslandSubtitle = batterySummary();
+            mIslandPreview.setText(mIslandTitle);
+            mIslandDetail.setText(mIslandSubtitle);
+            mIslandControls.setVisibility(View.GONE);
+        }
+
+        if (!mIslandActivity.equals(previousActivity)) {
+            pulseIsland("music".equals(mIslandActivity));
+        }
+        applyIslandState(mIslandExpandedState);
+    }
+
+    private String batterySummary() {
+        try {
+            android.content.Intent battery = registerReceiver(null,
+                new android.content.IntentFilter(
+                    android.content.Intent.ACTION_BATTERY_CHANGED));
+            if (battery == null) return "Kaimux";
+            int level = battery.getIntExtra(
+                android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int scale = battery.getIntExtra(
+                android.os.BatteryManager.EXTRA_SCALE, 100);
+            int status = battery.getIntExtra(
+                android.os.BatteryManager.EXTRA_STATUS, -1);
+            boolean charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING
+                || status == android.os.BatteryManager.BATTERY_STATUS_FULL;
+            int percent = scale > 0 ? level * 100 / scale : level;
+            return "Battery " + percent + "%" + (charging ? " · charging" : "");
+        } catch (Exception e) {
+            return "Kaimux";
+        }
+    }
+
+    /** AI activity takes over the island while it works. */
+    private void setIslandAiActivity(String title, String subtitle) {
+        mIslandActivity = "ai";
+        mIslandTitle = title;
+        mIslandSubtitle = subtitle;
+        runOnUiThread(this::refreshIsland);
+    }
+
+    /**
      * Rebuild the session rail when the session set changes, and refresh labels and selection
      * in place when only a title changed.
      */
@@ -806,9 +1319,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         if (mSessionCountView != null) {
             if (sessionCount == 0) {
-                mSessionCountView.setText(getResources().getQuantityString(R.plurals.session_count, 0, 0));
+                mSessionCountView.setText(getResources().getQuantityString(R.plurals.session_count, 0, com.termux.app.home.IdFormat.number(0)));
             } else {
-                mSessionCountView.setText(getResources().getQuantityString(R.plurals.session_count, sessionCount, sessionCount));
+                mSessionCountView.setText(getResources().getQuantityString(R.plurals.session_count, sessionCount, com.termux.app.home.IdFormat.number(sessionCount)));
             }
         }
 
@@ -963,7 +1476,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         Intent intent = new Intent(this, KaimuxHomeActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(intent);
-        overridePendingTransition(0, 0);
         finishActivityIfNotFinishing();
     }
 

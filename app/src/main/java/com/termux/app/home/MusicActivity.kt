@@ -1459,7 +1459,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     )
                     Text(
                         text = resources.getQuantityString(
-                            R.plurals.kaimux_music_song_count, mShown.size, mShown.size
+                            R.plurals.kaimux_music_song_count, mShown.size, IdFormat.number(mShown.size.toLong())
                         ),
                         color = Color(0xFFC4C4CC),
                         fontSize = 11.sp,
@@ -1494,7 +1494,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         }
         val cardReason = track.reason?.trim().orEmpty()
         val cardDuration = if (track.durationMs > 0) {
-            MusicLibrary.formatDuration(track.durationMs)
+            IdFormat.durationSpoken(track.durationMs)
         } else {
             ""
         }

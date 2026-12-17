@@ -977,7 +977,7 @@ class MusicPlayerActivity : AppCompatActivity() {
             Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Text(
                     text = resources.getQuantityString(
-                        R.plurals.kaimux_music_queue_title, mQueueTracks.size, mQueueTracks.size
+                        R.plurals.kaimux_music_queue_title, mQueueTracks.size, IdFormat.number(mQueueTracks.size.toLong())
                     ),
                     color = Color.White,
                     fontSize = 17.sp,

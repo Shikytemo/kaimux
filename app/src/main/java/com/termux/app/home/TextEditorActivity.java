@@ -3,7 +3,6 @@ package com.termux.app.home;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.text.format.Formatter;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.EditText;
@@ -189,10 +188,10 @@ public class TextEditorActivity extends AppCompatActivity {
     private void updateStatus() {
         String text = mEditor.getText() == null ? "" : mEditor.getText().toString();
         int lines = text.isEmpty() ? 1 : text.split("\n", -1).length;
-        String size = Formatter.formatShortFileSize(this,
+        String size = IdFormat.bytes(
             text.getBytes(StandardCharsets.UTF_8).length);
         mStatusView.setText(getResources().getQuantityString(
-            R.plurals.kaimux_editor_status, lines, lines, size));
+            R.plurals.kaimux_editor_status, lines, IdFormat.number(lines), size));
         if (mLoaded)
             mToolbar.setTitle((hasChanges() ? "• " : "") + mFile.getName());
     }
