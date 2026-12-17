@@ -221,16 +221,29 @@ public class MusicPlayerService extends Service {
                 connection.setRequestProperty("User-Agent", "Kaimux");
                 int code = connection.getResponseCode();
                 if (code < 200 || code >= 300) return;
+                long expected = connection.getContentLengthLong();
                 input = connection.getInputStream();
+                temp.delete(); // stale .part from an interrupted earlier run
                 output = new java.io.FileOutputStream(temp);
                 byte[] buffer = new byte[64 * 1024];
                 int read;
-                while ((read = input.read(buffer)) > 0) output.write(buffer, 0, read);
+                long written = 0;
+                while ((read = input.read(buffer)) > 0) {
+                    output.write(buffer, 0, read);
+                    written += read;
+                }
                 output.close();
                 output = null;
+                // Early EOF must not promote a partial file to a full cache
+                // entry: playback and downloads would trust it forever.
+                if (written == 0 || (expected > 0 && written != expected)) {
+                    temp.delete();
+                    return;
+                }
                 if (target.exists() || !temp.renameTo(target)) temp.delete();
                 trimStreamCache();
             } catch (Exception ignored) {
+                temp.delete();
             } finally {
                 try { if (output != null) output.close(); } catch (Exception ignored) {}
                 try { if (input != null) input.close(); } catch (Exception ignored) {}

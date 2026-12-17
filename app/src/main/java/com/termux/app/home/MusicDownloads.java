@@ -149,12 +149,18 @@ public final class MusicDownloads {
         }
     }
 
-    private static void copy(InputStream input, OutputStream output) throws Exception {
+    private static long copy(InputStream input, OutputStream output) throws Exception {
+        long written = 0;
         try (InputStream in = input) {
             byte[] buffer = new byte[64 * 1024];
             int read;
-            while ((read = in.read(buffer)) > 0) output.write(buffer, 0, read);
+            while ((read = in.read(buffer)) > 0) {
+                output.write(buffer, 0, read);
+                written += read;
+            }
         }
+        if (written == 0) throw new Exception("empty download");
+        return written;
     }
 
     /**
@@ -178,7 +184,13 @@ public final class MusicDownloads {
                     continue;
                 }
                 if (code < 200 || code >= 300) throw new Exception("http " + code);
-                copy(connection.getInputStream(), output);
+                long expected = connection.getContentLengthLong();
+                long written = copy(connection.getInputStream(), output);
+                // Early EOF: a partial file must fail (and be aborted by the
+                // caller), never be finished and remembered as downloaded.
+                if (expected > 0 && written != expected) {
+                    throw new Exception("partial download " + written + "/" + expected);
+                }
                 return;
             } finally {
                 connection.disconnect();
@@ -237,7 +249,7 @@ public final class MusicDownloads {
             JSONObject item = array.optJSONObject(i);
             if (item == null) continue;
             File file = new File(dir, item.optString("file"));
-            if (!file.isFile()) {
+            if (!file.isFile() || file.length() == 0) {
                 pruned++;
                 continue;
             }
