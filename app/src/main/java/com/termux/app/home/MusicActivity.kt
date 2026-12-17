@@ -47,6 +47,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -92,6 +95,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
@@ -240,8 +244,19 @@ class MusicActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("search", mSearchValue.text)
+        outState.putString("collection", mCollection)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.let {
+            val q = it.getString("search").orEmpty()
+            if (q.isNotEmpty()) mSearchValue = TextFieldValue(q)
+            mCollection = it.getString("collection").orEmpty()
+        }
         mUserName = MusicProviders.profileName(this)
         mGreeting = greetingForHour()
         setContent { MusicScreen() }
@@ -1093,7 +1108,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     private fun SearchBar() {
         val query = mSearchValue.text
         Row(
-            Modifier.fillMaxWidth().height(48.dp).padding(start = 16.dp, top = 6.dp, end = 16.dp)
+            Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 16.dp).heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(glassBrush())
                 .border(1.dp, glassBorder, RoundedCornerShape(16.dp))
@@ -1208,8 +1223,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     RoundedCornerShape(999.dp)
                 )
                 .semantics { selected = active }
-                .clickable(role = Role.Button) { toggleCollection(id) }
-                .height(48.dp)
+                .clickable(role = Role.Checkbox) { toggleCollection(id) }
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1223,7 +1238,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 text = label.uppercase(),
                 modifier = Modifier.padding(start = 6.dp),
                 color = if (active) Color(0xFF070708) else Color.White,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 letterSpacing = 0.8.sp
             )
@@ -1235,24 +1250,24 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         Text(
             text = text.uppercase(),
             color = Color(0xFFC4C4CC),
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
             letterSpacing = 1.sp,
-            modifier = Modifier.padding(start = 18.dp, end = 8.dp)
+            modifier = Modifier.padding(start = 18.dp, end = 8.dp).semantics { heading() }
         )
     }
 
     @Composable
     private fun SearchChip(term: String, iconRes: Int) {
         Row(
-            Modifier.padding(end = 8.dp).clip(RoundedCornerShape(999.dp))
+            Modifier.padding(end = 8.dp).widthIn(max = 240.dp).clip(RoundedCornerShape(999.dp))
                 .background(glassBrush())
                 .border(1.dp, glassBorder, RoundedCornerShape(999.dp))
                 .clickable(role = Role.Button) {
                     mSearchValue = TextFieldValue(term, selection = androidx.compose.ui.text.TextRange(term.length))
                     commitSearch()
                 }
-                .height(48.dp)
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1304,8 +1319,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                                 fontSize = 12.sp,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .clickable { clearRecentSearches() }
-                                    .semantics { role = Role.Button }
+                                    .clickable(role = Role.Button) { clearRecentSearches() }
                                     .heightIn(min = 48.dp)
                                     .padding(horizontal = 14.dp, vertical = 14.dp)
                             )
@@ -1330,14 +1344,18 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     text = greetingLine(),
                     color = Color.White,
                     fontSize = 20.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.fillMaxWidth()
-                        .clickable {
+                        .semantics {
+                            contentDescription = greetingLine() + ". " +
+                                getString(R.string.kaimux_greeting_name_hint)
+                        }
+                        .clickable(role = Role.Button) {
                             mNameDraft = mUserName
                             mShowNameDialog = true
                         }
+                        .heightIn(min = 48.dp)
                         .padding(start = 18.dp, end = 18.dp, top = 14.dp)
                 )
             }
@@ -1361,13 +1379,13 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             color = Color.White,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).semantics { heading() }
                         )
                         if (mLoaded && cardTracks.isNotEmpty()) Box(
                             Modifier.clip(RoundedCornerShape(999.dp))
                                 .background(glassBrush())
                                 .border(1.dp, glassBorder, RoundedCornerShape(999.dp))
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     if (currentQuery().trim().isEmpty() && cardTracks.isNotEmpty()) {
                                         play(cardTracks, 0)
                                     } else if (mShown.isNotEmpty()) {
@@ -1410,14 +1428,14 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).semantics { heading() }
                     )
                     Text(
                         text = resources.getQuantityString(
                             R.plurals.kaimux_music_song_count, mShown.size, mShown.size
                         ),
-                        color = Color(0xFFA1A1AA),
-                        fontSize = 10.sp,
+                        color = Color(0xFFC4C4CC),
+                        fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }
@@ -1455,14 +1473,15 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         }
         val cardLabel = listOf(track.displayTitle(), cardArtist, cardReason, cardDuration)
             .filter { it.isNotEmpty() }.joinToString(", ")
+        val cardW = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f) 168.dp else 137.dp
         Column(
-            Modifier.width(137.dp).clip(RoundedCornerShape(14.dp))
+            Modifier.width(cardW).clip(RoundedCornerShape(14.dp))
                 .background(glassBrush())
                 .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
                 .semantics(mergeDescendants = true) { contentDescription = cardLabel }
                 .clickable(role = Role.Button, onClick = onClick)
         ) {
-            Box(Modifier.size(137.dp)) {
+            Box(Modifier.size(cardW)) {
                 TrackArt(track, Modifier.fillMaxSize(), RoundedCornerShape(14.dp), iconSize = 56.dp)
                 if (track.durationMs > 0) {
                     Box(
@@ -1497,7 +1516,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     val artist = track.displayArtist()
@@ -1536,7 +1555,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         val current = mMiniTrack != null && mMiniTrack!!.stableKey() == track.stableKey()
         mLoveTick // recompose the heart when the loved set changes
         Row(
-            Modifier.fillMaxWidth().clickable { play(mShown, index) }
+            Modifier.fillMaxWidth().semantics { selected = current }.clickable(role = Role.Button) { play(mShown, index) }
                 .defaultMinSize(minHeight = 68.dp)
                 .padding(horizontal = 18.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1552,7 +1571,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     color = Color.White,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 val artist = track.displayArtist()
@@ -1650,7 +1669,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     @Composable
     private fun StateOverlay() {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 36.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 36.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -1678,7 +1697,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 18.dp)
+                modifier = Modifier.padding(top = 18.dp).semantics { heading() }
             )
             if (mStateBody.isNotEmpty()) {
                 Text(
@@ -1838,14 +1857,15 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             containerColor = Color(0xF216181A)
         ) {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                Modifier.fillMaxWidth().selectableGroup().verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, bottom = 28.dp, top = 6.dp)
             ) {
                 Text(
                     text = getString(R.string.kaimux_music_sources_title),
                     color = Color.White,
                     fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Text(
                     text = getString(R.string.kaimux_music_sources_body),
@@ -1875,7 +1895,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     private fun SourceRow(provider: MusicProvider) {
         val active = provider.id() == MusicProviders.activeId(this@MusicActivity)
         Row(
-            Modifier.fillMaxWidth().clickable { switchProvider(provider.id()) }
+            Modifier.fillMaxWidth().semantics { selected = active }.clickable(role = Role.RadioButton) { switchProvider(provider.id()) }
                 .defaultMinSize(minHeight = 56.dp)
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1970,10 +1990,11 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                                             if (active) Color(0xFF2E6B4F)
                                             else Color(0xFF3A3A40)
                                         )
-                                        .clickable {
+                                        .toggleable(value = active, role = Role.Checkbox) {
                                             mTastes = if (active) mTastes - id
                                             else mTastes + id
                                         }
+                                        .heightIn(min = 48.dp)
                                         .padding(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
                                     Text(
@@ -2029,7 +2050,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             onDismissRequest = { mShowNavidrome = false },
             title = { Text(getString(R.string.kaimux_music_provider_navidrome)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
                         text = getString(R.string.kaimux_music_navidrome_body),
                         fontSize = 13.sp,

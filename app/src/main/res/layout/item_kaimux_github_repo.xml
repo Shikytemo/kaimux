@@ -55,7 +55,7 @@
                 android:paddingBottom="2dp"
                 android:text="@string/kaimux_github_private"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="9sp"
+                android:textSize="11sp"
                 android:visibility="gone" />
 
             <View
@@ -69,7 +69,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="10sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <TextView
@@ -90,7 +90,7 @@
             android:layout_marginTop="4dp"
             android:fontFamily="monospace"
             android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 
     <ImageView

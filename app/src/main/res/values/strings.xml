@@ -320,6 +320,8 @@
     <string name="kaimux_github_open_profile">Buka profil</string>
     <string name="kaimux_github_disconnect">Putuskan</string>
     <string name="kaimux_github_disconnect_confirm">Hapus token tersimpan dari Kaimux dan file token terminal?</string>
+    <string name="kaimux_github_token_copy_cd">Salin path token GitHub</string>
+    <string name="kaimux_greeting_name_hint">Ketuk untuk ubah nama</string>
     <string name="kaimux_github_token_hint">Token terminal: ~/.config/kaimux/github_token</string>
     <string name="kaimux_github_token_copied">Jalur token disalin</string>
     <plurals name="kaimux_github_repo_count">

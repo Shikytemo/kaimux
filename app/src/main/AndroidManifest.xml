@@ -103,6 +103,7 @@
 
         <activity
             android:name=".app.home.AiActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/kaimux_ai_title"
             android:launchMode="singleTop"
@@ -110,6 +111,7 @@
 
         <activity
             android:name=".app.home.MusicActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/kaimux_music_title"
             android:launchMode="singleTop"

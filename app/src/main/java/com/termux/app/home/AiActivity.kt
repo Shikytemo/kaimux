@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawWithContent
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -84,8 +87,24 @@ class AiActivity : AppCompatActivity() {
 
     private val modes = listOf("chat", "terminal", "error", "summary", "translate")
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Chat survives rotation/process death; the key draft never does.
+        outState.putString("input", mInput)
+        outState.putString("mode", mMode)
+        outState.putStringArrayList("msg_from", ArrayList(mMessages.map { it.fromUser.toString() }))
+        outState.putStringArrayList("msg_text", ArrayList(mMessages.map { it.text }))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.let {
+            mInput = it.getString("input").orEmpty()
+            mMode = it.getString("mode") ?: "chat"
+            val from = it.getStringArrayList("msg_from").orEmpty()
+            val text = it.getStringArrayList("msg_text").orEmpty()
+            mMessages = text.indices.map { i -> Message(from.getOrNull(i) == "true", text[i]) }
+        }
         mConfigured = AgnesAi.isConfigured(this)
         setContent { AiScreen() }
     }
@@ -198,7 +217,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     if (mMessages.isEmpty() && !mSending) {
                         EmptyState(Modifier.weight(1f))
                     } else {
-                        if (!mConfigured) KeyCard()
+                        if (!mConfigured) Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) { KeyCard() }
                         MessageList(Modifier.weight(1f))
                     }
                     InputBar()
@@ -251,7 +270,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     @Composable
     private fun ModeChips() {
         Row(
-            Modifier.fillMaxWidth().fadingEdge().horizontalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().selectableGroup().fadingEdge().horizontalScroll(rememberScrollState())
                 .padding(start = 16.dp, top = 6.dp, end = 8.dp)
         ) {
             for (mode in modes) {
@@ -304,7 +323,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     ),
                     color = Color.White,
                     fontSize = 22.sp,
-                    modifier = Modifier.padding(top = 20.dp)
+                    modifier = Modifier.padding(top = 20.dp).semantics { heading() }
                 )
                 Text(
                     text = getString(
@@ -366,7 +385,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             Text(
                 text = getString(R.string.kaimux_ai_key_title_id),
                 color = Color.White,
-                fontSize = 16.sp
+                fontSize = 16.sp,
+                modifier = Modifier.semantics { heading() }
             )
             Text(
                 text = getString(R.string.kaimux_ai_key_body_id),
@@ -384,7 +404,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             )
             TextButton(
                 onClick = { saveKey() },
-                modifier = Modifier.align(Alignment.End).padding(top = 6.dp)
+                modifier = Modifier.align(Alignment.End).padding(top = 6.dp).heightIn(min = 48.dp)
             ) {
                 Text(getString(R.string.kaimux_ai_key_save_id))
             }
@@ -432,7 +452,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         )
                     }
                     if (!message.fromUser) {
-                        TextButton(onClick = { copy(message.text) }) {
+                        TextButton(onClick = { copy(message.text) }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text(
                                 text = getString(R.string.kaimux_ai_copy),
                                 fontSize = 11.sp
@@ -478,9 +498,11 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 onValueChange = { mInput = it },
                 textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                 cursorBrush = SolidColor(Color.White),
-                modifier = Modifier.weight(1f),
+                maxLines = 4,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 120.dp)
+                    .semantics { contentDescription = getString(R.string.kaimux_ai_hint_id) },
                 decorationBox = { inner ->
-                    Box {
+                    Box(contentAlignment = Alignment.CenterStart) {
                         if (mInput.isEmpty()) {
                             Text(
                                 text = getString(R.string.kaimux_ai_hint_id),

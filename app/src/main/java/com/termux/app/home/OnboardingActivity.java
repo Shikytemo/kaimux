@@ -171,7 +171,7 @@ public class OnboardingActivity extends AppCompatActivity {
         boolean granted = ContextCompat.checkSelfPermission(this,
             Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
         mStorageButton.setEnabled(!granted);
-        mStorageButton.setAlpha(granted ? 0.5f : 1f);
+        mStorageButton.setAlpha(granted ? 0.85f : 1f);
     }
 
     private TextView text(int resId, int sp, int color, boolean bold) {

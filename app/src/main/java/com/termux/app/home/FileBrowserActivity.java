@@ -523,6 +523,8 @@ public class FileBrowserActivity extends AppCompatActivity {
         input.setBackgroundResource(com.termux.shared.R.drawable.bg_glass_input);
         input.setPadding(dp(12), dp(10), dp(12), dp(10));
         input.setTextSize(14);
+        input.setMinHeight(dp(48));
+        input.setContentDescription(getString(titleRes));
 
         FrameLayout container = new FrameLayout(this);
         int padding = dp(20);

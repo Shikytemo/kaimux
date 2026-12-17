@@ -309,6 +309,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             row.setPadding(0, pad, 0, pad);
             row.setClickable(true);
             row.setFocusable(true);
+            row.setMinHeight((int) (48 * getResources().getDisplayMetrics().density));
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setContentDescription(title.trim());
             row.setOnClickListener(v -> openTerminal());
             mSessionRows.addView(row);
         }
@@ -335,7 +338,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                     row.setTextColor(resolveThemeColor(
                         com.google.android.material.R.attr.colorOnSurface));
                     row.setTextSize(13);
-                    row.setMaxLines(2);
+                    row.setMaxLines(3);
+                    row.setMinHeight((int) (48 * getResources().getDisplayMetrics().density));
+                    row.setContentDescription(file.getName() + ", " + rel);
                     row.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     int pad = (int) (9 * getResources().getDisplayMetrics().density);
                     row.setPadding(0, pad, 0, pad);

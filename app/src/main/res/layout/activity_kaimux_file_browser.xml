@@ -44,7 +44,7 @@
             android:layout_marginStart="8dp"
             android:fontFamily="monospace"
             android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="10sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 
     <FrameLayout
