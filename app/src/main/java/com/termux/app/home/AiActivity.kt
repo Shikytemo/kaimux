@@ -570,7 +570,7 @@ class AiActivity : AppCompatActivity() {
     @Composable
     private fun TopBar() {
         mUiVersion
-        val profiles = AiProviderStore.all(this@AiActivity)
+        val profiles = AiProviderStore.list(this@AiActivity)
         val activeProfile = AiProviderStore.active(this@AiActivity)
         val quickProfiles = profiles.take(3)
         Column(
@@ -618,8 +618,8 @@ class AiActivity : AppCompatActivity() {
                                     if (isActive) {
                                         mPanel = "profiles"
                                     } else {
-                                        AiProviderStore.setActive(this@AiActivity, p.id)
-                                        mConfigured = AiProviderStore.isConfigured(this@AiActivity)
+                                        AiProviderStore.setActiveId(this@AiActivity, p.id)
+                                        mConfigured = AgnesAi.isConfigured(this@AiActivity)
                                         mUiVersion++
                                     }
                                 }
