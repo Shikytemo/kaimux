@@ -244,7 +244,8 @@ public final class AgentTools {
     private ProcessBuilder shell(String command, File cwd) {
         File bash = new File(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH, "bash");
         String shell = bash.isFile() ? bash.getAbsolutePath() : "/system/bin/sh";
-        ProcessBuilder builder = new ProcessBuilder(shell, "-lc", command);
+        String flag = bash.isFile() ? "-lc" : "-c";
+        ProcessBuilder builder = new ProcessBuilder(shell, flag, command);
         builder.directory(cwd != null && cwd.isDirectory()
             ? cwd : new File(TermuxConstants.TERMUX_HOME_DIR_PATH));
         builder.redirectErrorStream(true);
@@ -278,7 +279,19 @@ public final class AgentTools {
         });
         reader.setDaemon(true);
         reader.start();
-        boolean done = process.waitFor(timeout, TimeUnit.SECONDS);
+        long deadline = System.currentTimeMillis() + timeout * 1000L;
+        boolean done = false;
+        while (System.currentTimeMillis() < deadline) {
+            if (AgnesAgent.cancelRequested) {
+                process.destroyForcibly();
+                return "error: perintah dibatalkan pengguna. Output sebagian:\n"
+                    + cap(out.toString());
+            }
+            if (process.waitFor(250, TimeUnit.MILLISECONDS)) {
+                done = true;
+                break;
+            }
+        }
         if (!done) {
             process.destroyForcibly();
             return "error: timeout " + timeout + " detik. Output sebagian:\n" + cap(out.toString());
@@ -362,14 +375,7 @@ public final class AgentTools {
     // ---- Todo, edit, glob, web, background, Android, undo -------------------
 
     private File agentHomeFile(String name) {
-        File dir = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent");
-        if (!dir.exists()) dir.mkdirs();
-        if (!dir.canWrite()) {
-            // Home copy not writable (bad ownership); fall back to app files.
-            dir = new File(mContext.getFilesDir(), "kaimux-agent-home");
-            if (!dir.exists()) dir.mkdirs();
-        }
-        return new File(dir, name);
+        return new File(AgentMemory.agentWorkDir(mContext), name);
     }
 
     private String todoWrite(JSONArray items) throws Exception {
@@ -427,6 +433,7 @@ public final class AgentTools {
         if (!saved.isFile()) return "error: checkpoint hilang";
         Files.copy(saved.toPath(), target.toPath(),
             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        marker.delete();
         return "di-undo: " + target.getAbsolutePath();
     }
 
@@ -539,20 +546,42 @@ public final class AgentTools {
     }
 
     private String clipboardGet() {
-        android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
-            mContext.getSystemService(Context.CLIPBOARD_SERVICE);
-        android.content.ClipData clip = clipboard.getPrimaryClip();
-        if (clip == null || clip.getItemCount() == 0) return "(clipboard kosong)";
-        CharSequence text = clip.getItemAt(0).coerceToText(mContext);
-        return cap(text == null ? "" : text.toString());
+        final String[] result = {"(clipboard kosong)"};
+        runOnMainSync(() -> {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                mContext.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) return;
+            android.content.ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return;
+            CharSequence text = clip.getItemAt(0).coerceToText(mContext);
+            result[0] = cap(text == null ? "" : text.toString());
+        });
+        return result[0];
     }
 
     private String clipboardSet(String text) {
-        android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
-            mContext.getSystemService(Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
-            "kaimux-agent", text == null ? "" : text));
+        final String value = text == null ? "" : text;
+        runOnMainSync(() -> {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                mContext.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                    "kaimux-agent", value));
+            }
+        });
         return "clipboard terisi";
+    }
+
+    private void runOnMainSync(Runnable task) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            task.run();
+            return;
+        }
+        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try { task.run(); } finally { latch.countDown(); }
+        });
+        try { latch.await(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
     }
 
     private String notifyUser(String title, String text) {
@@ -590,7 +619,7 @@ public final class AgentTools {
             mContext.getSystemService(Context.ACTIVITY_SERVICE);
         android.app.ActivityManager.MemoryInfo memory =
             new android.app.ActivityManager.MemoryInfo();
-        activity.getMemoryInfo(memory);
+        if (activity != null) activity.getMemoryInfo(memory);
         File home = new File(TermuxConstants.TERMUX_HOME_DIR_PATH);
         return "Android " + android.os.Build.VERSION.RELEASE
             + " (" + android.os.Build.MODEL + ")\nRAM bebas: "
@@ -927,13 +956,23 @@ public final class AgentTools {
             throws Exception {
         String url = server.optString("url");
         JSONObject headers = server.optJSONObject("headers");
+        String[] sessionOut = {null};
         // initialize first; stateless servers tolerate the extra call.
-        postJsonRpc(url, headers, jsonRpc(1, "initialize", initializeParams()));
-        JSONObject response = postJsonRpc(url, headers, jsonRpc(2, method, params));
+        postJsonRpc(url, headers, jsonRpc(1, "initialize", initializeParams()), null, sessionOut);
+        String sessionId = sessionOut[0];
+        JSONObject initialized = new JSONObject();
+        initialized.put("jsonrpc", "2.0");
+        initialized.put("method", "notifications/initialized");
+        try {
+            postJsonRpc(url, headers, initialized, sessionId, null);
+        } catch (Exception ignored) {
+        }
+        JSONObject response = postJsonRpc(url, headers, jsonRpc(2, method, params), sessionId, null);
         return unwrapResult(response);
     }
 
-    private JSONObject postJsonRpc(String url, JSONObject headers, JSONObject body)
+    private JSONObject postJsonRpc(String url, JSONObject headers, JSONObject body,
+                                   String sessionId, String[] sessionOut)
             throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setConnectTimeout(15000);
@@ -941,6 +980,9 @@ public final class AgentTools {
         connection.setRequestMethod("POST");
         connection.setRequestProperty("Content-Type", "application/json");
         connection.setRequestProperty("Accept", "application/json, text/event-stream");
+        if (sessionId != null && !sessionId.isEmpty()) {
+            connection.setRequestProperty("Mcp-Session-Id", sessionId);
+        }
         if (headers != null) {
             Iterator<String> keys = headers.keys();
             while (keys.hasNext()) {
@@ -954,6 +996,10 @@ public final class AgentTools {
                 out.write(body.toString().getBytes(StandardCharsets.UTF_8));
             }
             int code = connection.getResponseCode();
+            if (sessionOut != null) {
+                String sid = connection.getHeaderField("Mcp-Session-Id");
+                if (sid != null && !sid.isEmpty()) sessionOut[0] = sid;
+            }
             InputStream stream = code >= 200 && code < 300
                 ? connection.getInputStream() : connection.getErrorStream();
             String text = readStream(stream);
@@ -985,6 +1031,7 @@ public final class AgentTools {
             for (int i = 0; i < args.length(); i++) argv.add(args.optString(i));
         }
         ProcessBuilder builder = new ProcessBuilder(argv);
+        builder.redirectErrorStream(true);
         builder.directory(new File(TermuxConstants.TERMUX_HOME_DIR_PATH));
         builder.environment().put("HOME", TermuxConstants.TERMUX_HOME_DIR_PATH);
         builder.environment().put("PREFIX", TermuxConstants.TERMUX_PREFIX_DIR_PATH);

@@ -125,6 +125,9 @@ class MusicPlayerActivity : AppCompatActivity() {
     private var mQueueCurrent by mutableStateOf(-1)
     private var mLastError by mutableStateOf("")
     private var mLoveTick by mutableStateOf(0)
+    private var mPlaybackSpeed by mutableStateOf(1.0f)
+    private var mSleepRemainingMs by mutableStateOf(0L)
+    private var mShowSleepSheet by mutableStateOf(false)
 
     // lyrics state
     private var mLyricsLines by mutableStateOf<List<LyricsParser.Line>>(emptyList())
@@ -233,12 +236,13 @@ class MusicPlayerActivity : AppCompatActivity() {
         }
         if (!TextUtils.isEmpty(album)) artistLine += " \u00B7 " + album
         mLastError = service.lastError
-        if (!TextUtils.isEmpty(mLastError)) artistLine += " \u00B7 " + mLastError
         mArtistLine = artistLine
 
         mPlaying = service.isPlaying
         mShuffle = service.isShuffle
         mRepeat = service.repeat
+        mPlaybackSpeed = service.playbackSpeed
+        mSleepRemainingMs = service.sleepTimerRemainingMs
         if (mShowQueue) {
             mQueueTracks = service.tracks
             mQueueCurrent = service.currentIndex
@@ -291,6 +295,7 @@ class MusicPlayerActivity : AppCompatActivity() {
         val duration = service.getDuration()
         mDurationMs = duration
         mPositionMs = service.position
+        mSleepRemainingMs = service.sleepTimerRemainingMs
         if (duration > 0 && !mUserSeeking) {
             mSeekValue = min(duration, mPositionMs).toFloat()
         }
@@ -616,24 +621,104 @@ class MusicPlayerActivity : AppCompatActivity() {
 
                     TransportRow()
 
-                    if (mLastError.isNotEmpty()
-                        && MusicProviders.MONOCHROME.equals(mService?.currentTrack?.provider)
-                    ) {
-                        TextButton(
-                            onClick = {
-                                mMonochromeCheck.launch(
-                                    Intent(
-                                        this@MusicPlayerActivity,
-                                        MonochromeCheckActivity::class.java
-                                    )
-                                )
-                            },
-                            modifier = Modifier.padding(top = 4.dp)
+                    if (mLastError.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x33EF4444))
+                                .border(1.dp, Color(0x66EF4444), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                getString(R.string.kaimux_music_renew_session),
-                                color = Color.White,
-                                fontSize = 12.sp
+                                text = mLastError,
+                                color = Color(0xFFFCA5A5),
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (MusicProviders.MONOCHROME.equals(mService?.currentTrack?.provider)) {
+                                TextButton(
+                                    onClick = {
+                                        mMonochromeCheck.launch(
+                                            Intent(
+                                                this@MusicPlayerActivity,
+                                                MonochromeCheckActivity::class.java
+                                            )
+                                        )
+                                    }
+                                ) {
+                                    Text(
+                                        getString(R.string.kaimux_music_renew_session),
+                                        color = Color.White,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val speedLabel = when {
+                            mPlaybackSpeed < 0.9f -> "0.75x"
+                            mPlaybackSpeed < 1.1f -> "1x"
+                            mPlaybackSpeed < 1.4f -> "1.25x"
+                            else -> "1.5x"
+                        }
+                        Box(
+                            Modifier.height(34.dp).clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (mPlaybackSpeed != 1.0f) Color.White
+                                    else Color.White.copy(alpha = 0.08f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (mPlaybackSpeed != 1.0f) Color.Transparent else Color(0xFF2A2A2E),
+                                    RoundedCornerShape(999.dp)
+                                )
+                                .clickable { mService?.cyclePlaybackSpeed() }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = speedLabel,
+                                color = if (mPlaybackSpeed != 1.0f) Color(0xFF070708) else Color(0xFFD4D4D8),
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Spacer(Modifier.size(10.dp))
+                        val timerActive = mSleepRemainingMs > 0L
+                        val timerLabel = if (timerActive) {
+                            MusicLibrary.formatDuration(mSleepRemainingMs)
+                        } else {
+                            "Sleep"
+                        }
+                        Box(
+                            Modifier.height(34.dp).clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (timerActive) Color.White
+                                    else Color.White.copy(alpha = 0.08f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (timerActive) Color.Transparent else Color(0xFF2A2A2E),
+                                    RoundedCornerShape(999.dp)
+                                )
+                                .clickable { mShowSleepSheet = true }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = timerLabel,
+                                color = if (timerActive) Color(0xFF070708) else Color(0xFFD4D4D8),
+                                fontSize = 12.sp,
+                                fontFamily = if (timerActive) FontFamily.Monospace else FontFamily.Default,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -694,6 +779,50 @@ class MusicPlayerActivity : AppCompatActivity() {
 
             if (mShowQueue) {
                 QueueSheet()
+            }
+            if (mShowSleepSheet) {
+                SleepTimerSheet()
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun SleepTimerSheet() {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { mShowSleepSheet = false },
+            sheetState = sheetState,
+            containerColor = Color(0xFF111113)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+                Text(
+                    text = "Sleep Timer",
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+                listOf(
+                    0 to "Matikan timer",
+                    15 to "15 menit",
+                    30 to "30 menit",
+                    45 to "45 menit",
+                    60 to "60 menit"
+                ).forEach { (mins, label) ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                mService?.setSleepTimerMinutes(mins)
+                                mShowSleepSheet = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    }
+                }
             }
         }
     }

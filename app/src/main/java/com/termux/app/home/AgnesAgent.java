@@ -42,8 +42,10 @@ public final class AgnesAgent {
     private static final java.util.Set<String> READ_ONLY = new java.util.HashSet<>(
         java.util.Arrays.asList("list_sessions", "read_terminal", "read_file", "list_dir",
             "search_files", "glob_files", "git_status", "git_diff", "web_fetch",
-            "web_search", "memory_list", "skill_list", "skill_read", "todo_list",
-            "device_info", "mcp_list_servers", "mcp_list_tools", "check_background"));
+            "web_search", "memory_list", "memory_search", "skill_list", "skill_read",
+            "todo_list", "device_info", "repo_map", "ask_user", "mcp_list_servers",
+            "mcp_list_tools", "mcp_list_resources", "mcp_read_resource",
+            "mcp_list_prompts", "mcp_get_prompt", "check_background"));
     private static final java.util.Set<String> RISKY = new java.util.HashSet<>(
         java.util.Arrays.asList("close_session", "kill_background", "memory_delete",
             "undo_last_edit"));
@@ -131,11 +133,17 @@ public final class AgnesAgent {
         return "";
     }
 
+    private static java.io.File workDir(Context context) {
+        if (context != null) return AgentMemory.agentWorkDir(context);
+        java.io.File dir = new java.io.File(
+            TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent");
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
     private static void audit(Context context, String line) {
         try {
-            java.io.File dir = new java.io.File(
-                TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent");
-            if (!dir.exists()) dir.mkdirs();
+            java.io.File dir = workDir(context);
             java.io.File log = new java.io.File(dir, "audit.log");
             String entry = new java.util.Date() + " " + line + "\n";
             java.nio.file.Files.write(log.toPath(),
@@ -172,8 +180,7 @@ public final class AgnesAgent {
      *  plus remembered approvals. Returns allow, ask, or deny. */
     private static String permissionFor(Context context, String tool) {
         try {
-            java.io.File file = new java.io.File(TermuxConstants.TERMUX_HOME_DIR_PATH,
-                ".kaimux-agent/permissions.json");
+            java.io.File file = new java.io.File(workDir(context), "permissions.json");
             if (!file.isFile()) return null;
             JSONObject rules = new JSONObject(new String(
                 java.nio.file.Files.readAllBytes(file.toPath()),
@@ -191,10 +198,12 @@ public final class AgnesAgent {
     }
 
     public static void rememberApproval(String tool) {
+        rememberApproval(null, tool);
+    }
+
+    public static void rememberApproval(Context context, String tool) {
         try {
-            java.io.File dir = new java.io.File(
-                TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent");
-            if (!dir.exists()) dir.mkdirs();
+            java.io.File dir = workDir(context);
             java.io.File file = new java.io.File(dir, "permissions.json");
             JSONObject rules = file.isFile() ? new JSONObject(new String(
                 java.nio.file.Files.readAllBytes(file.toPath()),
@@ -212,11 +221,9 @@ public final class AgnesAgent {
         }
     }
 
-    private static void saveRunState(String prompt, int step, String lastTool) {
+    private static void saveRunState(Context context, String prompt, int step, String lastTool) {
         try {
-            java.io.File dir = new java.io.File(
-                TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent");
-            if (!dir.exists()) dir.mkdirs();
+            java.io.File dir = workDir(context);
             JSONObject state = new JSONObject();
             state.put("prompt", prompt);
             state.put("step", step);
@@ -229,9 +236,12 @@ public final class AgnesAgent {
     }
 
     public static String pendingRunState() {
+        return pendingRunState(null);
+    }
+
+    public static String pendingRunState(Context context) {
         try {
-            java.io.File file = new java.io.File(TermuxConstants.TERMUX_HOME_DIR_PATH,
-                ".kaimux-agent/run-state.json");
+            java.io.File file = new java.io.File(workDir(context), "run-state.json");
             if (!file.isFile()) return null;
             JSONObject state = new JSONObject(new String(
                 java.nio.file.Files.readAllBytes(file.toPath()),
@@ -245,19 +255,27 @@ public final class AgnesAgent {
     }
 
     public static void clearRunState() {
+        clearRunState(null);
+    }
+
+    public static void clearRunState(Context context) {
         try {
-            new java.io.File(TermuxConstants.TERMUX_HOME_DIR_PATH,
-                ".kaimux-agent/run-state.json").delete();
+            new java.io.File(workDir(context), "run-state.json").delete();
         } catch (Exception ignored) {
         }
     }
 
     private static boolean isRisky(String tool, JSONObject args) {
         if (RISKY.contains(tool)) return true;
-        String text = args == null ? "" : args.toString().toLowerCase();
-        return text.contains("rm -") || text.contains("pkg uninstall")
-            || text.contains("git push") || text.contains("chmod")
-            || text.contains("curl") && text.contains("| sh");
+        String text = args == null ? "" : args.toString().toLowerCase()
+            .replace("\\/", "/").replaceAll("\\s+", " ");
+        return text.contains("rm ") || text.contains("pkg uninstall")
+            || text.contains("git push") || text.contains("git reset --hard")
+            || text.contains("git clean -f") || text.contains("chmod")
+            || text.contains("dd if=") || text.contains("mkfs")
+            || text.contains("kill -9")
+            || ((text.contains("curl") || text.contains("wget"))
+                && (text.contains("| sh") || text.contains("| bash")));
     }
 
     /**
@@ -288,6 +306,7 @@ public final class AgnesAgent {
         }
         messages.put(message("user", prompt));
 
+        final String targetChatId = depth == 0 ? AgentMemory.activeChatId(context) : null;
         if (depth == 0) cancelRequested = false;
         String finalAnswer = null;
         String lastCall = "";
@@ -297,6 +316,9 @@ public final class AgnesAgent {
             if (cancelRequested) {
                 finalAnswer = "Dihentikan. Bilang \"lanjut\" kalau mau diteruskan.";
                 break;
+            }
+            if (listener != null && depth == 0) {
+                listener.onStep("⏳ Langkah " + (step + 1) + "/" + MAX_STEPS + "…");
             }
             String reply = AgnesAi.chatMessages(context, messages, 2000);
             JSONObject action = parseAction(reply);
@@ -336,7 +358,7 @@ public final class AgnesAgent {
                 observation = tools.execute(tool, args);
                 runHook("post", tool);
             }
-            if (depth == 0) saveRunState(prompt, step, tool);
+            if (depth == 0) saveRunState(context, prompt, step, tool);
             audit(context, "tool " + tool + " -> "
                 + observation.substring(0, Math.min(120, observation.length()))
                     .replace('\n', ' '));
@@ -355,10 +377,10 @@ public final class AgnesAgent {
             finalAnswer = "Budget langkah agent habis sebelum tugas tuntas. "
                 + "Kirim \"lanjut\" untuk meneruskan dari sini.";
         }
-        if (depth == 0) clearRunState();
+        if (depth == 0) clearRunState(context);
         history.add(new AgentMemory.Turn("user", prompt));
         history.add(new AgentMemory.Turn("assistant", finalAnswer));
-        if (depth == 0) AgentMemory.saveChat(context, history);
+        if (depth == 0) AgentMemory.saveChat(context, targetChatId, history);
         return finalAnswer;
     }
 
@@ -396,15 +418,55 @@ public final class AgnesAgent {
 
     static JSONObject parseAction(String reply) {
         if (reply == null) return null;
-        int start = reply.indexOf('{');
-        int end = reply.lastIndexOf('}');
-        if (start < 0 || end <= start) return null;
-        try {
-            JSONObject action = new JSONObject(reply.substring(start, end + 1));
-            return action.has("tool") || action.has("final") ? action : null;
-        } catch (Exception e) {
-            return null;
+        String trimmed = reply.trim();
+        if (trimmed.isEmpty()) return null;
+        // Fast path: whole reply (or single fenced block) is JSON.
+        String unfenced = trimmed;
+        if (unfenced.startsWith("```")) {
+            int nl = unfenced.indexOf('\n');
+            int lastFence = unfenced.lastIndexOf("```");
+            if (nl > 0 && lastFence > nl) {
+                unfenced = unfenced.substring(nl + 1, lastFence).trim();
+            }
         }
+        if (unfenced.startsWith("{") && unfenced.endsWith("}")) {
+            try {
+                JSONObject action = new JSONObject(unfenced);
+                if (action.has("tool") || action.has("final")) return action;
+            } catch (Exception ignored) {
+            }
+        }
+        // Balanced brace scanner so plain-text answers mentioning '{...}' don't break.
+        int len = trimmed.length();
+        for (int i = 0; i < len; i++) {
+            if (trimmed.charAt(i) != '{') continue;
+            int depth = 0;
+            boolean inStr = false;
+            boolean esc = false;
+            for (int j = i; j < len; j++) {
+                char c = trimmed.charAt(j);
+                if (inStr) {
+                    if (esc) esc = false;
+                    else if (c == '\\') esc = true;
+                    else if (c == '"') inStr = false;
+                } else {
+                    if (c == '"') inStr = true;
+                    else if (c == '{') depth++;
+                    else if (c == '}') {
+                        depth--;
+                        if (depth == 0) {
+                            try {
+                                JSONObject action = new JSONObject(trimmed.substring(i, j + 1));
+                                if (action.has("tool") || action.has("final")) return action;
+                            } catch (Exception ignored) {
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     private static JSONObject message(String role, String content) throws Exception {

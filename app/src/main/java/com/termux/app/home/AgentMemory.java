@@ -30,6 +30,17 @@ public final class AgentMemory {
 
     private AgentMemory() {}
 
+    public static File agentWorkDir(Context context) {
+        File dir = new File(com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR_PATH,
+            ".kaimux-agent");
+        if (!dir.exists()) dir.mkdirs();
+        if (!dir.canWrite()) {
+            dir = new File(context.getApplicationContext().getFilesDir(), "kaimux-agent-home");
+            if (!dir.exists()) dir.mkdirs();
+        }
+        return dir;
+    }
+
     private static File dir(Context context) {
         File dir = new File(context.getFilesDir(), DIR);
         if (!dir.exists()) dir.mkdirs();
@@ -206,7 +217,13 @@ public final class AgentMemory {
     }
 
     public static synchronized void saveChat(Context context, List<Turn> turns) {
+        saveChat(context, activeChatId(context), turns);
+    }
+
+    public static synchronized void saveChat(Context context, String chatId, List<Turn> turns) {
         try {
+            String targetId = (chatId == null || chatId.trim().isEmpty())
+                ? activeChatId(context) : chatId;
             List<Turn> kept = turns.size() > MAX_CHAT_MESSAGES
                 ? turns.subList(turns.size() - MAX_CHAT_MESSAGES, turns.size()) : turns;
             JSONArray array = new JSONArray();
@@ -218,7 +235,7 @@ public final class AgentMemory {
             }
             JSONObject root = new JSONObject();
             root.put("messages", array);
-            writeJson(chatFile(context, activeChatId(context)), root);
+            writeJson(chatFile(context, targetId), root);
         } catch (Exception ignored) {
         }
     }

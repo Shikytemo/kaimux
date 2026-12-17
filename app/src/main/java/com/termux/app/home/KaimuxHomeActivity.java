@@ -67,6 +67,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private LinearLayout mRecentRows;
     private TextView mRecentEmpty;
     private TextView mTileMusicBody;
+    private TextView mTileAiBody;
     private MaterialButton mOpenTerminal;
     private MaterialButton mGitHubConnect;
     private MaterialButton mGitHubRepos;
@@ -125,6 +126,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mRecentRows = findViewById(R.id.home_recent_rows);
         mRecentEmpty = findViewById(R.id.home_recent_empty);
         mTileMusicBody = findViewById(R.id.home_tile_music_body);
+        mTileAiBody = findViewById(R.id.home_tile_ai_body);
         mOpenTerminal = findViewById(R.id.home_open_terminal);
         mGitHubConnect = findViewById(R.id.home_github_connect);
         mGitHubRepos = findViewById(R.id.home_github_repos);
@@ -216,6 +218,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         if (mSessionRows != null) mSessionRows.postDelayed(this::refreshSessions, 800);
         refreshRecentFiles();
         refreshMusicTile();
+        refreshAiTile();
         refreshGitHub();
         refreshStatus();
         new Thread(() -> GitHubAuth.syncTerminalToken(getApplicationContext()),
@@ -305,6 +308,15 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         String artist = last.displayArtist();
         if (!artist.isEmpty()) label = label + " — " + artist;
         mTileMusicBody.setText(getString(R.string.kaimux_tile_music_last, label));
+    }
+
+    private void refreshAiTile() {
+        if (mTileAiBody == null) return;
+        if (AgnesAi.isConfigured(this)) {
+            mTileAiBody.setText("Siap · " + AgnesAi.model(this));
+        } else {
+            mTileAiBody.setText(R.string.kaimux_tile_ai_body);
+        }
     }
 
     private void openFiles() {

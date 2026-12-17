@@ -26,6 +26,7 @@ public class KaimuxGlassCard extends MaterialCardView {
     private final Paint mGlossPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mHighlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF mRect = new RectF();
+    private final android.graphics.Path mClipPath = new android.graphics.Path();
     private LinearGradient mGloss;
 
     public KaimuxGlassCard(Context context) {
@@ -56,6 +57,10 @@ public class KaimuxGlassCard extends MaterialCardView {
         mGloss = new LinearGradient(0, 0, 0, h * 0.55f,
             new int[]{0x4DFFFFFF, 0x14FFFFFF, 0x00FFFFFF},
             new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        float radius = getRadius();
+        mRect.set(0, 0, w, h);
+        mClipPath.rewind();
+        mClipPath.addRoundRect(mRect, radius, radius, android.graphics.Path.Direction.CW);
     }
 
     @Override
@@ -65,11 +70,8 @@ public class KaimuxGlassCard extends MaterialCardView {
         int h = getHeight();
         if (w <= 0 || h <= 0 || mGloss == null) return;
         float radius = getRadius();
-        mRect.set(0, 0, w, h);
         canvas.save();
-        android.graphics.Path clip = new android.graphics.Path();
-        clip.addRoundRect(mRect, radius, radius, android.graphics.Path.Direction.CW);
-        canvas.clipPath(clip);
+        canvas.clipPath(mClipPath);
         mGlossPaint.setShader(mGloss);
         canvas.drawRect(mRect, mGlossPaint);
         canvas.restore();

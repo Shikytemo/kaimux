@@ -61,6 +61,7 @@ public class FileBrowserActivity extends AppCompatActivity {
     private static final int ACTION_DELETE = 5;
     private static final int ACTION_SHARE = 6;
     private static final int ACTION_INFO = 7;
+    private static final int ACTION_TERMINAL = 8;
 
     private MaterialToolbar mToolbar;
     private ListView mList;
@@ -315,6 +316,8 @@ public class FileBrowserActivity extends AppCompatActivity {
             labels.add(getString(R.string.kaimux_files_share));
             actions.add(ACTION_SHARE);
         }
+        labels.add("Buka di Terminal");
+        actions.add(ACTION_TERMINAL);
         labels.add(getString(R.string.kaimux_files_info));
         actions.add(ACTION_INFO);
 
@@ -328,9 +331,19 @@ public class FileBrowserActivity extends AppCompatActivity {
                 else if (action == ACTION_MOVE) move(file);
                 else if (action == ACTION_DELETE) delete(file);
                 else if (action == ACTION_SHARE) share(file);
+                else if (action == ACTION_TERMINAL) openInTerminal(file);
                 else if (action == ACTION_INFO) info(file);
             })
             .show();
+    }
+
+    private void openInTerminal(File file) {
+        File targetDir = file.isDirectory() ? file : file.getParentFile();
+        if (targetDir == null) targetDir = mCurrentDir;
+        String path = targetDir.getAbsolutePath().replace("'", "'\\''");
+        Intent term = new Intent(this, com.termux.app.TermuxActivity.class);
+        term.putExtra(com.termux.app.TermuxActivity.EXTRA_QUICK_COMMAND, "cd '" + path + "'");
+        startActivity(term);
     }
 
     private void showNewDialog() {

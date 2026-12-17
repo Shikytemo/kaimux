@@ -124,6 +124,8 @@ class AiActivity : AppCompatActivity() {
     private var mApproval by mutableStateOf<Pair<String, String>?>(null)
     @Volatile private var mApprovalResult: Boolean? = null
     private var mBaseDraft by mutableStateOf("")
+    private var mUiVersion by mutableStateOf(0)
+    private var mSendGen = 0
 
     private val mAttachLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -223,6 +225,8 @@ class AiActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mApprovalResult = false
+        AgnesAgent.approvalHandler = null
         runCatching { unbindService(mServiceConnection) }
         super.onDestroy()
     }
@@ -272,7 +276,8 @@ class AiActivity : AppCompatActivity() {
         mInput = ""
         mSending = true
         mThinkingSlow = false
-        mMain.postDelayed({ if (mSending) mThinkingSlow = true }, 15000L)
+        val gen = ++mSendGen
+        mMain.postDelayed({ if (mSending && mSendGen == gen) mThinkingSlow = true }, 15000L)
         val history = mMessages.filter { it.kind != Kind.STEP }.map { it.text }
         mMessages = mMessages + Message(Kind.USER, prompt)
         val system = systemPrompt()
@@ -292,12 +297,16 @@ class AiActivity : AppCompatActivity() {
                     AgnesAi.chat(applicationContext, system, history, prompt)
                 }
             } catch (e: Exception) {
-                getString(R.string.kaimux_ai_error)
+                val detail = e.message?.take(160).orEmpty()
+                val base = getString(R.string.kaimux_ai_error)
+                if (detail.isNotEmpty()) "$base ($detail)" else base
             }
             mMain.post {
                 runCatching { AgentForegroundService.stop(this@AiActivity) }
-                mSending = false
-                mThinkingSlow = false
+                if (mSendGen == gen) {
+                    mSending = false
+                    mThinkingSlow = false
+                }
                 mMessages = mMessages + Message(Kind.ASSISTANT, reply.trim())
             }
         }
@@ -446,7 +455,7 @@ class AiActivity : AppCompatActivity() {
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text("Agnes", color = textMain, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    AgnesAi.model(this@AiActivity) + if (mMode == "agent") " · agent" else "",
+                    AgnesAi.model(this@AiActivity) + " · " + modeLabel(mMode).lowercase(),
                     color = textDim, fontSize = 12.sp, maxLines = 1
                 )
             }
@@ -893,7 +902,11 @@ class AiActivity : AppCompatActivity() {
                     textStyle = TextStyle(color = textMain, fontSize = 16.sp),
                     cursorBrush = SolidColor(accent),
                     keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences, autoCorrect = true),
+                        capitalization = KeyboardCapitalization.Sentences,
+                        autoCorrect = true,
+                        imeAction = ImeAction.Send
+                    ),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
                     maxLines = 5,
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 130.dp)
                         .semantics {
@@ -968,16 +981,14 @@ class AiActivity : AppCompatActivity() {
         }
     }
 
-    /** Golden-task self test: exercises core tools without the model. */
+    /** Golden-task self test: exercises read-only core tools without mutating state. */
     private fun runEval(): String {
         val tools = AgentTools(this, mTermuxService)
         val checks = listOf(
-            "todo" to tools.execute("todo_write",
-                org.json.JSONObject("{\"items\":[{\"text\":\"eval\",\"status\":\"doing\"}]}")),
+            "todo" to tools.execute("todo_list", org.json.JSONObject()),
             "glob" to tools.execute("glob_files",
                 org.json.JSONObject("{\"pattern\":\"*.md\"}")),
-            "memory" to tools.execute("memory_search",
-                org.json.JSONObject("{\"query\":\"kopi\"}")),
+            "memory" to tools.execute("memory_list", org.json.JSONObject()),
             "device" to tools.execute("device_info", org.json.JSONObject()),
             "skills" to tools.execute("skill_list", org.json.JSONObject()),
             "mcp" to tools.execute("mcp_list_servers", org.json.JSONObject())
@@ -1022,6 +1033,7 @@ class AiActivity : AppCompatActivity() {
                     Text(getString(R.string.kaimux_ai_agent_new), color = textMain,
                         fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
                 }
+                mUiVersion
                 val active = AgentMemory.activeChatId(this@AiActivity)
                 for (id in AgentMemory.listChats(this@AiActivity)) {
                     Row(
@@ -1037,7 +1049,7 @@ class AiActivity : AppCompatActivity() {
                         IconButton(onClick = {
                             AgentMemory.deleteChat(this@AiActivity, id)
                             if (id == active) openChat(AgentMemory.activeChatId(this@AiActivity))
-                            else mDrawerOpen = true
+                            mUiVersion++
                         }, modifier = Modifier.size(36.dp)) {
                             Icon(painterResource(R.drawable.ic_kaimux_delete),
                                 contentDescription = null, tint = textDim,
@@ -1099,6 +1111,7 @@ class AiActivity : AppCompatActivity() {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     when (kind) {
                         "memory" -> {
+                            mUiVersion
                             val facts = AgentMemory.factsMap(this@AiActivity)
                             if (facts.isEmpty()) {
                                 Text("Belum ada ingatan. Suruh Agnes mengingat sesuatu.",
@@ -1114,7 +1127,7 @@ class AiActivity : AppCompatActivity() {
                                     }
                                     IconButton(onClick = {
                                         AgentMemory.deleteFact(this@AiActivity, key)
-                                        mPanel = null; mPanel = "memory"
+                                        mUiVersion++
                                     }, modifier = Modifier.size(36.dp)) {
                                         Icon(painterResource(R.drawable.ic_kaimux_delete),
                                             contentDescription = null, tint = textDim,
@@ -1132,9 +1145,42 @@ class AiActivity : AppCompatActivity() {
                                 "mcp_list_servers", org.json.JSONObject()),
                             color = textMain, fontSize = 13.sp,
                             fontFamily = FontFamily.Monospace, lineHeight = 19.sp)
-                        "eval" -> Text(runEval(), color = textMain, fontSize = 13.sp,
-                            fontFamily = FontFamily.Monospace, lineHeight = 19.sp)
+                        "eval" -> {
+                            var evalText by remember { mutableStateOf("Menjalankan self-test…") }
+                            LaunchedEffect(Unit) {
+                                mExecutor.execute {
+                                    val res = runEval()
+                                    mMain.post { evalText = res }
+                                }
+                            }
+                            Text(evalText, color = textMain, fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace, lineHeight = 19.sp)
+                        }
                         else -> {
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState())
+                                    .padding(bottom = 10.dp)
+                            ) {
+                                listOf(
+                                    Triple("Agnes Flash", AgnesAi.DEFAULT_MODEL, AgnesAi.DEFAULT_BASE_URL),
+                                    Triple("Ollama Lokal", "qwen2.5-coder:7b", "http://127.0.0.1:11434/v1"),
+                                    Triple("OpenRouter", "anthropic/claude-sonnet-4", "https://openrouter.ai/api/v1")
+                                ).forEach { (label, presetModel, presetBase) ->
+                                    Box(
+                                        Modifier.padding(end = 8.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(surfaceHigh)
+                                            .border(1.dp, hairline, RoundedCornerShape(999.dp))
+                                            .clickable {
+                                                mModelDraft = presetModel
+                                                mBaseDraft = presetBase
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(label, color = accent, fontSize = 12.sp)
+                                    }
+                                }
+                            }
                             Text("Model", color = textDim, fontSize = 13.sp)
                             OutlinedTextField(mModelDraft, { mModelDraft = it },
                                 singleLine = true,

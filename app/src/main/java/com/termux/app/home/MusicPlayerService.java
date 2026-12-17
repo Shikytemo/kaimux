@@ -105,6 +105,12 @@ public class MusicPlayerService extends Service {
     private String mArtworkKey = "";
     private boolean mRadioLoading;
     private String mRadioSeedKey = "";
+    private float mPlaybackSpeed = 1.0f;
+    private long mSleepDeadlineMs = 0L;
+    private final Runnable mSleepRunnable = () -> {
+        mSleepDeadlineMs = 0L;
+        pause();
+    };
 
 
     private final BroadcastReceiver mNoisyReceiver = new BroadcastReceiver() {
@@ -308,6 +314,8 @@ public class MusicPlayerService extends Service {
 
     @Override
     public void onDestroy() {
+        mHandler.removeCallbacks(mSleepRunnable);
+        mSleepDeadlineMs = 0L;
         stopTicker();
         releasePlayer();
         if (mSession != null) {
@@ -442,6 +450,7 @@ public class MusicPlayerService extends Service {
         if (mTracks.isEmpty()) return;
         mIndex = Math.max(0, Math.min(index, mTracks.size() - 1));
         mPrepared = false;
+        mLastError = "";
         mKnownDurationMs = 0;
         mDurationResolved = false;
         mPlayWhenReady = true;
@@ -600,7 +609,43 @@ public class MusicPlayerService extends Service {
         updateSession();
     }
 
+    public float getPlaybackSpeed() {
+        return mPlaybackSpeed;
+    }
+
+    public void cyclePlaybackSpeed() {
+        if (mPlaybackSpeed < 1.1f) mPlaybackSpeed = 1.25f;
+        else if (mPlaybackSpeed < 1.4f) mPlaybackSpeed = 1.5f;
+        else if (mPlaybackSpeed < 1.6f) mPlaybackSpeed = 0.75f;
+        else mPlaybackSpeed = 1.0f;
+        try {
+            if (mPlayer != null) mPlayer.setPlaybackSpeed(mPlaybackSpeed);
+        } catch (Exception ignored) {}
+        updateSession();
+        notifyListeners();
+    }
+
+    public void setSleepTimerMinutes(int minutes) {
+        mHandler.removeCallbacks(mSleepRunnable);
+        if (minutes <= 0) {
+            mSleepDeadlineMs = 0L;
+        } else {
+            long delayMs = minutes * 60_000L;
+            mSleepDeadlineMs = android.os.SystemClock.elapsedRealtime() + delayMs;
+            mHandler.postDelayed(mSleepRunnable, delayMs);
+        }
+        notifyListeners();
+    }
+
+    public long getSleepTimerRemainingMs() {
+        if (mSleepDeadlineMs <= 0L) return 0L;
+        long rem = mSleepDeadlineMs - android.os.SystemClock.elapsedRealtime();
+        return Math.max(0L, rem);
+    }
+
     public void stopPlayback() {
+        mHandler.removeCallbacks(mSleepRunnable);
+        mSleepDeadlineMs = 0L;
         mPlayWhenReady = false;
         mTracks.clear();
         mIndex = -1;
@@ -624,6 +669,9 @@ public class MusicPlayerService extends Service {
                 .build(), true)
             .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
             .build();
+        if (mPlaybackSpeed != 1.0f) {
+            mPlayer.setPlaybackSpeed(mPlaybackSpeed);
+        }
         mPlayer.addListener(new androidx.media3.common.Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int state) {
@@ -725,7 +773,7 @@ public class MusicPlayerService extends Service {
         PlaybackState.Builder state = new PlaybackState.Builder()
             .setActions(actions)
             .setState(isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                getPosition(), isPlaying() ? 1f : 0f);
+                getPosition(), isPlaying() ? mPlaybackSpeed : 0f);
         mSession.setPlaybackState(state.build());
         if (track != null) {
             MediaMetadata.Builder metadata = new MediaMetadata.Builder()

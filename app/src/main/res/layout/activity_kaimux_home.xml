@@ -320,6 +320,7 @@
                                 android:textSize="15sp" />
 
                             <TextView
+                                android:id="@+id/home_tile_ai_body"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="3dp"

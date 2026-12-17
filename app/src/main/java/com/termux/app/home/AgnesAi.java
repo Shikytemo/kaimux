@@ -73,8 +73,13 @@ public final class AgnesAi {
         boolean valid = false;
         try {
             java.net.URL url = new java.net.URL(base);
-            valid = "https".equals(url.getProtocol()) && url.getHost() != null
-                && url.getHost().contains(".");
+            String proto = url.getProtocol();
+            String host = url.getHost();
+            if ("https".equals(proto) && host != null && host.contains(".")) {
+                valid = true;
+            } else if ("http".equals(proto) && isLocalHost(host)) {
+                valid = true;
+            }
         } catch (Exception ignored) {
         }
         if (!valid) {
@@ -395,10 +400,12 @@ public final class AgnesAi {
                 return postChatOnce(context, body);
             } catch (Exception e) {
                 last = e;
-                String message = String.valueOf(e.getMessage());
-                boolean retryable = message.contains("HTTP 429")
-                    || message.contains("HTTP 500") || message.contains("HTTP 502")
-                    || message.contains("HTTP 503") || message.contains("timeout");
+                String message = String.valueOf(e.getMessage()).toLowerCase();
+                boolean retryable = e instanceof java.net.SocketTimeoutException
+                    || message.contains("http 429")
+                    || message.contains("http 500") || message.contains("http 502")
+                    || message.contains("http 503") || message.contains("timeout")
+                    || message.contains("timed out");
                 if (!retryable || attempt == 2) throw e;
                 Thread.sleep(1000L << attempt);
             }
@@ -409,8 +416,8 @@ public final class AgnesAi {
     private static String postChatOnce(Context context, JSONObject body) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(
             baseUrl(context) + "/chat/completions").openConnection();
-        connection.setConnectTimeout(10000);
-        connection.setReadTimeout(30000);
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(60000);
         connection.setRequestMethod("POST");
         connection.setRequestProperty("Authorization", "Bearer " + apiKey(context));
         connection.setRequestProperty("Content-Type", "application/json");
@@ -423,7 +430,17 @@ public final class AgnesAi {
             InputStream stream = code >= 200 && code < 300
                 ? connection.getInputStream() : connection.getErrorStream();
             String response = readAll(stream);
-            if (code < 200 || code >= 300) throw new Exception("HTTP " + code);
+            if (code < 200 || code >= 300) {
+                String detail = "";
+                try {
+                    JSONObject errRoot = new JSONObject(response);
+                    JSONObject errObj = errRoot.optJSONObject("error");
+                    if (errObj != null) detail = errObj.optString("message");
+                } catch (Exception ignored) {
+                }
+                throw new Exception(detail.isEmpty()
+                    ? "HTTP " + code : "HTTP " + code + ": " + detail);
+            }
             JSONObject root = new JSONObject(response);
             JSONArray choices = root.optJSONArray("choices");
             if (choices == null || choices.length() == 0) return "";
@@ -449,6 +466,13 @@ public final class AgnesAi {
             }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
+    }
+
+    private static boolean isLocalHost(String host) {
+        if (host == null) return false;
+        String h = host.toLowerCase();
+        return "localhost".equals(h) || "127.0.0.1".equals(h)
+            || h.startsWith("192.168.") || h.startsWith("10.");
     }
 
     // String.chars() needs API 24; minSdk is 21.

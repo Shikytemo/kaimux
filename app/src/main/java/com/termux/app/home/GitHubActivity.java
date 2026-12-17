@@ -277,6 +277,7 @@ public class GitHubActivity extends AppCompatActivity {
         String fullName = repo.optString("full_name", name);
         String cloneUrl = "https://github.com/" + fullName + ".git";
         String[] actions = {
+            "Clone di Terminal",
             getString(R.string.kaimux_github_open_browser),
             getString(R.string.kaimux_github_copy_clone),
             getString(R.string.kaimux_github_copy_name)
@@ -285,8 +286,13 @@ public class GitHubActivity extends AppCompatActivity {
             .setTitle(name)
             .setItems(actions, (dialog, which) -> {
                 if (which == 0) {
-                    openUrl(repo.optString("html_url", "https://github.com/" + fullName));
+                    Intent term = new Intent(this, com.termux.app.TermuxActivity.class);
+                    term.putExtra(com.termux.app.TermuxActivity.EXTRA_QUICK_COMMAND,
+                        "git clone " + cloneUrl);
+                    startActivity(term);
                 } else if (which == 1) {
+                    openUrl(repo.optString("html_url", "https://github.com/" + fullName));
+                } else if (which == 2) {
                     copy(cloneUrl);
                 } else {
                     copy(fullName);
