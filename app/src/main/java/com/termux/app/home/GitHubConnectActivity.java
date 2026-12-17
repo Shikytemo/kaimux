@@ -81,6 +81,7 @@ public class GitHubConnectActivity extends AppCompatActivity {
                     return;
                 }
                 String exportError = GitHubAuth.save(GitHubConnectActivity.this, token, (JSONObject) result);
+                mTokenInput.setText("");
                 setBusy(false);
                 if (exportError != null) {
                     Toast.makeText(GitHubConnectActivity.this, exportError, Toast.LENGTH_LONG).show();

@@ -1,6 +1,9 @@
 package com.termux.app.home
 
 import android.content.ClipData
+import android.content.ClipDescription
+import android.os.Build
+import android.os.PersistableBundle
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
@@ -61,6 +64,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -164,6 +170,7 @@ class AiActivity : AppCompatActivity() {
 
     private fun saveKey() {
         AgnesAi.saveSettings(this, mKeyDraft, AgnesAi.model(this), AgnesAi.baseUrl(this))
+        mKeyDraft = ""
         mConfigured = AgnesAi.isConfigured(this)
         Toast.makeText(
             this,
@@ -175,7 +182,14 @@ class AiActivity : AppCompatActivity() {
 
     private fun copy(text: String) {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("kaimux-ai", text))
+        val clip = ClipData.newPlainText("kaimux-ai", text)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // AI replies can echo pasted secrets: hide from clipboard previews.
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        clipboard.setPrimaryClip(clip)
         Toast.makeText(this, R.string.kaimux_ai_copied, Toast.LENGTH_SHORT).show()
     }
 
@@ -404,6 +418,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 label = { Text(getString(R.string.kaimux_ai_key_hint)) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
             )
             TextButton(

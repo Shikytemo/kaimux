@@ -446,6 +446,7 @@ public class FileBrowserActivity extends AppCompatActivity {
                 .setType(mimeType(file))
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setClipData(android.content.ClipData.newRawUri(file.getName(), uri));
             startActivity(Intent.createChooser(intent, getString(R.string.kaimux_files_share)));
         } catch (Exception e) {
             toast(R.string.kaimux_files_error);

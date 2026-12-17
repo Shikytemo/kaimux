@@ -424,14 +424,16 @@ class MusicPlayerActivity : AppCompatActivity() {
             val path = track.path
             if (!path.isNullOrEmpty() && File(path).isFile) {
                 intent.type = "audio/*"
-                intent.putExtra(
-                    Intent.EXTRA_STREAM,
-                    FileProvider.getUriForFile(this, packageName + ".fileprovider", File(path))
-                )
+                val shareUri = FileProvider.getUriForFile(
+                    this, packageName + ".fileprovider", File(path))
+                intent.putExtra(Intent.EXTRA_STREAM, shareUri)
+                intent.clipData = android.content.ClipData.newRawUri(track.displayTitle(), shareUri)
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } else if (track.uri != null && track.uri.startsWith("content:")) {
                 intent.type = "audio/*"
-                intent.putExtra(Intent.EXTRA_STREAM, Uri.parse(track.uri))
+                val shareUri = Uri.parse(track.uri)
+                intent.putExtra(Intent.EXTRA_STREAM, shareUri)
+                intent.clipData = android.content.ClipData.newRawUri(track.displayTitle(), shareUri)
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } else {
                 // streamed track: there is no local file to hand over, so share the link
