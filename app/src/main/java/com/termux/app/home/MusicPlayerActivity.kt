@@ -489,7 +489,9 @@ class MusicPlayerActivity : AppCompatActivity() {
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
                             listOf(
-                                mAmbient.copy(alpha = 0.45f),
+                                // dark top scrim keeps SEDANG DIPUTAR readable on bright covers
+                                Color.Black.copy(alpha = 0.72f),
+                                mAmbient.copy(alpha = 0.35f),
                                 Color.Black.copy(alpha = 0.62f),
                                 Color(0xFF070708)
                             )
@@ -514,7 +516,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                         }
                         Text(
                             text = getString(R.string.kaimux_music_now_playing_label).uppercase(),
-                            color = Color(0xFFA1A1AA),
+                            color = Color(0xFFF4F4F5),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             letterSpacing = 1.8.sp,
@@ -850,7 +852,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                     Text(
                         text = source,
                         color = Color(0xFFA1A1AA),
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }
@@ -863,9 +865,15 @@ class MusicPlayerActivity : AppCompatActivity() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_lyrics_lines),
+                        contentDescription = null,
+                        tint = Color(0xFFA1A1AA),
+                        modifier = Modifier.size(36.dp).padding(bottom = 12.dp)
+                    )
                     Text(
                         text = status ?: getString(R.string.kaimux_music_lyrics_loading),
-                        color = Color(0xFFA1A1AA),
+                        color = Color(0xFFD4D4D8),
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
                         textAlign = TextAlign.Center
@@ -927,8 +935,8 @@ class MusicPlayerActivity : AppCompatActivity() {
                             val empty = line.text.isNullOrEmpty()
                             val lineColor = when {
                                 isActive -> Color.White
-                                near -> Color(0xFFA1A1AA).copy(alpha = 0.85f)
-                                else -> Color(0xFFA1A1AA).copy(alpha = 0.7f)
+                                near -> Color(0xFFD4D4D8).copy(alpha = 0.92f)
+                                else -> Color(0xFFD4D4D8).copy(alpha = 0.82f)
                             }
                             Text(
                                 text = if (empty) " " else line.text,
