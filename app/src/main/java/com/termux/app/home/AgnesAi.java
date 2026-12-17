@@ -57,13 +57,30 @@ public final class AgnesAi {
 
     public static String model(Context context) {
         String model = MusicProviders.value(prefs(context).getString(KEY_MODEL, "")).trim();
-        return model.isEmpty() ? DEFAULT_MODEL : model;
+        // Stale model ids with spaces/control chars can never resolve.
+        if (model.isEmpty() || model.length() > 80
+                || model.chars().anyMatch(c -> c <= 32)) {
+            if (!model.isEmpty()) prefs(context).edit().remove(KEY_MODEL).apply();
+            return DEFAULT_MODEL;
+        }
+        return model;
     }
 
     public static String baseUrl(Context context) {
         String base = MusicProviders.value(prefs(context).getString(KEY_BASE_URL, "")).trim();
-        if (base.isEmpty()) base = DEFAULT_BASE_URL;
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        // Stale non-https/garbage base URL failed every AI call forever.
+        boolean valid = false;
+        try {
+            java.net.URL url = new java.net.URL(base);
+            valid = "https".equals(url.getProtocol()) && url.getHost() != null
+                && url.getHost().contains(".");
+        } catch (Exception ignored) {
+        }
+        if (!valid) {
+            if (!base.isEmpty()) prefs(context).edit().remove(KEY_BASE_URL).apply();
+            return DEFAULT_BASE_URL;
+        }
         return base;
     }
 
@@ -80,6 +97,9 @@ public final class AgnesAi {
     }
 
     public static boolean isConfigured(Context context) {
+        // Also prunes stale model/base-url prefs even before a key exists.
+        model(context);
+        baseUrl(context);
         return !apiKey(context).isEmpty();
     }
 

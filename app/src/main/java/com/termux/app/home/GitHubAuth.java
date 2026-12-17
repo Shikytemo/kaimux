@@ -44,33 +44,48 @@ public final class GitHubAuth {
     }
 
     public static String getToken(Context context) {
-        return prefs(context).getString(KEY_TOKEN, null);
+        String token = prefs(context).getString(KEY_TOKEN, null);
+        if (token == null) return null;
+        token = token.trim();
+        // Whitespace/control-only stale token must not read as connected.
+        return token.isEmpty() || token.chars().anyMatch(c -> c <= 32) ? null : token;
     }
 
     public static String getLogin(Context context) {
-        return prefs(context).getString(KEY_LOGIN, "");
+        String login = prefs(context).getString(KEY_LOGIN, "");
+        if (login == null) return "";
+        login = login.trim();
+        // GitHub logins: alphanumerics and single hyphens, max 39 chars.
+        return login.matches("[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?") ? login : "";
     }
 
     public static String getName(Context context) {
         String name = prefs(context).getString(KEY_NAME, "");
+        if (name != null) {
+            name = name.replaceAll("\\p{Cc}", " ").replaceAll("\\s+", " ").trim();
+            if (name.length() > 60) name = name.substring(0, 60).trim();
+        }
         return TextUtils.isEmpty(name) ? getLogin(context) : name;
     }
 
     public static String getAvatarUrl(Context context) {
-        return prefs(context).getString(KEY_AVATAR, "");
+        String url = prefs(context).getString(KEY_AVATAR, "");
+        return url != null && url.trim().startsWith("https://") ? url.trim() : "";
     }
 
     public static int getPublicRepos(Context context) {
-        return prefs(context).getInt(KEY_REPOS, 0);
+        return Math.max(0, prefs(context).getInt(KEY_REPOS, 0));
     }
 
     public static int getFollowers(Context context) {
-        return prefs(context).getInt(KEY_FOLLOWERS, 0);
+        return Math.max(0, prefs(context).getInt(KEY_FOLLOWERS, 0));
     }
 
     public static String getHtmlUrl(Context context) {
         String url = prefs(context).getString(KEY_URL, "");
-        return TextUtils.isEmpty(url) ? "https://github.com/" + getLogin(context) : url;
+        if (url != null && url.trim().startsWith("https://github.com/")) return url.trim();
+        String login = getLogin(context);
+        return login.isEmpty() ? "https://github.com" : "https://github.com/" + login;
     }
 
     /**

@@ -353,6 +353,12 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
 
     private void renameSession(TerminalSession sessionToRename, String text) {
         if (sessionToRename == null) return;
+        // Stale/overlong names with newlines or control chars broke the
+        // drawer rows and toasts. Collapse whitespace, cap, empty = default.
+        String clean = text == null ? "" : text
+            .replaceAll("\\p{Cc}", " ").replaceAll("\\s+", " ").trim();
+        if (clean.length() > 40) clean = clean.substring(0, 40).trim();
+        text = clean.isEmpty() ? null : clean;
         sessionToRename.mSessionName = text;
         TermuxService service = mActivity.getTermuxService();
         if (service != null) {
