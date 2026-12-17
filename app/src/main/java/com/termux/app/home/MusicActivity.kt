@@ -242,7 +242,7 @@ class MusicActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        mUserName = MusicProviders.prefs(this).getString("profile_name", "") ?: ""
+        mUserName = MusicProviders.profileName(this)
         mGreeting = greetingForHour()
         setContent { MusicScreen() }
         showState(getString(R.string.kaimux_music_loading), "", false)
@@ -321,8 +321,8 @@ class MusicActivity : AppCompatActivity() {
     }
 
     private fun saveName() {
-        mUserName = mNameDraft.trim()
-        MusicProviders.prefs(this).edit().putString("profile_name", mUserName).apply()
+        mUserName = MusicProviders.sanitizeProfileName(mNameDraft)
+        MusicProviders.saveProfileName(this, mUserName)
         mShowNameDialog = false
     }
 

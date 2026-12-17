@@ -45,6 +45,29 @@ public final class MusicProviders {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    public static final int PROFILE_NAME_MAX = 24;
+
+    /** Stale/restored names can carry control chars or run far past the
+     *  dialog cap; greetings only ever show a clean single-line name. */
+    public static String sanitizeProfileName(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.replaceAll("[\\p{Cc}\\p{Cf}]", " ")
+            .replaceAll("\\s+", " ").trim();
+        if (cleaned.codePointCount(0, cleaned.length()) > PROFILE_NAME_MAX) {
+            cleaned = cleaned.substring(0,
+                cleaned.offsetByCodePoints(0, PROFILE_NAME_MAX)).trim();
+        }
+        return cleaned;
+    }
+
+    public static String profileName(Context context) {
+        return sanitizeProfileName(prefs(context).getString("profile_name", ""));
+    }
+
+    public static void saveProfileName(Context context, String raw) {
+        prefs(context).edit().putString("profile_name", sanitizeProfileName(raw)).apply();
+    }
+
     /** One catalog only: Monochrome and SoundCloud merged. */
     public static List<MusicProvider> all() {
         List<MusicProvider> providers = new ArrayList<>();

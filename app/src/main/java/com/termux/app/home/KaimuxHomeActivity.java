@@ -199,8 +199,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
      */
     private void maybeShowOnboarding() {
         if (homePrefs().getBoolean(OnboardingActivity.PREF_ONBOARDING_DONE, false)) return;
-        String name = MusicProviders.prefs(this).getString("profile_name", "");
-        boolean existingUser = (name != null && !name.trim().isEmpty())
+        String name = MusicProviders.profileName(this);
+        boolean existingUser = !name.isEmpty()
             || homePrefs().contains(PREF_WALLPAPER)
             || GitHubAuth.isConnected(this)
             || new File(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH).isDirectory();
@@ -220,9 +220,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             : hour < 12 ? R.string.kaimux_music_greeting_morning
             : hour < 18 ? R.string.kaimux_music_greeting_afternoon
             : R.string.kaimux_music_greeting_evening;
-        String name = MusicProviders.prefs(this).getString("profile_name", "");
+        String name = MusicProviders.profileName(this);
         String text = getString(base);
-        if (name != null && !name.trim().isEmpty()) text = text + ", " + name.trim();
+        if (!name.isEmpty()) text = text + ", " + name;
         greeting.setText(text);
     }
 

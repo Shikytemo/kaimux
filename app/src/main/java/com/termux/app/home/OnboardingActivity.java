@@ -139,7 +139,7 @@ public class OnboardingActivity extends AppCompatActivity {
     private void finishOnboarding(Intent destination) {
         String name = mNameInput == null ? "" : mNameInput.getText().toString().trim();
         if (!name.isEmpty()) {
-            MusicProviders.prefs(this).edit().putString("profile_name", name).apply();
+            MusicProviders.saveProfileName(this, name);
         }
         getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
             .putBoolean(PREF_ONBOARDING_DONE, true).apply();
