@@ -62,19 +62,34 @@ public class SettingsActivity extends AppCompatActivity {
 
             setPreferencesFromResource(R.xml.root_preferences, rootKey);
             // Row icons ship white for dark chrome; tint them to the brand green here.
-            for (String key : new String[]{"termux", "about", "kaimux_theme_mode", "kaimux_terminal_font", "kaimux_developer", "kaimux_version"}) {
+            for (String key : new String[]{"termux", "about", "kaimux_theme_mode", "kaimux_glass_theme", "kaimux_terminal_font", "kaimux_developer", "kaimux_version"}) {
                 Preference preference = findPreference(key);
                 if (preference != null && preference.getIcon() != null) {
                     android.graphics.drawable.Drawable icon = preference.getIcon().mutate();
                     android.util.TypedValue value = new android.util.TypedValue();
                     context.getTheme().resolveAttribute(
                         com.google.android.material.R.attr.colorPrimary, value, true);
-                    icon.setTint(value.data);
+                    com.termux.app.home.Kaimux2026.INSTANCE.init(context);
+                    icon.setTint(com.termux.app.home.Kaimux2026.INSTANCE.getGlassTheme()
+                        ? android.graphics.Color.WHITE : value.data);
                     preference.setIcon(icon);
                 }
             }
 
             configureKaimuxPreferences(context);
+            androidx.preference.SwitchPreferenceCompat glassPreference =
+                findPreference("kaimux_glass_theme");
+            if (glassPreference != null) {
+                com.termux.app.home.Kaimux2026.INSTANCE.init(context);
+                glassPreference.setChecked(
+                    com.termux.app.home.Kaimux2026.INSTANCE.getGlassTheme());
+                glassPreference.setOnPreferenceChangeListener((preference, newValue) -> {
+                    com.termux.app.home.Kaimux2026.INSTANCE.setGlassTheme(
+                        context, Boolean.TRUE.equals(newValue));
+                    if (getActivity() != null) getActivity().recreate();
+                    return true;
+                });
+            }
 
             new Thread() {
                 @Override
