@@ -1,5 +1,7 @@
 package com.termux.app.home;
 
+import android.annotation.SuppressLint;
+
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -216,6 +218,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             "kaimux-token-sync").start();
     }
 
+    @SuppressLint("MissingSuperCall") // intentional: custom back handling
     @Override
     public void onBackPressed() {
         moveTaskToBack(true);

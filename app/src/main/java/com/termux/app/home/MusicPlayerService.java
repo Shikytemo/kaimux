@@ -221,7 +221,7 @@ public class MusicPlayerService extends Service {
                 connection.setRequestProperty("User-Agent", "Kaimux");
                 int code = connection.getResponseCode();
                 if (code < 200 || code >= 300) return;
-                long expected = connection.getContentLengthLong();
+                long expected = connection.getContentLength();
                 input = connection.getInputStream();
                 temp.delete(); // stale .part from an interrupted earlier run
                 output = new java.io.FileOutputStream(temp);

@@ -417,7 +417,7 @@ class MusicActivity : AppCompatActivity() {
             mShown = emptyList()
             mCardTracks = emptyList()
             mStateVisible = false
-            mEmptyHint = getString(R.string.kaimux_music_search_hint, provider.label(this))
+            mEmptyHint = getString(R.string.kaimux_music_search_hint)
             return
         }
         if (requestQuery.isNotEmpty() && requestQuery.length < 2) {
@@ -1848,8 +1848,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     } else {
                         artist
                     },
-                    color = Color(0xFFA1A1AA),
-                    fontSize = 9.sp,
+                    color = Color(0xFFD4D4D8),
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

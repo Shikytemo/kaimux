@@ -67,7 +67,7 @@ public class SoundCloudProvider extends MusicProvider {
         } catch (Exception e) {
             String message = e.getMessage() == null ? "" : e.getMessage();
             callback.onResult(null, context.getString(
-                R.string.kaimux_music_soundcloud_error, message));
+                R.string.kaimux_music_soundcloud_error));
         }
     }
 

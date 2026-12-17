@@ -161,7 +161,7 @@ class AiActivity : AppCompatActivity() {
             val reply = try {
                 AgnesAi.chat(applicationContext, system, history, prompt)
             } catch (e: Exception) {
-                getString(R.string.kaimux_ai_error, e.message ?: "")
+                getString(R.string.kaimux_ai_error)
             }
             mMain.post {
                 mSending = false

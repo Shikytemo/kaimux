@@ -56,7 +56,7 @@ public class UnifiedMusicProvider extends MusicProvider {
         } catch (Exception e) {
             String message = e.getMessage() == null ? "" : e.getMessage();
             callback.onResult(null, context.getString(
-                R.string.kaimux_music_unified_error, message));
+                R.string.kaimux_music_unified_error));
         }
     }
 

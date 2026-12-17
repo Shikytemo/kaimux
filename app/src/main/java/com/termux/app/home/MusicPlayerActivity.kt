@@ -853,8 +853,8 @@ class MusicPlayerActivity : AppCompatActivity() {
                 if (source != null) {
                     Text(
                         text = source,
-                        color = Color(0xFFA1A1AA),
-                        fontSize = 10.sp,
+                        color = Color(0xFFD4D4D8),
+                        fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }

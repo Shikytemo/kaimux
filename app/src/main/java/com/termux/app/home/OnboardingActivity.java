@@ -1,5 +1,7 @@
 package com.termux.app.home;
 
+import android.annotation.SuppressLint;
+
 import android.Manifest;
 import android.app.NotificationManager;
 import android.content.Context;
@@ -85,7 +87,7 @@ public class OnboardingActivity extends AppCompatActivity {
             | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         mNameInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        mNameInput.setAutofillHints(android.view.View.AUTOFILL_HINT_NAME);
+        if (android.os.Build.VERSION.SDK_INT >= 26) mNameInput.setAutofillHints(android.view.View.AUTOFILL_HINT_NAME);
         mNameInput.setTextColor(Color.WHITE);
         mNameInput.setHintTextColor(0xFF8FA398);
         mNameInput.setBackground(cardBackground(d, 0xFF16211A));
@@ -182,6 +184,7 @@ public class OnboardingActivity extends AppCompatActivity {
         refreshNotifButton();
     }
 
+    @SuppressLint("MissingSuperCall") // intentional: custom back handling
     @Override
     public void onBackPressed() {
         finishOnboarding(null);
@@ -256,7 +259,8 @@ public class OnboardingActivity extends AppCompatActivity {
         if (mNotifButton == null) return;
         NotificationManager manager = (NotificationManager)
             getSystemService(Context.NOTIFICATION_SERVICE);
-        boolean enabled = manager != null && manager.areNotificationsEnabled();
+        boolean enabled = manager == null || android.os.Build.VERSION.SDK_INT < 24
+            || manager.areNotificationsEnabled();
         mNotifButton.setEnabled(!enabled);
         mNotifButton.setAlpha(enabled ? 0.85f : 1f);
         mNotifButton.setText(enabled
@@ -280,7 +284,7 @@ public class OnboardingActivity extends AppCompatActivity {
     }
 
     private TextView heading(TextView view) {
-        view.setAccessibilityHeading(true);
+        if (android.os.Build.VERSION.SDK_INT >= 28) view.setAccessibilityHeading(true);
         return view;
     }
 

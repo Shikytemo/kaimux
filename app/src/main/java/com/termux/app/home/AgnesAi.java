@@ -59,7 +59,7 @@ public final class AgnesAi {
         String model = MusicProviders.value(prefs(context).getString(KEY_MODEL, "")).trim();
         // Stale model ids with spaces/control chars can never resolve.
         if (model.isEmpty() || model.length() > 80
-                || model.chars().anyMatch(c -> c <= 32)) {
+                || hasControl(model)) {
             if (!model.isEmpty()) prefs(context).edit().remove(KEY_MODEL).apply();
             return DEFAULT_MODEL;
         }
@@ -420,5 +420,13 @@ public final class AgnesAi {
             }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
+    }
+
+    // String.chars() needs API 24; minSdk is 21.
+    private static boolean hasControl(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) <= 32) return true;
+        }
+        return false;
     }
 }

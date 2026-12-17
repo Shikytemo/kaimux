@@ -85,7 +85,7 @@ public class MonochromeProvider extends MusicProvider {
         } catch (Exception e) {
             String message = e.getMessage() == null ? "" : e.getMessage();
             callback.onResult(null, context.getString(
-                R.string.kaimux_music_monochrome_error, message));
+                R.string.kaimux_music_monochrome_error));
         }
     }
 

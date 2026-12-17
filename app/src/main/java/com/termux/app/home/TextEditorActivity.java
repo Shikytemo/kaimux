@@ -1,5 +1,7 @@
 package com.termux.app.home;
 
+import android.annotation.SuppressLint;
+
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -256,6 +258,7 @@ public class TextEditorActivity extends AppCompatActivity {
         }
     }
 
+    @SuppressLint("MissingSuperCall") // intentional: custom back handling
     @Override
     public void onBackPressed() {
         finishWithCheck();

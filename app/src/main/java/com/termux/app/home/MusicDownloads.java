@@ -184,7 +184,7 @@ public final class MusicDownloads {
                     continue;
                 }
                 if (code < 200 || code >= 300) throw new Exception("http " + code);
-                long expected = connection.getContentLengthLong();
+                long expected = connection.getContentLength();
                 long written = copy(connection.getInputStream(), output);
                 // Early EOF: a partial file must fail (and be aborted by the
                 // caller), never be finished and remembered as downloaded.

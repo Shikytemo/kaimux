@@ -363,7 +363,7 @@ public class GitHubActivity extends AppCompatActivity {
             }
 
             int starCount = repo.optInt("stargazers_count", 0);
-            stars.setText(getString(R.string.kaimux_github_stars, IdFormat.number(starCount)));
+            stars.setText(getString(R.string.kaimux_github_stars, String.valueOf(IdFormat.number(starCount))));
 
             String language = repo.optString("language", "");
             if ("null".equals(language)) language = "";

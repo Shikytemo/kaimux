@@ -48,7 +48,7 @@ public final class GitHubAuth {
         if (token == null) return null;
         token = token.trim();
         // Whitespace/control-only stale token must not read as connected.
-        return token.isEmpty() || token.chars().anyMatch(c -> c <= 32) ? null : token;
+        return token.isEmpty() || hasControl(token) ? null : token;
     }
 
     public static String getLogin(Context context) {
@@ -211,4 +211,12 @@ public final class GitHubAuth {
         "    echo \"usage: kaimux-github whoami | repos | api <path> | clone <owner/repo> [dir] | token\" >&2\n" +
         "    exit 2 ;;\n" +
         "esac\n";
+
+    // String.chars() needs API 24; minSdk is 21.
+    private static boolean hasControl(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) <= 32) return true;
+        }
+        return false;
+    }
 }
