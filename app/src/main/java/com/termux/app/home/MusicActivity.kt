@@ -429,8 +429,12 @@ class MusicActivity : AppCompatActivity() {
                         mAll.clear()
                         mShown = emptyList()
                         mCardTracks = emptyList()
-                        showState(provider.label(this), error, true)
                         val navidrome = MusicProviders.NAVIDROME.equals(providerId)
+                        showState(
+                            if (navidrome) provider.label(this)
+                            else getString(R.string.kaimux_music_catalog_error_title),
+                            error, true
+                        )
                         mStateActionText = getString(
                             if (navidrome) R.string.kaimux_music_provider_open_settings
                             else R.string.kaimux_music_retry
@@ -669,6 +673,10 @@ class MusicActivity : AppCompatActivity() {
             when {
                 trimmed.isEmpty() -> loadRemote("")
                 trimmed.length >= 2 -> {
+                    // the 1-char hint must not linger over previous results
+                    if (mEmptyHint == getString(R.string.kaimux_music_search_min_chars)) {
+                        mEmptyHint = null
+                    }
                     mSearchLoading = true
                     mMain.postDelayed(mRemoteSearch, 400L)
                 }

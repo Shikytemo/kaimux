@@ -630,6 +630,7 @@
     <string name="kaimux_ai_mode_chat">Obrolan</string>
     <string name="kaimux_ai_title">Agnes AI</string>
     <string name="kaimux_music_unified_error">Musik tidak bisa dimuat. Cek internetmu, lalu ketuk Coba lagi.</string>
+    <string name="kaimux_music_catalog_error_title">Katalog tidak terjangkau</string>
     <string name="kaimux_music_soundcloud_error">Katalog streaming tidak terjangkau. Cek internetmu, lalu coba lagi.</string>
     <string name="kaimux_music_provider_soundcloud_summary">Remix, DJ set, dan artis independen</string>
     <string name="kaimux_music_provider_soundcloud">SoundCloud</string>
