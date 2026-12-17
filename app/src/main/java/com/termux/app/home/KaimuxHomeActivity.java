@@ -72,9 +72,15 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private MaterialButton mWallpaperReset;
     private KaimuxBottomNav mBottomNav;
 
+    private long mLastStatusRefreshMs;
+    private int mStatusGeneration;
+
     private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            // ACTION_BATTERY_CHANGED fires often; status rows do not need
+            // rebuilding more than once every few seconds.
+            if (System.currentTimeMillis() - mLastStatusRefreshMs < 5000) return;
             refreshStatus();
         }
     };
@@ -424,8 +430,21 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
     private void refreshStatus() {
         if (mStatusRows == null) return;
+        mLastStatusRefreshMs = System.currentTimeMillis();
+        final int generation = ++mStatusGeneration;
+        // Snapshot reads StatFs/ActivityManager/network; keep it off the
+        // main thread so cold start and resume stay responsive.
+        new Thread(() -> {
+            List<DeviceStatus.Item> items = DeviceStatus.snapshot(this);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || generation != mStatusGeneration) return;
+                renderStatus(items);
+            });
+        }, "kaimux-status").start();
+    }
+
+    private void renderStatus(List<DeviceStatus.Item> items) {
         mStatusRows.removeAllViews();
-        List<DeviceStatus.Item> items = DeviceStatus.snapshot(this);
         int primary = resolveThemeColor(com.google.android.material.R.attr.colorPrimary);
         int error = resolveThemeColor(com.google.android.material.R.attr.colorError);
 
@@ -515,7 +534,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         if (value == null || value.isEmpty()) {
             mWallpaper.setImageDrawable(null);
             mWallpaper.setVisibility(View.INVISIBLE);
-            mScrim.setAlpha(0f);
+            mScrim.setVisibility(View.GONE);
             mWallpaperReset.setEnabled(false);
             return;
         }
@@ -532,14 +551,14 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                     releaseWallpaperPermission(requested);
                     mWallpaper.setImageDrawable(null);
                     mWallpaper.setVisibility(View.INVISIBLE);
-                    mScrim.setAlpha(0f);
+                    mScrim.setVisibility(View.GONE);
                     mWallpaperReset.setEnabled(false);
                     Toast.makeText(this, R.string.kaimux_wallpaper_failed, Toast.LENGTH_SHORT).show();
                     return;
                 }
                 mWallpaper.setImageBitmap(bitmap);
                 mWallpaper.setVisibility(View.VISIBLE);
-                mScrim.setAlpha(1f);
+                mScrim.setVisibility(View.VISIBLE);
             });
         }, "kaimux-wallpaper").start();
     }
