@@ -152,6 +152,7 @@ final class TermuxInstaller {
                     }
 
                     Logger.logInfo(LOG_TAG, "Extracting bootstrap zip to prefix staging directory \"" + TERMUX_STAGING_PREFIX_DIR_PATH + "\".");
+                    activity.runOnUiThread(() -> progress.setMessage(activity.getString(R.string.bootstrap_installer_extract)));
 
                     final byte[] buffer = new byte[8096];
                     final List<Pair<String, String>> symlinks = new ArrayList<>(50);
@@ -211,6 +212,7 @@ final class TermuxInstaller {
                     }
 
                     Logger.logInfo(LOG_TAG, "Relocating bootstrap prefix to \"" + TermuxConstants.TERMUX_PACKAGE_NAME + "\".");
+                    activity.runOnUiThread(() -> progress.setMessage(activity.getString(R.string.bootstrap_installer_relocate)));
                     BootstrapRelocator.relocate(activity, TERMUX_STAGING_PREFIX_DIR);
 
                     Logger.logInfo(LOG_TAG, "Moving termux prefix staging to prefix directory.");
@@ -267,7 +269,7 @@ final class TermuxInstaller {
     }
 
     private static void sendBootstrapCrashReportNotification(Activity activity, String message) {
-        final String title = TermuxConstants.TERMUX_APP_NAME + " Bootstrap Error";
+        final String title = TermuxConstants.TERMUX_APP_NAME + " Error Penyiapan";
 
         // Add info of all install Termux plugin apps as well since their target sdk or installation
         // on external/portable sd card can affect Termux app files directory access or exec.
@@ -279,7 +281,7 @@ final class TermuxInstaller {
 
     static void setupStorageSymlinks(final Context context) {
         final String LOG_TAG = "termux-storage";
-        final String title = TermuxConstants.TERMUX_APP_NAME + " Setup Storage Error";
+        final String title = TermuxConstants.TERMUX_APP_NAME + " Error Penyiapan Penyimpanan";
 
         Logger.logInfo(LOG_TAG, "Setting up storage symlinks.");
 

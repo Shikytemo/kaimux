@@ -1,9 +1,10 @@
 package com.termux.app.home;
 
+import android.annotation.SuppressLint;
+
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.text.format.Formatter;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.EditText;
@@ -41,6 +42,8 @@ public class TextEditorActivity extends AppCompatActivity {
     private boolean mLoaded;
     private boolean mSaving;
     private boolean mWrap;
+    private String mRestoredDraft;
+    private int mRestoredSelection = -1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,8 +59,10 @@ public class TextEditorActivity extends AppCompatActivity {
         mStatusView = findViewById(R.id.editor_status);
         mProgress = findViewById(R.id.editor_progress);
 
+        mToolbar.setNavigationContentDescription(R.string.kaimux_back);
         mToolbar.setNavigationOnClickListener(v -> finishWithCheck());
         mToolbar.inflateMenu(R.menu.menu_kaimux_editor);
+        KaimuxToolbarLabels.apply(mToolbar);
         mToolbar.setOnMenuItemClickListener(this::onMenuItem);
 
         String path = getIntent().getStringExtra(EXTRA_FILE_PATH);
@@ -71,6 +76,10 @@ public class TextEditorActivity extends AppCompatActivity {
         mToolbar.setTitle(mFile.getName());
         mPathView.setText(mFile.getAbsolutePath());
 
+        if (savedInstanceState != null) {
+            mRestoredDraft = savedInstanceState.getString("draft");
+            mRestoredSelection = savedInstanceState.getInt("selection", -1);
+        }
         mWrap = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_WRAP, true);
         applyWrap();
         MenuItem wrapItem = mToolbar.getMenu().findItem(R.id.action_editor_wrap);
@@ -109,6 +118,7 @@ public class TextEditorActivity extends AppCompatActivity {
 
     private void loadFile() {
         mProgress.setVisibility(View.VISIBLE);
+        mProgress.setContentDescription(getString(R.string.kaimux_editor_loading));
         mEditor.setEnabled(false);
         new Thread(() -> {
             try {
@@ -136,8 +146,14 @@ public class TextEditorActivity extends AppCompatActivity {
                 String finalText = text;
                 runOnUiThread(() -> {
                     mOriginal = finalText;
-                    mEditor.setText(finalText);
-                    mEditor.setSelection(0);
+                    // Unsaved draft from before rotation/process death wins
+                    // over the on-disk text; original stays for dirty check.
+                    boolean restored = mRestoredDraft != null && !mRestoredDraft.equals(finalText);
+                    mEditor.setText(restored ? mRestoredDraft : finalText);
+                    int sel = restored && mRestoredSelection >= 0
+                        ? Math.min(mRestoredSelection, mEditor.getText().length()) : 0;
+                    mEditor.setSelection(sel);
+                    mRestoredDraft = null;
                     mLoaded = true;
                     mEditor.setEnabled(true);
                     mProgress.setVisibility(View.GONE);
@@ -165,7 +181,8 @@ public class TextEditorActivity extends AppCompatActivity {
             new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.kaimux_editor_title)
                 .setMessage(messageRes)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> finish())
+                .setNeutralButton(R.string.kaimux_music_retry, (dialog, which) -> loadFile())
+                .setPositiveButton(R.string.kaimux_ok, (dialog, which) -> finish())
                 .show();
         });
     }
@@ -173,10 +190,10 @@ public class TextEditorActivity extends AppCompatActivity {
     private void updateStatus() {
         String text = mEditor.getText() == null ? "" : mEditor.getText().toString();
         int lines = text.isEmpty() ? 1 : text.split("\n", -1).length;
-        String size = Formatter.formatShortFileSize(this,
+        String size = IdFormat.bytes(
             text.getBytes(StandardCharsets.UTF_8).length);
         mStatusView.setText(getResources().getQuantityString(
-            R.plurals.kaimux_editor_status, lines, lines, size));
+            R.plurals.kaimux_editor_status, lines, IdFormat.number(lines), size));
         if (mLoaded)
             mToolbar.setTitle((hasChanges() ? "• " : "") + mFile.getName());
     }
@@ -228,6 +245,20 @@ public class TextEditorActivity extends AppCompatActivity {
             .show();
     }
 
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (mLoaded && hasChanges()) {
+            String text = mEditor.getText() == null ? "" : mEditor.getText().toString();
+            // Bundle has a hard size limit; huge drafts stay unsaved-state only.
+            if (text.length() <= 256 * 1024) {
+                outState.putString("draft", text);
+                outState.putInt("selection", mEditor.getSelectionStart());
+            }
+        }
+    }
+
+    @SuppressLint("MissingSuperCall") // intentional: custom back handling
     @Override
     public void onBackPressed() {
         finishWithCheck();

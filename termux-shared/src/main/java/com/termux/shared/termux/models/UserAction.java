@@ -2,8 +2,8 @@ package com.termux.shared.termux.models;
 
 public enum UserAction {
 
-    CRASH_REPORT("crash report"),
-    PLUGIN_EXECUTION_COMMAND("plugin execution command");
+    CRASH_REPORT("laporan crash"),
+    PLUGIN_EXECUTION_COMMAND("perintah eksekusi plugin");
 
     private final String name;
 

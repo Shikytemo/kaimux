@@ -40,6 +40,7 @@
     <application
         android:name=".app.TermuxApplication"
         android:allowBackup="false"
+        android:allowAudioPlaybackCapture="true"
         android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/application_name"
@@ -55,7 +56,10 @@
             android:exported="true"
             android:label="@string/application_name"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar">
+            android:theme="@style/Theme.Kaimux.Splash">
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -77,26 +81,32 @@
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:theme="@style/Theme.TermuxActivity.DayNight.NoActionBar"
-            tools:targetApi="n">
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
-        </activity>
+            tools:targetApi="n" />
+
+        <activity
+            android:name=".app.home.OnboardingActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false"
+            android:label="@string/application_name"
+            android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
         <activity
             android:name=".app.home.FileBrowserActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/title_files"
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
         <activity
             android:name=".app.home.TextEditorActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/title_editor"
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
         <activity
             android:name=".app.home.AiActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/kaimux_ai_title"
             android:launchMode="singleTop"
@@ -104,6 +114,7 @@
 
         <activity
             android:name=".app.home.MusicActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/kaimux_music_title"
             android:launchMode="singleTop"
@@ -124,6 +135,7 @@
 
         <activity
             android:name=".app.home.GitHubActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/kaimux_github_title"
             android:launchMode="singleTop"
@@ -136,6 +148,18 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar"
             android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".app.home.KaimuxWidgetProvider"
+            android:exported="false"
+            android:label="@string/kaimux_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kaimux_widget_info" />
+        </receiver>
 
         <service
             android:name=".app.home.MusicPlayerService"
@@ -167,7 +191,7 @@
 
         <activity
             android:name=".app.activities.SettingsActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/title_activity_termux_settings"
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
@@ -194,6 +218,7 @@
             <!-- Accept multiple file types when sending. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
 
                 <category android:name="android.intent.category.DEFAULT" />
 

@@ -424,14 +424,16 @@ class MusicPlayerActivity : AppCompatActivity() {
             val path = track.path
             if (!path.isNullOrEmpty() && File(path).isFile) {
                 intent.type = "audio/*"
-                intent.putExtra(
-                    Intent.EXTRA_STREAM,
-                    FileProvider.getUriForFile(this, packageName + ".fileprovider", File(path))
-                )
+                val shareUri = FileProvider.getUriForFile(
+                    this, packageName + ".fileprovider", File(path))
+                intent.putExtra(Intent.EXTRA_STREAM, shareUri)
+                intent.clipData = android.content.ClipData.newRawUri(track.displayTitle(), shareUri)
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } else if (track.uri != null && track.uri.startsWith("content:")) {
                 intent.type = "audio/*"
-                intent.putExtra(Intent.EXTRA_STREAM, Uri.parse(track.uri))
+                val shareUri = Uri.parse(track.uri)
+                intent.putExtra(Intent.EXTRA_STREAM, shareUri)
+                intent.clipData = android.content.ClipData.newRawUri(track.displayTitle(), shareUri)
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } else {
                 // streamed track: there is no local file to hand over, so share the link
@@ -489,7 +491,9 @@ class MusicPlayerActivity : AppCompatActivity() {
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
                             listOf(
-                                mAmbient.copy(alpha = 0.45f),
+                                // dark top scrim keeps SEDANG DIPUTAR readable on bright covers
+                                Color.Black.copy(alpha = 0.72f),
+                                mAmbient.copy(alpha = 0.35f),
                                 Color.Black.copy(alpha = 0.62f),
                                 Color(0xFF070708)
                             )
@@ -501,7 +505,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                     Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
                 ) {
                     Row(
-                        Modifier.fillMaxWidth().height(44.dp),
+                        Modifier.fillMaxWidth().height(48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { finish() }) {
@@ -514,7 +518,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                         }
                         Text(
                             text = getString(R.string.kaimux_music_now_playing_label).uppercase(),
-                            color = Color(0xFFA1A1AA),
+                            color = Color(0xFFF4F4F5),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             letterSpacing = 1.8.sp,
@@ -653,7 +657,8 @@ class MusicPlayerActivity : AppCompatActivity() {
                         val track = mService?.currentTrack
                         val loved = track != null && MusicFavorites.isLoved(this@MusicPlayerActivity, track)
                         CircleAction(
-                            icon = R.drawable.ic_kaimux_heart,
+                            icon = if (loved) R.drawable.ic_kaimux_heart_filled
+                            else R.drawable.ic_kaimux_heart,
                             description = getString(
                                 if (loved) R.string.kaimux_music_unlove else R.string.kaimux_music_love
                             ),
@@ -848,8 +853,8 @@ class MusicPlayerActivity : AppCompatActivity() {
                 if (source != null) {
                     Text(
                         text = source,
-                        color = Color(0xFFA1A1AA),
-                        fontSize = 9.sp,
+                        color = Color(0xFFD4D4D8),
+                        fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }
@@ -862,9 +867,15 @@ class MusicPlayerActivity : AppCompatActivity() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_lyrics_lines),
+                        contentDescription = null,
+                        tint = Color(0xFFA1A1AA),
+                        modifier = Modifier.size(36.dp).padding(bottom = 12.dp)
+                    )
                     Text(
                         text = status ?: getString(R.string.kaimux_music_lyrics_loading),
-                        color = Color(0xFFA1A1AA),
+                        color = Color(0xFFD4D4D8),
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
                         textAlign = TextAlign.Center
@@ -926,8 +937,8 @@ class MusicPlayerActivity : AppCompatActivity() {
                             val empty = line.text.isNullOrEmpty()
                             val lineColor = when {
                                 isActive -> Color.White
-                                near -> Color(0xFFA1A1AA).copy(alpha = 0.85f)
-                                else -> Color(0xFFA1A1AA).copy(alpha = 0.7f)
+                                near -> Color(0xFFD4D4D8).copy(alpha = 0.92f)
+                                else -> Color(0xFFD4D4D8).copy(alpha = 0.82f)
                             }
                             Text(
                                 text = if (empty) " " else line.text,
@@ -966,13 +977,21 @@ class MusicPlayerActivity : AppCompatActivity() {
             Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Text(
                     text = resources.getQuantityString(
-                        R.plurals.kaimux_music_queue_title, mQueueTracks.size, mQueueTracks.size
+                        R.plurals.kaimux_music_queue_title, mQueueTracks.size, IdFormat.number(mQueueTracks.size.toLong())
                     ),
                     color = Color.White,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
                 )
+                if (mQueueTracks.isEmpty()) {
+                    Text(
+                        text = getString(R.string.kaimux_music_queue_empty),
+                        color = Color(0xFFA1A1AA),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)
+                    )
+                }
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                     itemsIndexed(mQueueTracks) { index, track ->
                         val isCurrent = index == mQueueCurrent

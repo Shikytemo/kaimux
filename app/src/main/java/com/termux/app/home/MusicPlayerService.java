@@ -61,7 +61,6 @@ public class MusicPlayerService extends Service {
     private static final long STREAM_CACHE_LIMIT = 1024L * 1024L * 1024L;
     private String mLastError = "";
     private int mErrorStreak = 0;
-    private boolean mDucked = false;
     public static final String EXTRA_SEEK_MS = "seek_ms";
 
     public static final int REPEAT_OFF = 0;
@@ -94,7 +93,6 @@ public class MusicPlayerService extends Service {
 
     private androidx.media3.exoplayer.ExoPlayer mPlayer;
     private MediaSession mSession;
-    private AudioManager mAudioManager;
     private NotificationManager mNotificationManager;
     private boolean mPrepared;
     private boolean mPlayWhenReady;
@@ -105,38 +103,9 @@ public class MusicPlayerService extends Service {
     private boolean mShuffle;
     private boolean mForeground;
     private String mArtworkKey = "";
-    private boolean mPausedByFocus;
     private boolean mRadioLoading;
     private String mRadioSeedKey = "";
 
-    private final AudioManager.OnAudioFocusChangeListener mFocusListener = change -> {
-        if (change == AudioManager.AUDIOFOCUS_LOSS) {
-            // permanent loss: do not resume when focus comes back later
-            mPausedByFocus = false;
-            pause();
-        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            mPausedByFocus = isPlaying();
-            pause();
-        } else if (change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-            try {
-                if (mPlayer != null && mPrepared) {
-                    mPlayer.setVolume(0.25f);
-                    mDucked = true;
-                }
-            } catch (Exception ignored) {}
-        } else if (change == AudioManager.AUDIOFOCUS_GAIN) {
-            if (mDucked) {
-                mDucked = false;
-                try {
-                    if (mPlayer != null && mPrepared) mPlayer.setVolume(1f);
-                } catch (Exception ignored) {}
-            }
-            if (mPausedByFocus) {
-                mPausedByFocus = false;
-                start();
-            }
-        }
-    };
 
     private final BroadcastReceiver mNoisyReceiver = new BroadcastReceiver() {
         @Override
@@ -221,16 +190,29 @@ public class MusicPlayerService extends Service {
                 connection.setRequestProperty("User-Agent", "Kaimux");
                 int code = connection.getResponseCode();
                 if (code < 200 || code >= 300) return;
+                long expected = connection.getContentLength();
                 input = connection.getInputStream();
+                temp.delete(); // stale .part from an interrupted earlier run
                 output = new java.io.FileOutputStream(temp);
                 byte[] buffer = new byte[64 * 1024];
                 int read;
-                while ((read = input.read(buffer)) > 0) output.write(buffer, 0, read);
+                long written = 0;
+                while ((read = input.read(buffer)) > 0) {
+                    output.write(buffer, 0, read);
+                    written += read;
+                }
                 output.close();
                 output = null;
+                // Early EOF must not promote a partial file to a full cache
+                // entry: playback and downloads would trust it forever.
+                if (written == 0 || (expected > 0 && written != expected)) {
+                    temp.delete();
+                    return;
+                }
                 if (target.exists() || !temp.renameTo(target)) temp.delete();
                 trimStreamCache();
             } catch (Exception ignored) {
+                temp.delete();
             } finally {
                 try { if (output != null) output.close(); } catch (Exception ignored) {}
                 try { if (input != null) input.close(); } catch (Exception ignored) {}
@@ -257,7 +239,6 @@ public class MusicPlayerService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        mAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         mNotificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         createChannel();
         createMediaSession();
@@ -337,8 +318,6 @@ public class MusicPlayerService extends Service {
         try {
             unregisterReceiver(mNoisyReceiver);
         } catch (Exception ignored) {}
-        if (mAudioManager != null)
-            mAudioManager.abandonAudioFocus(mFocusListener);
         stopForeground(true);
         super.onDestroy();
     }
@@ -424,14 +403,13 @@ public class MusicPlayerService extends Service {
     }
 
     public void toggle() {
-        if (isPlaying()) pause();
+        if (mPlayWhenReady) pause();
         else start();
     }
 
     public void start() {
         if (mTracks.isEmpty()) return;
         if (mPrepared) {
-            requestFocus();
             try {
                 mPlayer.play();
             } catch (Exception e) {
@@ -452,7 +430,7 @@ public class MusicPlayerService extends Service {
     public void pause() {
         mPlayWhenReady = false;
         try {
-            if (mPlayer != null && mPrepared && mPlayer.isPlaying()) mPlayer.pause();
+            if (mPlayer != null) mPlayer.pause();
         } catch (Exception ignored) {}
         stopTicker();
         updateSession();
@@ -642,6 +620,7 @@ public class MusicPlayerService extends Service {
             .setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                 .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MUSIC)
+                .setAllowedCapturePolicy(androidx.media3.common.C.ALLOW_CAPTURE_BY_ALL)
                 .build(), true)
             .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
             .build();
@@ -693,13 +672,6 @@ public class MusicPlayerService extends Service {
         mPrepared = false;
     }
 
-    private void requestFocus() {
-        if (mAudioManager == null) return;
-        try {
-            mAudioManager.requestAudioFocus(mFocusListener, AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN);
-        } catch (Exception ignored) {}
-    }
 
     private void startTicker() {
         mHandler.removeCallbacks(mTicker);

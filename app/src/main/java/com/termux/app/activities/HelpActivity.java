@@ -35,6 +35,13 @@ public final class HelpActivity extends AppCompatActivity {
         mWebView = new WebView(this);
         WebSettings settings = mWebView.getSettings();
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        // Help pages are static docs: no JS, no file/content access, no storage.
+        settings.setJavaScriptEnabled(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setDomStorageEnabled(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSafeBrowsingEnabled(true);
         setContentView(progressLayout);
         mWebView.clearCache(true);
 
@@ -47,8 +54,11 @@ public final class HelpActivity extends AppCompatActivity {
                     return false;
                 }
 
+                Uri uri = Uri.parse(url);
+                String scheme = uri.getScheme();
+                if (!"https".equals(scheme) && !"http".equals(scheme)) return true;
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (ActivityNotFoundException e) {
                     // Android TV does not have a system browser.
                     setContentView(progressLayout);

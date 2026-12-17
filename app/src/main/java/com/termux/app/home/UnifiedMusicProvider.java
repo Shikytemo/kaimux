@@ -56,7 +56,7 @@ public class UnifiedMusicProvider extends MusicProvider {
         } catch (Exception e) {
             String message = e.getMessage() == null ? "" : e.getMessage();
             callback.onResult(null, context.getString(
-                R.string.kaimux_music_unified_error, message));
+                R.string.kaimux_music_unified_error));
         }
     }
 
@@ -103,41 +103,85 @@ public class UnifiedMusicProvider extends MusicProvider {
 
         // Agnes AI seeds (user's own key) or local taste lanes come first,
         // adapted to Indo/western/DJ/boxing/breakbeat picks and history.
+        // Every lane carries the honest reason its tracks were picked, so
+        // the card can say why instead of pretending to be personal.
         List<String> tasteSeeds = AgnesAi.homeSeeds(context, loved, history);
-        if (tasteSeeds.isEmpty()) tasteSeeds = AgnesAi.localTasteSeeds(context);
-        List<String> allSeeds = new ArrayList<>(tasteSeeds);
+        boolean agnesSeeds = !tasteSeeds.isEmpty();
+        if (!agnesSeeds) tasteSeeds = AgnesAi.localTasteSeeds(context);
+        String tasteReason = agnesSeeds
+            ? context.getString(R.string.kaimux_music_reason_agnes)
+            : context.getString(R.string.kaimux_music_reason_taste,
+                titleCase(String.join(", ", AgnesAi.tastes(context))));
+        List<String> allSeeds = new ArrayList<>();
+        List<String> seedReasons = new ArrayList<>();
+        for (String seed : tasteSeeds) {
+            allSeeds.add(seed);
+            seedReasons.add(tasteReason);
+        }
         for (String seed : seeds) {
             if (allSeeds.size() >= 7) break;
-            if (!allSeeds.contains(seed)) allSeeds.add(seed);
+            if (!allSeeds.contains(seed)) {
+                allSeeds.add(seed);
+                seedReasons.add(personalised
+                    ? context.getString(R.string.kaimux_music_reason_because_artist,
+                        titleCase(seed))
+                    : context.getString(R.string.kaimux_music_picks_honest));
+            }
         }
 
         List<Callable<List<Track>>> tasks = new ArrayList<>();
-        for (String seed : allSeeds) {
+        List<String> laneReasons = new ArrayList<>();
+        for (int i = 0; i < allSeeds.size(); i++) {
+            final String seed = allSeeds.get(i);
             tasks.add(() -> monoSearch(context, seed, 15));
+            laneReasons.add(seedReasons.get(i));
             tasks.add(() -> mSoundCloud.searchTracks(context, seed, 15));
+            laneReasons.add(seedReasons.get(i));
         }
-        // chart lanes always run so a narrow history cannot starve the feed
+        // chart lanes always run so a narrow history cannot starve the feed;
+        // the seeds are hard-coded, so the reason stays neutral, never
+        // dressed up as trending or personal
+        String starterReason = context.getString(R.string.kaimux_music_picks_honest);
         for (int i = 0; i < 3; i++) {
             final String chart = CHART_SEEDS[i];
             if (seeds.contains(chart.toLowerCase(Locale.US))) continue;
             tasks.add(() -> monoSearch(context, chart, 10));
+            laneReasons.add(starterReason);
             tasks.add(() -> mSoundCloud.searchTracks(context, chart, 10));
+            laneReasons.add(starterReason);
         }
         Track relatedSeed = firstSoundCloud(loved);
+        boolean relatedFromLoved = relatedSeed != null;
         if (relatedSeed == null) relatedSeed = firstSoundCloud(history);
         if (relatedSeed != null) {
             final long seedId = relatedSeed.id;
             tasks.add(() -> mSoundCloud.related(context, seedId, 20));
+            laneReasons.add(context.getString(relatedFromLoved
+                ? R.string.kaimux_music_reason_related_loved
+                : R.string.kaimux_music_reason_related_history));
         }
         if (personalised) {
             // one discovery lane so the feed is not only the same four artists
             String discovery = CHART_SEEDS[(int) (System.currentTimeMillis() / 86400000L)
                 % CHART_SEEDS.length];
+            String discoveryReason = context.getString(
+                R.string.kaimux_music_reason_discovery);
             tasks.add(() -> monoSearch(context, discovery, 8));
+            laneReasons.add(discoveryReason);
             tasks.add(() -> mSoundCloud.searchTracks(context, discovery, 8));
+            laneReasons.add(discoveryReason);
         }
 
         List<List<Track>> results = parallel(tasks);
+        // stamp reasons in lane order: the first (most personal) lane that
+        // surfaced a track owns its reason
+        for (int i = 0; i < results.size() && i < laneReasons.size(); i++) {
+            if (results.get(i) == null) continue;
+            for (Track track : results.get(i)) {
+                if (track.reason == null || track.reason.isEmpty())
+                    track.reason = laneReasons.get(i);
+            }
+        }
         // tracks that came from taste/AI seeds outrank familiar-artist filler
         Set<String> tasteKeys = new HashSet<>();
         int tasteTaskCount = Math.min(results.size(), tasteSeeds.size() * 2);
@@ -160,6 +204,17 @@ public class UnifiedMusicProvider extends MusicProvider {
             feedScore(a, affinity) + (tasteKeys.contains(key(a)) ? 6.0 : 0.0)));
         List<Track> mixed = diversify(feed);
         return mixed.size() > 60 ? new ArrayList<>(mixed.subList(0, 60)) : mixed;
+    }
+
+    private static String titleCase(String value) {
+        StringBuilder out = new StringBuilder();
+        for (String word : value.trim().split("\\s+")) {
+            if (word.isEmpty()) continue;
+            if (out.length() > 0) out.append(' ');
+            out.append(Character.toUpperCase(word.charAt(0)));
+            if (word.length() > 1) out.append(word.substring(1));
+        }
+        return out.toString();
     }
 
     private double feedScore(Track track, Map<String, Double> affinity) {
@@ -342,6 +397,8 @@ public class UnifiedMusicProvider extends MusicProvider {
                 try {
                     results.add(future.get());
                 } catch (Exception e) {
+                    // keep the slot: callers attribute results by lane index
+                    results.add(null);
                     if (firstError == null) {
                         firstError = e.getCause() instanceof Exception
                             ? (Exception) e.getCause() : e;

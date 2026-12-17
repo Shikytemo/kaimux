@@ -9,7 +9,6 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.OpenableColumns;
 import android.text.TextUtils;
-import android.text.format.Formatter;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
@@ -69,6 +68,8 @@ public class FileBrowserActivity extends AppCompatActivity {
     private TextView mCount;
     private TextView mEmptyText;
     private View mEmpty;
+    private View mProgress;
+    private int mLoadGen;
     private MaterialButton mNew;
     private MaterialButton mUpload;
 
@@ -98,12 +99,15 @@ public class FileBrowserActivity extends AppCompatActivity {
         mCount = findViewById(R.id.files_count);
         mEmptyText = findViewById(R.id.files_empty_text);
         mEmpty = findViewById(R.id.files_empty);
+        mProgress = findViewById(R.id.files_progress);
         mNew = findViewById(R.id.files_new);
         mUpload = findViewById(R.id.files_upload);
-        mDate = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+        mDate = new SimpleDateFormat("d MMM yyyy, HH.mm", IdFormat.LOCALE);
 
-        mToolbar.setNavigationOnClickListener(v -> finish());
+        mToolbar.setNavigationContentDescription(R.string.kaimux_back);
+        mToolbar.setNavigationOnClickListener(v -> onBackPressed());
         mToolbar.inflateMenu(R.menu.menu_kaimux_files);
+        KaimuxToolbarLabels.apply(mToolbar);
         mToolbar.setOnMenuItemClickListener(this::onMenuItem);
 
         mAdapter = new FileAdapter();
@@ -121,13 +125,20 @@ public class FileBrowserActivity extends AppCompatActivity {
         mNew.setOnClickListener(v -> showNewDialog());
         mUpload.setOnClickListener(v -> mUploadPicker.launch(new String[]{"*/*"}));
 
-        String requested = getIntent().getStringExtra(EXTRA_START_PATH);
+        String requested = savedInstanceState == null ? null
+            : savedInstanceState.getString("current_dir");
+        if (requested == null) requested = getIntent().getStringExtra(EXTRA_START_PATH);
         File start = TextUtils.isEmpty(requested) ? null : new File(requested);
         if (start == null || !start.isDirectory())
             start = new File(TermuxConstants.TERMUX_HOME_DIR_PATH);
         if (!start.isDirectory()) start = getFilesDir();
 
-        mStartDir = start;
+        // Restored session keeps the original start dir so back still
+        // walks up to it instead of exiting from a restored subfolder.
+        String savedStart = savedInstanceState == null ? null
+            : savedInstanceState.getString("start_dir");
+        File startDir = TextUtils.isEmpty(savedStart) ? null : new File(savedStart);
+        mStartDir = startDir != null && startDir.isDirectory() ? startDir : start;
         loadDir(start);
     }
 
@@ -165,6 +176,13 @@ public class FileBrowserActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onSaveInstanceState(android.os.Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (mCurrentDir != null) outState.putString("current_dir", mCurrentDir.getAbsolutePath());
+        if (mStartDir != null) outState.putString("start_dir", mStartDir.getAbsolutePath());
+    }
+
+    @Override
     public void onBackPressed() {
         File parent = mCurrentDir == null ? null : mCurrentDir.getParentFile();
         if (mCurrentDir != null && parent != null && !mCurrentDir.equals(mStartDir)) {
@@ -179,16 +197,33 @@ public class FileBrowserActivity extends AppCompatActivity {
             toast(R.string.kaimux_files_error);
             return;
         }
-        File[] listed;
-        try {
-            listed = dir.listFiles();
-        } catch (Exception e) {
-            listed = null;
+        // Folder besar jangan membekukan UI: list di thread, indikator jujur.
+        final int gen = ++mLoadGen;
+        if (mProgress != null) {
+            mProgress.setVisibility(View.VISIBLE);
+            mProgress.setContentDescription(getString(R.string.kaimux_files_loading));
         }
-        if (listed == null) {
-            toast(R.string.kaimux_files_error);
-            return;
-        }
+        new Thread(() -> {
+            File[] listed;
+            try {
+                listed = dir.listFiles();
+            } catch (Exception e) {
+                listed = null;
+            }
+            final File[] result = listed;
+            runOnUiThread(() -> {
+                if (gen != mLoadGen || isFinishing()) return;
+                if (mProgress != null) mProgress.setVisibility(View.GONE);
+                if (result == null) {
+                    toast(R.string.kaimux_files_error);
+                    return;
+                }
+                applyDir(dir, result);
+            });
+        }, "kaimux-files-load").start();
+    }
+
+    private void applyDir(File dir, File[] listed) {
 
         mCurrentDir = dir;
         mFiles.clear();
@@ -203,8 +238,10 @@ public class FileBrowserActivity extends AppCompatActivity {
         long free = mCurrentDir.getFreeSpace();
         long total = mCurrentDir.getTotalSpace();
         mCount.setText(getResources().getQuantityString(
-            R.plurals.kaimux_files_count, mFiles.size(), mFiles.size()));
-        mCount.append(" \u00b7 " + android.text.format.Formatter.formatShortFileSize(this, free) + " free of " + android.text.format.Formatter.formatShortFileSize(this, total));
+            R.plurals.kaimux_files_count, mFiles.size(), IdFormat.number(mFiles.size())));
+        mCount.append(getString(R.string.kaimux_files_free_of,
+            IdFormat.bytes(free),
+            IdFormat.bytes(total)));
         mAdapter.notifyDataSetChanged();
         mList.setSelection(0);
 
@@ -403,7 +440,7 @@ public class FileBrowserActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
             .setTitle(R.string.kaimux_files_delete)
             .setMessage(getString(R.string.kaimux_files_delete_confirm, file.getName()))
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.kaimux_cancel, null)
             .setPositiveButton(R.string.kaimux_files_delete, (dialog, which) -> {
                 if (deleteRecursive(file)) {
                     toast(R.string.kaimux_files_deleted);
@@ -422,6 +459,7 @@ public class FileBrowserActivity extends AppCompatActivity {
                 .setType(mimeType(file))
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.setClipData(android.content.ClipData.newRawUri(file.getName(), uri));
             startActivity(Intent.createChooser(intent, getString(R.string.kaimux_files_share)));
         } catch (Exception e) {
             toast(R.string.kaimux_files_error);
@@ -430,15 +468,16 @@ public class FileBrowserActivity extends AppCompatActivity {
 
     private void info(File file) {
         String size = file.isDirectory() ? getString(R.string.kaimux_files_folder)
-            : Formatter.formatShortFileSize(this, file.length());
+            : IdFormat.bytes(file.length());
         String modified = mDate.format(new Date(file.lastModified()));
         String message = getString(R.string.kaimux_files_details,
             file.getAbsolutePath(), size, modified,
-            file.canRead() ? "yes" : "no", file.canWrite() ? "yes" : "no");
+            file.canRead() ? getString(R.string.kaimux_yes) : getString(R.string.kaimux_no),
+            file.canWrite() ? getString(R.string.kaimux_yes) : getString(R.string.kaimux_no));
         new MaterialAlertDialogBuilder(this)
             .setTitle(R.string.kaimux_files_info)
             .setMessage(message)
-            .setPositiveButton(android.R.string.ok, null)
+            .setPositiveButton(R.string.kaimux_ok, null)
             .show();
     }
 
@@ -457,7 +496,7 @@ public class FileBrowserActivity extends AppCompatActivity {
                     File target = uniqueFile(destinationDir, name);
                     try (InputStream in = getContentResolver().openInputStream(uri);
                          OutputStream out = new FileOutputStream(target)) {
-                        if (in == null) throw new IOException("Cannot open source");
+                        if (in == null) throw new IOException("Tidak bisa membuka sumber");
                         byte[] buffer = new byte[8192];
                         int read;
                         while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
@@ -475,7 +514,7 @@ public class FileBrowserActivity extends AppCompatActivity {
                 loadDir(destinationDir);
                 if (finalCopied > 0)
                     Toast.makeText(this, getResources().getQuantityString(
-                            R.plurals.kaimux_files_upload_done, finalCopied, finalCopied),
+                            R.plurals.kaimux_files_upload_done, finalCopied, IdFormat.number(finalCopied)),
                         Toast.LENGTH_SHORT).show();
                 if (finalError != null)
                     Toast.makeText(this, getString(R.string.kaimux_files_upload_failed, finalError),
@@ -512,12 +551,18 @@ public class FileBrowserActivity extends AppCompatActivity {
                              ValueCallback callback) {
         EditText input = new EditText(this);
         input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+            | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        input.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         input.setText(initial);
         input.setSelection(initial.length());
         input.setHint(hintRes);
         input.setBackgroundResource(com.termux.shared.R.drawable.bg_glass_input);
         input.setPadding(dp(12), dp(10), dp(12), dp(10));
         input.setTextSize(14);
+        input.setMinHeight(dp(48));
+        input.setContentDescription(getString(titleRes));
 
         FrameLayout container = new FrameLayout(this);
         int padding = dp(20);
@@ -525,11 +570,11 @@ public class FileBrowserActivity extends AppCompatActivity {
         container.addView(input, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
 
-        new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
             .setTitle(titleRes)
             .setView(container)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+            .setNegativeButton(R.string.kaimux_cancel, null)
+            .setPositiveButton(R.string.kaimux_ok, (d, which) -> {
                 String value = input.getText() == null ? "" : input.getText().toString().trim();
                 if (TextUtils.isEmpty(value) || (!allowPath && value.contains("/"))
                     || value.equals(".") || value.equals("..")) {
@@ -538,7 +583,24 @@ public class FileBrowserActivity extends AppCompatActivity {
                 }
                 callback.onValue(value);
             })
-            .show();
+            .create();
+        input.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                    .performClick();
+                return true;
+            }
+            return false;
+        });
+        dialog.setOnShowListener(d -> {
+            input.requestFocus();
+            android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager)
+                    getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(input,
+                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
+        dialog.show();
     }
 
     private interface ValueCallback {
@@ -599,7 +661,7 @@ public class FileBrowserActivity extends AppCompatActivity {
     private void copyRecursive(File source, File target) throws IOException {
         if (source.isDirectory()) {
             if (!target.exists() && !target.mkdirs())
-                throw new IOException("Cannot create " + target);
+                throw new IOException("Tidak bisa membuat " + target);
             File[] children = source.listFiles();
             if (children != null) {
                 for (File child : children)
@@ -608,7 +670,7 @@ public class FileBrowserActivity extends AppCompatActivity {
         } else {
             File parent = target.getParentFile();
             if (parent != null && !parent.exists() && !parent.mkdirs())
-                throw new IOException("Cannot create " + parent);
+                throw new IOException("Tidak bisa membuat " + parent);
             try (InputStream in = new FileInputStream(source);
                  OutputStream out = new FileOutputStream(target)) {
                 byte[] buffer = new byte[8192];
@@ -653,7 +715,7 @@ public class FileBrowserActivity extends AppCompatActivity {
             if (directory) {
                 meta.setText(R.string.kaimux_files_folder);
             } else {
-                String size = Formatter.formatShortFileSize(FileBrowserActivity.this, file.length());
+                String size = IdFormat.bytes(file.length());
                 String date = mDate.format(new Date(file.lastModified()));
                 meta.setText(getString(R.string.kaimux_files_size, size, date));
             }

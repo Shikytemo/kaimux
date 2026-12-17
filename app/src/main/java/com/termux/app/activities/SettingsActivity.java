@@ -33,7 +33,9 @@ public class SettingsActivity extends AppCompatActivity {
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
 
         setContentView(R.layout.activity_settings);
-        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        // Paint status/nav bars from the resolved surface so light theme
+        // gets dark icons instead of white-on-light.
+        com.termux.app.home.KaimuxSystemBars.apply(this);
         if (savedInstanceState == null) {
             getSupportFragmentManager()
                 .beginTransaction()
@@ -144,7 +146,16 @@ public class SettingsActivity extends AppCompatActivity {
             androidx.preference.ListPreference themePreference =
                 findPreference("kaimux_theme_mode");
             if (themePreference != null) {
-                themePreference.setValue(NightMode.getAppNightMode().getName());
+                // Stale night-mode values (unknown alias from an older build or
+                // a hand-edited properties file) resolve to Sistem at startup
+                // but stayed in the file forever, and re-picking Sistem was a
+                // no-op that never cleaned them. Rewrite the resolved value.
+                String resolvedTheme = NightMode.getAppNightMode().getName();
+                String rawTheme = readNightModeProperty();
+                if (rawTheme != null && !rawTheme.equals(resolvedTheme)) {
+                    writeNightModeProperty(resolvedTheme);
+                }
+                themePreference.setValue(resolvedTheme);
                 themePreference.setSummaryProvider(
                     androidx.preference.ListPreference.SimpleSummaryProvider.getInstance());
                 themePreference.setOnPreferenceChangeListener((preference, newValue) -> {
@@ -161,9 +172,24 @@ public class SettingsActivity extends AppCompatActivity {
             androidx.preference.ListPreference fontPreference =
                 findPreference("kaimux_terminal_font");
             if (fontPreference != null) {
-                fontPreference.setValue(context
+                // Unknown stored font (removed in a newer build) left the row
+                // with a blank summary and no selection. Prune to system.
+                String storedFont = context
                     .getSharedPreferences("kaimux_music", Context.MODE_PRIVATE)
-                    .getString("terminal_font", "system"));
+                    .getString("terminal_font", "system");
+                boolean knownFont = false;
+                if (storedFont != null && fontPreference.getEntryValues() != null) {
+                    for (CharSequence value : fontPreference.getEntryValues()) {
+                        if (storedFont.equals(String.valueOf(value))) knownFont = true;
+                    }
+                }
+                if (!knownFont) {
+                    storedFont = "system";
+                    context.getSharedPreferences("kaimux_music", Context.MODE_PRIVATE)
+                        .edit().putString("terminal_font", storedFont).apply();
+                    applyTerminalFont(context, storedFont);
+                }
+                fontPreference.setValue(storedFont);
                 fontPreference.setSummaryProvider(
                     androidx.preference.ListPreference.SimpleSummaryProvider.getInstance());
                 fontPreference.setOnPreferenceChangeListener((preference, newValue) -> {
@@ -194,7 +220,7 @@ public class SettingsActivity extends AppCompatActivity {
                     String version = context.getPackageManager()
                         .getPackageInfo(context.getPackageName(), 0).versionName;
                     versionPreference.setSummary("Kaimux " + version
-                        + " · by Kaii (Shikytemo)");
+                        + " · oleh Kaii (Shikytemo)");
                 } catch (Exception ignored) {
                 }
             }
@@ -222,6 +248,25 @@ public class SettingsActivity extends AppCompatActivity {
                 } catch (Exception ignored) {
                 }
             }).start();
+        }
+
+        /** Raw night-mode value from termux.properties, or null if unset. */
+        private String readNightModeProperty() {
+            try {
+                java.io.File file = new java.io.File(
+                    TermuxConstants.TERMUX_PROPERTIES_PRIMARY_FILE_PATH);
+                if (!file.exists()) return null;
+                for (String line : java.nio.file.Files.readAllLines(file.toPath())) {
+                    String trimmed = line.trim();
+                    if (trimmed.startsWith("night-mode")) {
+                        int eq = trimmed.indexOf('=');
+                        return eq >= 0 ? trimmed.substring(eq + 1).trim().toLowerCase()
+                            : trimmed;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            return null;
         }
 
         /** Persist night-mode in termux.properties, where startup reads it. */
@@ -258,10 +303,10 @@ public class SettingsActivity extends AppCompatActivity {
                     new Thread() {
                         @Override
                         public void run() {
-                            String title = "About";
+                            String title = "Tentang";
 
                             StringBuilder aboutString = new StringBuilder();
-                            aboutString.append("Kaimux by Kaii (Shikytemo)\n")
+                            aboutString.append("Kaimux oleh Kaii (Shikytemo)\n")
                                 .append("https://github.com/Shikytemo/kaimux\n\n");
                             aboutString.append(TermuxUtils.getAppInfoMarkdownString(context, TermuxUtils.AppInfoMode.TERMUX_AND_PLUGIN_PACKAGES));
                             aboutString.append("\n\n").append(AndroidUtils.getDeviceInfoMarkdownString(context, true));

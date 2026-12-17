@@ -76,7 +76,8 @@
     <EditText
         android:id="@+id/github_search"
         android:layout_width="match_parent"
-        android:layout_height="44dp"
+        android:layout_height="48dp"
+        android:contentDescription="@string/kaimux_github_search"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:background="@drawable/bg_glass_input"
@@ -84,7 +85,7 @@
         android:hint="@string/kaimux_github_search"
         android:imeOptions="actionSearch"
         android:importantForAutofill="no"
-        android:inputType="text"
+        android:inputType="text|textNoSuggestions"
         android:maxLines="1"
         android:paddingStart="14dp"
         android:paddingEnd="14dp"
@@ -102,7 +103,7 @@
         android:fontFamily="monospace"
         android:text="@string/kaimux_github_token_hint"
         android:textColor="?attr/colorOnSurfaceVariant"
-        android:textSize="10sp" />
+        android:textSize="11sp" />
 
     <FrameLayout
         android:layout_width="match_parent"

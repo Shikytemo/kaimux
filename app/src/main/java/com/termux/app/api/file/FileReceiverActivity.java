@@ -34,7 +34,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.regex.Pattern;
+import android.widget.Toast;
 
 public class FileReceiverActivity extends AppCompatActivity {
 
@@ -49,8 +51,9 @@ public class FileReceiverActivity extends AppCompatActivity {
      * when showing the error dialog.
      */
     boolean mFinishOnDismissNameDialog = true;
+    private boolean mHandled;
 
-    private static final String API_TAG = TermuxConstants.TERMUX_APP_NAME + "FileReceiver";
+    private static final String API_TAG = TermuxConstants.TERMUX_APP_NAME + " — terima file";
 
     private static final String LOG_TAG = "FileReceiverActivity";
 
@@ -61,9 +64,34 @@ public class FileReceiverActivity extends AppCompatActivity {
             || Pattern.matches("magnet:\\?xt=urn:btih:.*?", sharedText);
     }
 
+    static String sanitizeFileName(String name) {
+        if (name == null) return null;
+        String base = name.replace('\\', '/');
+        base = base.substring(base.lastIndexOf('/') + 1);
+        base = base.replaceAll("[\\p{Cc}\\p{Cf}]", "").trim();
+        while (base.startsWith(".")) base = base.substring(1).trim();
+        if (base.length() > 120) base = base.substring(0, 120).trim();
+        return base.isEmpty() ? null : base;
+    }
+
+    static File uniqueFile(File dir, String name) {
+        File f = new File(dir, name);
+        if (!f.exists()) return f;
+        int dot = name.lastIndexOf('.');
+        String stem = dot > 0 ? name.substring(0, dot) : name;
+        String ext = dot > 0 ? name.substring(dot) : "";
+        for (int i = 1; i < 1000; i++) {
+            f = new File(dir, stem + " (" + i + ")" + ext);
+            if (!f.exists()) return f;
+        }
+        return f;
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (mHandled) return;
+        mHandled = true;
 
         final Intent intent = getIntent();
         final String action = intent.getAction();
@@ -74,29 +102,52 @@ public class FileReceiverActivity extends AppCompatActivity {
 
         final String sharedTitle = IntentUtils.getStringExtraIfSet(intent, Intent.EXTRA_TITLE, null);
 
-        if (Intent.ACTION_SEND.equals(action) && type != null) {
+        if (Intent.ACTION_SEND_MULTIPLE.equals(action) && type != null) {
+            ArrayList<Uri> uris = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (uris == null || uris.isEmpty()) {
+                showErrorDialogAndQuit("Tidak ada file yang dibagikan, jadi tidak ada yang bisa disimpan.");
+                return;
+            }
+            int saved = 0;
+            for (Uri uri : uris) {
+                try {
+                    String name = null;
+                    try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                        if (c != null && c.moveToFirst()) {
+                            int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                            if (idx >= 0) name = c.getString(idx);
+                        }
+                    }
+                    if (name == null) name = UriUtils.getUriFileBasename(uri, true);
+                    InputStream in = getContentResolver().openInputStream(uri);
+                    if (in != null && saveStreamQuiet(in, name) != null) saved++;
+                } catch (Exception ignored) { }
+            }
+            Toast.makeText(this, saved + " file disimpan di ~/downloads/", Toast.LENGTH_LONG).show();
+            finish();
+        } else if (Intent.ACTION_SEND.equals(action) && type != null) {
             final String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
             final Uri sharedUri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
 
             if (sharedUri != null) {
                 handleContentUri(sharedUri, sharedTitle);
             } else if (sharedText != null) {
-                if (isSharedTextAnUrl(sharedText)) {
-                    handleUrlAndFinish(sharedText);
+                if (isSharedTextAnUrl(sharedText.trim())) {
+                    handleUrlAndFinish(sharedText.trim());
                 } else {
                     String subject = IntentUtils.getStringExtraIfSet(intent, Intent.EXTRA_SUBJECT, null);
                     if (subject == null) subject = sharedTitle;
-                    if (subject != null) subject += ".txt";
+                    if (subject != null && !subject.toLowerCase().endsWith(".txt")) subject += ".txt";
                     promptNameAndSave(new ByteArrayInputStream(sharedText.getBytes(StandardCharsets.UTF_8)), subject);
                 }
             } else {
-                showErrorDialogAndQuit("Send action without content - nothing to save.");
+                showErrorDialogAndQuit("Tidak ada isi yang dibagikan, jadi tidak ada yang bisa disimpan.");
             }
         } else {
             Uri dataUri = intent.getData();
 
             if (dataUri == null) {
-                showErrorDialogAndQuit("Data uri not passed.");
+                showErrorDialogAndQuit("Alamat data tidak dikirim.");
                 return;
             }
 
@@ -108,7 +159,7 @@ public class FileReceiverActivity extends AppCompatActivity {
                 // Get full path including fragment (anything after last "#")
                 String path = UriUtils.getUriFilePathWithFragment(dataUri);
                 if (DataUtils.isNullOrEmpty(path)) {
-                    showErrorDialogAndQuit("File path from data uri is null, empty or invalid.");
+                    showErrorDialogAndQuit("Path file dari alamat data kosong atau tidak valid.");
                     return;
                 }
 
@@ -117,10 +168,10 @@ public class FileReceiverActivity extends AppCompatActivity {
                     FileInputStream in = new FileInputStream(file);
                     promptNameAndSave(in, file.getName());
                 } catch (FileNotFoundException e) {
-                    showErrorDialogAndQuit("Cannot open file: " + e.getMessage() + ".");
+                    showErrorDialogAndQuit("Tidak bisa membuka file: " + e.getMessage() + ".");
                 }
             } else {
-                showErrorDialogAndQuit("Unable to receive any file or URL.");
+                showErrorDialogAndQuit("Tidak bisa menerima file atau URL ini.");
             }
         }
     }
@@ -154,7 +205,7 @@ public class FileReceiverActivity extends AppCompatActivity {
             InputStream in = getContentResolver().openInputStream(uri);
             promptNameAndSave(in, attachmentFileName);
         } catch (Exception e) {
-            showErrorDialogAndQuit("Unable to handle shared content:\n\n" + e.getMessage());
+            showErrorDialogAndQuit("Tidak bisa menangani isi yang dibagikan:\n\n" + e.getMessage());
             Logger.logStackTraceWithMessage(LOG_TAG, "handleContentUri(uri=" + uri + ") failed", e);
         }
     }
@@ -167,8 +218,8 @@ public class FileReceiverActivity extends AppCompatActivity {
 
                 final File editorProgramFile = new File(EDITOR_PROGRAM);
                 if (!editorProgramFile.isFile()) {
-                    showErrorDialogAndQuit("The following file does not exist:\n$HOME/bin/termux-file-editor\n\n"
-                        + "Create this file as a script or a symlink - it will be called with the received file as only argument.");
+                    showErrorDialogAndQuit("File ini belum ada:\n$HOME/bin/termux-file-editor\n\n"
+                        + "Buat file ini sebagai script atau symlink. File itu akan dipanggil dengan file yang diterima sebagai satu-satunya argumen.");
                     return;
                 }
 
@@ -193,46 +244,45 @@ public class FileReceiverActivity extends AppCompatActivity {
                 startService(executeIntent);
                 finish();
             },
-            android.R.string.cancel, text -> finish(), dialog -> {
+            R.string.kaimux_cancel, text -> finish(), dialog -> {
                 if (mFinishOnDismissNameDialog) finish();
             });
     }
 
-    public File saveStreamWithName(InputStream in, String attachmentFileName) {
+    File saveStreamQuiet(InputStream in, String attachmentFileName) {
+        String safe = sanitizeFileName(attachmentFileName);
+        if (safe == null) return null;
         File receiveDir = new File(TERMUX_RECEIVEDIR);
-
-        if (DataUtils.isNullOrEmpty(attachmentFileName)) {
-            showErrorDialogAndQuit("File name cannot be null or empty");
-            return null;
-        }
-
-        if (!receiveDir.isDirectory() && !receiveDir.mkdirs()) {
-            showErrorDialogAndQuit("Cannot create directory: " + receiveDir.getAbsolutePath());
-            return null;
-        }
-
-        try {
-            final File outFile = new File(receiveDir, attachmentFileName);
-            try (FileOutputStream f = new FileOutputStream(outFile)) {
-                byte[] buffer = new byte[4096];
-                int readBytes;
-                while ((readBytes = in.read(buffer)) > 0) {
-                    f.write(buffer, 0, readBytes);
-                }
-            }
+        if (!receiveDir.isDirectory() && !receiveDir.mkdirs()) return null;
+        File outFile = uniqueFile(receiveDir, safe);
+        try (InputStream input = in; FileOutputStream f = new FileOutputStream(outFile)) {
+            byte[] buffer = new byte[8192];
+            int readBytes;
+            while ((readBytes = input.read(buffer)) > 0) f.write(buffer, 0, readBytes);
             return outFile;
         } catch (IOException e) {
-            showErrorDialogAndQuit("Error saving file:\n\n" + e);
+            //noinspection ResultOfMethodCallIgnored
+            outFile.delete();
             Logger.logStackTraceWithMessage(LOG_TAG, "Error saving file", e);
             return null;
         }
     }
 
+    public File saveStreamWithName(InputStream in, String attachmentFileName) {
+        if (sanitizeFileName(attachmentFileName) == null) {
+            showErrorDialogAndQuit("Nama file tidak boleh kosong.");
+            return null;
+        }
+        File outFile = saveStreamQuiet(in, attachmentFileName);
+        if (outFile == null) showErrorDialogAndQuit("Gagal menyimpan file. Cek ruang penyimpanan, lalu bagikan lagi.");
+        return outFile;
+    }
+
     void handleUrlAndFinish(final String url) {
         final File urlOpenerProgramFile = new File(URL_OPENER_PROGRAM);
         if (!urlOpenerProgramFile.isFile()) {
-            showErrorDialogAndQuit("The following file does not exist:\n$HOME/bin/termux-url-opener\n\n"
-                + "Create this file as a script or a symlink - it will be called with the shared URL as the first argument.");
+            showErrorDialogAndQuit("File ini belum ada:\n$HOME/bin/termux-url-opener\n\n"
+                + "Buat file ini sebagai script atau symlink. File itu akan dipanggil dengan URL yang dibagikan sebagai argumen pertama.");
             return;
         }
 

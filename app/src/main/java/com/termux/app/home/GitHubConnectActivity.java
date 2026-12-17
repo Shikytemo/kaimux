@@ -40,6 +40,7 @@ public class GitHubConnectActivity extends AppCompatActivity {
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
         MaterialToolbar toolbar = findViewById(R.id.github_connect_toolbar);
+        toolbar.setNavigationContentDescription(R.string.kaimux_back);
         toolbar.setNavigationOnClickListener(v -> finish());
 
         mTokenInput = findViewById(R.id.github_token_input);
@@ -51,7 +52,9 @@ public class GitHubConnectActivity extends AppCompatActivity {
         findViewById(R.id.github_create_token).setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(TOKEN_URL)));
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                android.widget.Toast.makeText(this, R.string.kaimux_github_no_browser, android.widget.Toast.LENGTH_LONG).show();
+            }
         });
 
         mTokenInput.setOnEditorActionListener((v, actionId, event) -> {
@@ -76,10 +79,11 @@ public class GitHubConnectActivity extends AppCompatActivity {
             public void onSuccess(Object result) {
                 if (!(result instanceof JSONObject)) {
                     setBusy(false);
-                    showError(getString(R.string.kaimux_github_connect_failed, "Unexpected response"));
+                    showError(getString(R.string.kaimux_github_connect_failed, getString(R.string.kaimux_github_unexpected)));
                     return;
                 }
                 String exportError = GitHubAuth.save(GitHubConnectActivity.this, token, (JSONObject) result);
+                mTokenInput.setText("");
                 setBusy(false);
                 if (exportError != null) {
                     Toast.makeText(GitHubConnectActivity.this, exportError, Toast.LENGTH_LONG).show();

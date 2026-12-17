@@ -85,4 +85,10 @@
         <item name="android:windowIsTranslucent">true</item>
     </style>
 
+    <!-- Launcher splash: brand green before Home draws. API 31+ adds the
+         system splash icon in values-v31. -->
+    <style name="Theme.Kaimux.Splash" parent="Theme.TermuxApp.DayNight.NoActionBar">
+        <item name="android:windowBackground">@drawable/bg_splash</item>
+    </style>
+
 </resources>

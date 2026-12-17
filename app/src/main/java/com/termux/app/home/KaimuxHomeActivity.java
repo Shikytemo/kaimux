@@ -1,5 +1,7 @@
 package com.termux.app.home;
 
+import android.annotation.SuppressLint;
+
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -64,6 +66,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private LinearLayout mSessionRows;
     private LinearLayout mRecentRows;
     private TextView mRecentEmpty;
+    private TextView mTileMusicBody;
     private MaterialButton mOpenTerminal;
     private MaterialButton mGitHubConnect;
     private MaterialButton mGitHubRepos;
@@ -71,9 +74,15 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private MaterialButton mWallpaperReset;
     private KaimuxBottomNav mBottomNav;
 
+    private long mLastStatusRefreshMs;
+    private int mStatusGeneration;
+
     private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            // ACTION_BATTERY_CHANGED fires often; status rows do not need
+            // rebuilding more than once every few seconds.
+            if (System.currentTimeMillis() - mLastStatusRefreshMs < 5000) return;
             refreshStatus();
         }
     };
@@ -85,6 +94,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 getContentResolver().takePersistableUriPermission(uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Exception ignored) {}
+            String previous = homePrefs().getString(PREF_WALLPAPER, null);
+            if (previous != null && !previous.equals(uri.toString()))
+                releaseWallpaperPermission(previous);
             homePrefs().edit().putString(PREF_WALLPAPER, uri.toString()).apply();
             loadWallpaper();
         });
@@ -112,6 +124,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mSessionRows = findViewById(R.id.home_session_rows);
         mRecentRows = findViewById(R.id.home_recent_rows);
         mRecentEmpty = findViewById(R.id.home_recent_empty);
+        mTileMusicBody = findViewById(R.id.home_tile_music_body);
         mOpenTerminal = findViewById(R.id.home_open_terminal);
         mGitHubConnect = findViewById(R.id.home_github_connect);
         mGitHubRepos = findViewById(R.id.home_github_repos);
@@ -125,6 +138,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mOpenTerminal.setOnClickListener(v -> openTerminal());
         findViewById(R.id.home_ai).setOnClickListener(v ->
             startActivity(new android.content.Intent(this, AiActivity.class)));
+        findViewById(R.id.home_tile_music).setOnClickListener(v -> openMusic());
+        findViewById(R.id.home_tile_ai).setOnClickListener(v ->
+            startActivity(new Intent(this, AiActivity.class)));
         findViewById(R.id.home_files_open).setOnClickListener(v -> openFiles());
         findViewById(R.id.home_github_connect).setOnClickListener(v -> openGitHub());
         findViewById(R.id.home_github_repos).setOnClickListener(v -> openGitHub());
@@ -134,7 +150,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         findViewById(R.id.home_wallpaper_pick).setOnClickListener(v ->
             mWallpaperPicker.launch(new String[]{"image/*"}));
         mWallpaperReset.setOnClickListener(v -> {
+            String previous = homePrefs().getString(PREF_WALLPAPER, null);
             homePrefs().edit().remove(PREF_WALLPAPER).apply();
+            if (previous != null) releaseWallpaperPermission(previous);
             loadWallpaper();
         });
         mGitHubHint.setOnClickListener(v -> copyGitHubTokenPath());
@@ -142,8 +160,32 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
         mBottomNav.setActive(R.id.nav_home);
 
+        maybeShowOnboarding();
+        handleOpenExtra(getIntent());
         loadWallpaper();
         refreshUpdateSummary();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOpenExtra(intent);
+    }
+
+    /** App shortcut / widget entry: kaimux_open=music|ai|settings|files. */
+    private void handleOpenExtra(Intent intent) {
+        if (intent == null) return;
+        String open = intent.getStringExtra("kaimux_open");
+        if (open == null) return;
+        intent.removeExtra("kaimux_open");
+        switch (open) {
+            case "music": openMusic(); break;
+            case "ai": startActivity(new Intent(this, AiActivity.class)); break;
+            case "settings": startActivity(new Intent(this, SettingsActivity.class)); break;
+            case "files": openFiles(); break;
+            default: break;
+        }
     }
 
     @Override
@@ -169,15 +211,41 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         // Shell manager may bind after Home resumes; refresh once more.
         if (mSessionRows != null) mSessionRows.postDelayed(this::refreshSessions, 800);
         refreshRecentFiles();
+        refreshMusicTile();
         refreshGitHub();
         refreshStatus();
         new Thread(() -> GitHubAuth.syncTerminalToken(getApplicationContext()),
             "kaimux-token-sync").start();
     }
 
+    @SuppressLint("MissingSuperCall") // intentional: custom back handling
     @Override
     public void onBackPressed() {
         moveTaskToBack(true);
+    }
+
+    /**
+     * First-run gate: a fresh install sees the welcome once. Anyone with a
+     * sign of prior use (nickname, wallpaper, GitHub link, installed
+     * bootstrap) is an existing user and never sees it.
+     */
+    private void maybeShowOnboarding() {
+        if (homePrefs().getBoolean(OnboardingActivity.PREF_ONBOARDING_DONE, false)) return;
+        String name = MusicProviders.profileName(this);
+        boolean existingUser = !name.isEmpty()
+            || homePrefs().contains(PREF_WALLPAPER)
+            || GitHubAuth.isConnected(this)
+            || !getSharedPreferences("kaimux_music", MODE_PRIVATE).getAll().isEmpty()
+            || !getSharedPreferences("kaimux_editor", MODE_PRIVATE).getAll().isEmpty()
+            || !getSharedPreferences("kaimux_github", MODE_PRIVATE).getAll().isEmpty()
+            || new File(TermuxConstants.TERMUX_HOME_DIR_PATH).isDirectory()
+            || new File(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH).isDirectory();
+        if (existingUser) {
+            homePrefs().edit()
+                .putBoolean(OnboardingActivity.PREF_ONBOARDING_DONE, true).apply();
+            return;
+        }
+        startActivity(new Intent(this, OnboardingActivity.class));
     }
 
     private void refreshGreeting() {
@@ -188,9 +256,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             : hour < 12 ? R.string.kaimux_music_greeting_morning
             : hour < 18 ? R.string.kaimux_music_greeting_afternoon
             : R.string.kaimux_music_greeting_evening;
-        String name = MusicProviders.prefs(this).getString("profile_name", "Kaii");
+        String name = MusicProviders.profileName(this);
         String text = getString(base);
-        if (name != null && !name.trim().isEmpty()) text = text + ", " + name.trim();
+        if (!name.isEmpty()) text = text + ", " + name;
         greeting.setText(text);
     }
 
@@ -200,6 +268,24 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
     private void openMusic() {
         startActivity(new Intent(this, MusicActivity.class));
+    }
+
+    /**
+     * Music tile body: the real last-played track from play history, or the
+     * honest catalog line when nothing has been played yet. No invented data.
+     */
+    private void refreshMusicTile() {
+        if (mTileMusicBody == null) return;
+        List<Track> history = MusicHistory.all(this);
+        if (history.isEmpty()) {
+            mTileMusicBody.setText(R.string.kaimux_tile_music_empty);
+            return;
+        }
+        Track last = history.get(0);
+        String label = last.displayTitle();
+        String artist = last.displayArtist();
+        if (!artist.isEmpty()) label = label + " — " + artist;
+        mTileMusicBody.setText(getString(R.string.kaimux_tile_music_last, label));
     }
 
     private void openFiles() {
@@ -239,7 +325,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         }
 
         mSessionsTitle.setText(getResources().getQuantityString(
-            R.plurals.kaimux_sessions_running, sessions.size(), sessions.size()));
+            R.plurals.kaimux_sessions_running, sessions.size(), IdFormat.number(sessions.size())));
         mOpenTerminal.setText(R.string.kaimux_sessions_resume);
         for (int i = 0; i < sessions.size(); i++) {
             String title = null;
@@ -259,6 +345,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             row.setPadding(0, pad, 0, pad);
             row.setClickable(true);
             row.setFocusable(true);
+            row.setMinHeight((int) (48 * getResources().getDisplayMetrics().density));
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setContentDescription(title.trim());
             row.setOnClickListener(v -> openTerminal());
             mSessionRows.addView(row);
         }
@@ -285,7 +374,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                     row.setTextColor(resolveThemeColor(
                         com.google.android.material.R.attr.colorOnSurface));
                     row.setTextSize(13);
-                    row.setMaxLines(2);
+                    row.setMaxLines(3);
+                    row.setMinHeight((int) (48 * getResources().getDisplayMetrics().density));
+                    row.setContentDescription(file.getName() + ", " + rel);
                     row.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     int pad = (int) (9 * getResources().getDisplayMetrics().density);
                     row.setPadding(0, pad, 0, pad);
@@ -346,8 +437,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         int repos = GitHubAuth.getPublicRepos(this);
         int followers = GitHubAuth.getFollowers(this);
         String summary = getString(R.string.kaimux_github_summary,
-            getResources().getQuantityString(R.plurals.kaimux_github_repo_count, repos, repos),
-            getResources().getQuantityString(R.plurals.kaimux_github_follower_count, followers, followers));
+            getResources().getQuantityString(R.plurals.kaimux_github_repo_count, repos, IdFormat.number(repos)),
+            getResources().getQuantityString(R.plurals.kaimux_github_follower_count, followers, IdFormat.number(followers)));
         mGitHubChip.setText(R.string.kaimux_github_linked);
         mGitHubBody.setText(getString(R.string.kaimux_github_connected, login) + "\n" + summary
             + "\n" + getString(R.string.kaimux_github_terminal_ready));
@@ -365,8 +456,21 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
     private void refreshStatus() {
         if (mStatusRows == null) return;
+        mLastStatusRefreshMs = System.currentTimeMillis();
+        final int generation = ++mStatusGeneration;
+        // Snapshot reads StatFs/ActivityManager/network; keep it off the
+        // main thread so cold start and resume stay responsive.
+        new Thread(() -> {
+            List<DeviceStatus.Item> items = DeviceStatus.snapshot(this);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || generation != mStatusGeneration) return;
+                renderStatus(items);
+            });
+        }, "kaimux-status").start();
+    }
+
+    private void renderStatus(List<DeviceStatus.Item> items) {
         mStatusRows.removeAllViews();
-        List<DeviceStatus.Item> items = DeviceStatus.snapshot(this);
         int primary = resolveThemeColor(com.google.android.material.R.attr.colorPrimary);
         int error = resolveThemeColor(com.google.android.material.R.attr.colorError);
 
@@ -390,7 +494,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             if (background != null) {
                 boolean offline = false;
                 for (DeviceStatus.Item item : items) {
-                    if ("Network".equals(item.label) && item.value.contains("offline"))
+                    if (getString(R.string.kaimux_status_network).equals(item.label) && item.value.contains("offline"))
                         offline = true;
                 }
                 background.setTint(offline ? error : primary);
@@ -423,7 +527,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                     MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(KaimuxHomeActivity.this)
                         .setTitle(R.string.kaimux_update_title)
                         .setMessage(getString(R.string.kaimux_update_available, latestTag))
-                        .setNegativeButton(android.R.string.cancel, null);
+                        .setNegativeButton(R.string.kaimux_cancel, null);
                     if (releaseUrl != null && !releaseUrl.isEmpty()) {
                         builder.setPositiveButton(R.string.kaimux_update_open,
                             (dialog, which) -> openUrl(releaseUrl));
@@ -456,7 +560,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         if (value == null || value.isEmpty()) {
             mWallpaper.setImageDrawable(null);
             mWallpaper.setVisibility(View.INVISIBLE);
-            mScrim.setAlpha(0f);
+            mScrim.setVisibility(View.GONE);
             mWallpaperReset.setEnabled(false);
             return;
         }
@@ -470,17 +574,26 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 if (!requested.equals(homePrefs().getString(PREF_WALLPAPER, null))) return;
                 if (bitmap == null) {
                     homePrefs().edit().remove(PREF_WALLPAPER).apply();
+                    releaseWallpaperPermission(requested);
                     mWallpaper.setImageDrawable(null);
                     mWallpaper.setVisibility(View.INVISIBLE);
-                    mScrim.setAlpha(0f);
+                    mScrim.setVisibility(View.GONE);
+                    mWallpaperReset.setEnabled(false);
                     Toast.makeText(this, R.string.kaimux_wallpaper_failed, Toast.LENGTH_SHORT).show();
                     return;
                 }
                 mWallpaper.setImageBitmap(bitmap);
                 mWallpaper.setVisibility(View.VISIBLE);
-                mScrim.setAlpha(1f);
+                mScrim.setVisibility(View.VISIBLE);
             });
         }, "kaimux-wallpaper").start();
+    }
+
+    private void releaseWallpaperPermission(String value) {
+        try {
+            getContentResolver().releasePersistableUriPermission(Uri.parse(value),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {}
     }
 
     private Bitmap decodeWallpaper(Uri uri) {

@@ -17,16 +17,39 @@ public class Track implements Serializable {
     public long durationMs;
     public String provider = "local";
     public String artUrl = "";
+    /** Why this track was recommended; empty when there is no honest reason. */
+    public String reason = "";
 
     public Track() {}
 
     public String displayTitle() {
-        return title == null || title.trim().isEmpty() ? "Untitled" : title;
+        String value = clean(title, 80);
+        return value.isEmpty() ? "Untitled" : value;
+    }
+
+    /** Provider/restored metadata can carry newlines, control chars, or
+     *  overlong text that breaks cards and the home tile: one clean line. */
+    static String clean(String raw, int cap) {
+        if (raw == null) return "";
+        StringBuilder out = new StringBuilder();
+        boolean space = false;
+        for (int i = 0; i < raw.length() && out.length() < cap; i++) {
+            char c = raw.charAt(i);
+            int type = Character.getType(c);
+            if (type == Character.CONTROL || type == Character.FORMAT) {
+                space = out.length() > 0;
+                continue;
+            }
+            if (Character.isWhitespace(c)) { space = out.length() > 0; continue; }
+            if (space) { out.append(' '); space = false; }
+            out.append(c);
+        }
+        return out.toString().trim();
     }
 
     public String displayArtist() {
         if (artist == null) return "";
-        String value = artist.trim();
+        String value = clean(artist, 60);
         if (value.isEmpty() || "null".equalsIgnoreCase(value)
                 || "<unknown>".equalsIgnoreCase(value) || "unknown".equalsIgnoreCase(value))
             return "";
@@ -35,7 +58,7 @@ public class Track implements Serializable {
 
     public String displayAlbum() {
         if (album == null) return "";
-        String value = album.trim();
+        String value = clean(album, 60);
         if (value.isEmpty() || "null".equalsIgnoreCase(value)
                 || "<unknown>".equalsIgnoreCase(value)) return "";
         return value;

@@ -32,7 +32,7 @@ public final class UpdateChecker {
             @Override
             public void onSuccess(Object result) {
                 if (!(result instanceof JSONObject)) {
-                    callback.onError("Unexpected release response");
+                    callback.onError("respons rilis tidak terduga");
                     return;
                 }
                 JSONObject release = (JSONObject) result;

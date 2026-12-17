@@ -11,11 +11,11 @@ import android.view.Window;
  * The app applies night mode after the window is created, so the status bar
  * keeps the light-theme surface color unless it is painted again explicitly.
  */
-final class KaimuxSystemBars {
+public final class KaimuxSystemBars {
 
     private KaimuxSystemBars() {}
 
-    static void apply(Activity activity) {
+    public static void apply(Activity activity) {
         if (activity == null) return;
         Window window = activity.getWindow();
         int surface = resolve(activity, com.google.android.material.R.attr.colorSurface,

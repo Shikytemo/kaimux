@@ -55,13 +55,35 @@ public final class MusicFavorites {
         prefs(context).edit().putString(KEY, next.toString()).apply();
     }
 
+    /** Entries pruned by the last all() call (record no longer playable). */
+    public static int lastPrunedCount = 0;
+
+    /** A saved record is stale when it can never play again: no title/uri. */
+    public static boolean isPlayableRecord(JSONObject item) {
+        return item != null
+            && !item.optString("title").trim().isEmpty()
+            && !item.optString("uri").trim().isEmpty();
+    }
+
     public static List<Track> all(Context context) {
         List<Track> out = new ArrayList<>();
         JSONArray array = read(context);
+        JSONArray kept = new JSONArray();
+        int pruned = 0;
         for (int i = 0; i < array.length(); i++) {
             JSONObject item = array.optJSONObject(i);
-            if (item == null) continue;
+            if (!isPlayableRecord(item)) {
+                pruned++;
+                continue;
+            }
+            kept.put(item);
             out.add(fromRecord(item));
+        }
+        if (pruned > 0) {
+            lastPrunedCount = pruned;
+            prefs(context).edit().putString(KEY, kept.toString()).apply();
+        } else if (!out.isEmpty()) {
+            lastPrunedCount = 0;
         }
         return out;
     }

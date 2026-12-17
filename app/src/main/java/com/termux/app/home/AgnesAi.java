@@ -14,6 +14,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -56,13 +57,30 @@ public final class AgnesAi {
 
     public static String model(Context context) {
         String model = MusicProviders.value(prefs(context).getString(KEY_MODEL, "")).trim();
-        return model.isEmpty() ? DEFAULT_MODEL : model;
+        // Stale model ids with spaces/control chars can never resolve.
+        if (model.isEmpty() || model.length() > 80
+                || hasControl(model)) {
+            if (!model.isEmpty()) prefs(context).edit().remove(KEY_MODEL).apply();
+            return DEFAULT_MODEL;
+        }
+        return model;
     }
 
     public static String baseUrl(Context context) {
         String base = MusicProviders.value(prefs(context).getString(KEY_BASE_URL, "")).trim();
-        if (base.isEmpty()) base = DEFAULT_BASE_URL;
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        // Stale non-https/garbage base URL failed every AI call forever.
+        boolean valid = false;
+        try {
+            java.net.URL url = new java.net.URL(base);
+            valid = "https".equals(url.getProtocol()) && url.getHost() != null
+                && url.getHost().contains(".");
+        } catch (Exception ignored) {
+        }
+        if (!valid) {
+            if (!base.isEmpty()) prefs(context).edit().remove(KEY_BASE_URL).apply();
+            return DEFAULT_BASE_URL;
+        }
         return base;
     }
 
@@ -79,17 +97,40 @@ public final class AgnesAi {
     }
 
     public static boolean isConfigured(Context context) {
+        // Also prunes stale model/base-url prefs even before a key exists.
+        model(context);
+        baseUrl(context);
         return !apiKey(context).isEmpty();
     }
 
+    /**
+     * Stored tastes, pruned to lanes that still exist. Unknown ids from an
+     * older version (or case/space variants) are dropped and the cleaned
+     * set is written back, so card reasons only name real picked lanes.
+     * Canonical TASTE_IDS order keeps the reason text stable.
+     */
     public static Set<String> tastes(Context context) {
         Set<String> stored = prefs(context).getStringSet(KEY_TASTES, null);
-        return stored == null ? new HashSet<>() : new HashSet<>(stored);
+        if (stored == null) return new LinkedHashSet<>();
+        Set<String> clean = cleanTastes(stored);
+        if (!clean.equals(stored)) {
+            prefs(context).edit().putStringSet(KEY_TASTES, new HashSet<>(clean)).apply();
+        }
+        return clean;
+    }
+
+    static Set<String> cleanTastes(Set<String> tastes) {
+        Set<String> clean = new LinkedHashSet<>();
+        if (tastes == null) return clean;
+        for (String id : TASTE_IDS) {
+            if (tastes.contains(id)) clean.add(id);
+        }
+        return clean;
     }
 
     public static void saveTastes(Context context, Set<String> tastes) {
         prefs(context).edit()
-            .putStringSet(KEY_TASTES, new HashSet<>(tastes))
+            .putStringSet(KEY_TASTES, new HashSet<>(cleanTastes(tastes)))
             .remove(KEY_CACHE)
             .remove(KEY_CACHE_AT)
             .remove(KEY_CACHE_SIG)
@@ -214,17 +255,38 @@ public final class AgnesAi {
             + trackList(history, 5) + "|" + extra).hashCode() + "";
     }
 
+    private static void pruneSeedCache(SharedPreferences prefs) {
+        prefs.edit().remove(KEY_CACHE).remove(KEY_CACHE_AT).remove(KEY_CACHE_SIG).apply();
+    }
+
+    /**
+     * Cached seeds, cleaned like fresh ones. Expired, future-dated (clock
+     * skew or restored backup), signature-mismatched, or corrupt caches are
+     * pruned instead of lingering, so stale seeds cannot resurrect when the
+     * signature happens to match again. Blank/duplicate/overlong entries
+     * from an older version are dropped and the cleaned list written back.
+     */
     private static List<String> cachedSeeds(Context context, String signature) {
         SharedPreferences prefs = prefs(context);
-        long at = prefs.getLong(KEY_CACHE_AT, 0L);
-        if (System.currentTimeMillis() - at > CACHE_TTL_MS) return new ArrayList<>();
-        if (!signature.equals(prefs.getString(KEY_CACHE_SIG, ""))) return new ArrayList<>();
+        long age = System.currentTimeMillis() - prefs.getLong(KEY_CACHE_AT, 0L);
+        if (age < 0 || age > CACHE_TTL_MS
+                || !signature.equals(prefs.getString(KEY_CACHE_SIG, ""))) {
+            pruneSeedCache(prefs);
+            return new ArrayList<>();
+        }
         try {
             JSONArray array = new JSONArray(prefs.getString(KEY_CACHE, "[]"));
-            List<String> seeds = new ArrayList<>();
-            for (int i = 0; i < array.length(); i++) seeds.add(array.optString(i));
+            List<String> raw = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) raw.add(array.optString(i));
+            List<String> seeds = cleanSeeds(raw);
+            if (seeds.isEmpty()) {
+                pruneSeedCache(prefs);
+            } else if (seeds.size() != array.length()) {
+                prefs.edit().putString(KEY_CACHE, new JSONArray(seeds).toString()).apply();
+            }
             return seeds;
         } catch (Exception e) {
+            pruneSeedCache(prefs);
             return new ArrayList<>();
         }
     }
@@ -237,7 +299,23 @@ public final class AgnesAi {
             .apply();
     }
 
-    private static List<String> parseSeeds(String content) {
+    /** Seeds cleaned one way everywhere: trim, non-empty, <=60 chars,
+     *  case-insensitive dedupe, cap 8. Fresh AI seeds used to skip the
+     *  dedupe that cached seeds got. */
+    static List<String> cleanSeeds(List<String> raw) {
+        List<String> seeds = new ArrayList<>();
+        if (raw == null) return seeds;
+        Set<String> seen = new HashSet<>();
+        for (String item : raw) {
+            if (seeds.size() >= 8) break;
+            String seed = item == null ? "" : item.trim();
+            if (!seed.isEmpty() && seed.length() <= 60
+                    && seen.add(seed.toLowerCase())) seeds.add(seed);
+        }
+        return seeds;
+    }
+
+    static List<String> parseSeeds(String content) {
         List<String> seeds = new ArrayList<>();
         if (content == null) return seeds;
         int start = content.indexOf('[');
@@ -245,10 +323,9 @@ public final class AgnesAi {
         if (start < 0 || end <= start) return seeds;
         try {
             JSONArray array = new JSONArray(content.substring(start, end + 1));
-            for (int i = 0; i < array.length() && seeds.size() < 8; i++) {
-                String seed = array.optString(i).trim();
-                if (!seed.isEmpty() && seed.length() <= 60) seeds.add(seed);
-            }
+            List<String> raw = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) raw.add(array.optString(i));
+            seeds.addAll(cleanSeeds(raw));
         } catch (Exception ignored) {
         }
         return seeds;
@@ -343,5 +420,13 @@ public final class AgnesAi {
             }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
+    }
+
+    // String.chars() needs API 24; minSdk is 21.
+    private static boolean hasControl(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) <= 32) return true;
+        }
+        return false;
     }
 }

@@ -55,6 +55,8 @@ public class GitHubActivity extends AppCompatActivity {
     private final List<JSONObject> mAllRepos = new ArrayList<>();
     private final List<JSONObject> mVisibleRepos = new ArrayList<>();
     private RepoAdapter mAdapter;
+    private int mLoadGen;
+    private final android.os.Handler mMain = new android.os.Handler(android.os.Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -72,8 +74,10 @@ public class GitHubActivity extends AppCompatActivity {
         ((KaimuxBottomNav) findViewById(R.id.github_bottom_nav)).setActive(R.id.nav_github);
 
         MaterialToolbar toolbar = findViewById(R.id.github_toolbar);
+        toolbar.setNavigationContentDescription(R.string.kaimux_back);
         toolbar.setNavigationOnClickListener(v -> finish());
         toolbar.inflateMenu(R.menu.menu_kaimux_github);
+        KaimuxToolbarLabels.apply(toolbar);
         toolbar.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
             if (id == R.id.action_github_refresh) {
@@ -122,8 +126,32 @@ public class GitHubActivity extends AppCompatActivity {
             }
         });
 
+        if (savedInstanceState != null) {
+            String filter = savedInstanceState.getString("filter", "");
+            if (!filter.isEmpty()) {
+                mSearch.setText(filter);
+                mSearch.setSelection(filter.length());
+            }
+        }
         bindProfile();
         loadRepos();
+    }
+
+    @Override
+    protected void onSaveInstanceState(android.os.Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("filter",
+            mSearch == null || mSearch.getText() == null ? "" : mSearch.getText().toString());
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (mSearch != null && mSearch.getText() != null
+                && mSearch.getText().length() > 0) {
+            mSearch.setText("");
+        } else {
+            super.onBackPressed();
+        }
     }
 
     private void bindProfile() {
@@ -133,8 +161,8 @@ public class GitHubActivity extends AppCompatActivity {
         int repos = GitHubAuth.getPublicRepos(this);
         int followers = GitHubAuth.getFollowers(this);
         mStats.setText(getString(R.string.kaimux_github_summary,
-            getResources().getQuantityString(R.plurals.kaimux_github_repo_count, repos, repos),
-            getResources().getQuantityString(R.plurals.kaimux_github_follower_count, followers, followers)));
+            getResources().getQuantityString(R.plurals.kaimux_github_repo_count, repos, IdFormat.number(repos)),
+            getResources().getQuantityString(R.plurals.kaimux_github_follower_count, followers, IdFormat.number(followers))));
 
         String avatarUrl = GitHubAuth.getAvatarUrl(this);
         if (!TextUtils.isEmpty(avatarUrl)) loadAvatar(avatarUrl);
@@ -165,13 +193,29 @@ public class GitHubActivity extends AppCompatActivity {
     }
 
     private void loadRepos() {
+        final int gen = ++mLoadGen;
         mProgress.setVisibility(View.VISIBLE);
-        mEmpty.setVisibility(View.GONE);
+        mProgress.setContentDescription(getString(R.string.kaimux_github_loading));
         mList.setVisibility(View.INVISIBLE);
+        showEmpty(getString(R.string.kaimux_github_loading));
+        // Anti spinner abadi: copy lambat lalu timeout state.
+        mMain.postDelayed(() -> {
+            if (gen == mLoadGen && mProgress.getVisibility() == View.VISIBLE)
+                showEmpty(getString(R.string.kaimux_github_loading_slow));
+        }, 20000L);
+        mMain.postDelayed(() -> {
+            if (gen == mLoadGen && mProgress.getVisibility() == View.VISIBLE) {
+                mLoadGen++;
+                mProgress.setVisibility(View.GONE);
+                showEmpty(getString(R.string.kaimux_github_loading_timeout));
+            }
+        }, 40000L);
         GitHubClient.getRepos(GitHubAuth.getToken(this), new GitHubClient.Callback() {
             @Override
             public void onSuccess(Object result) {
+                if (gen != mLoadGen) return;
                 mProgress.setVisibility(View.GONE);
+                mEmpty.setVisibility(View.GONE);
                 mList.setVisibility(View.VISIBLE);
                 mAllRepos.clear();
                 if (result instanceof JSONArray) {
@@ -186,6 +230,7 @@ public class GitHubActivity extends AppCompatActivity {
 
             @Override
             public void onError(String message) {
+                if (gen != mLoadGen) return;
                 mProgress.setVisibility(View.GONE);
                 mList.setVisibility(View.INVISIBLE);
                 showEmpty(getString(R.string.kaimux_github_load_error, message));
@@ -221,6 +266,7 @@ public class GitHubActivity extends AppCompatActivity {
     }
 
     private void showEmpty(String message) {
+        mEmpty.setOnClickListener(v -> loadRepos());
         mEmptyText.setText(message);
         mEmpty.setVisibility(View.VISIBLE);
         mList.setVisibility(View.INVISIBLE);
@@ -260,7 +306,7 @@ public class GitHubActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
             .setTitle(R.string.kaimux_github_disconnect)
             .setMessage(R.string.kaimux_github_disconnect_confirm)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(R.string.kaimux_cancel, null)
             .setPositiveButton(R.string.kaimux_github_disconnect, (dialog, which) -> {
                 GitHubAuth.disconnect(this);
                 Toast.makeText(this, R.string.kaimux_github_disconnected, Toast.LENGTH_SHORT).show();
@@ -271,10 +317,17 @@ public class GitHubActivity extends AppCompatActivity {
 
     private void openUrl(String url) {
         if (TextUtils.isEmpty(url)) return;
+        Uri uri = Uri.parse(url.trim());
+        String host = uri.getHost();
+        if (!"https".equals(uri.getScheme()) || host == null
+                || !(host.equals("github.com") || host.endsWith(".github.com"))) {
+            Toast.makeText(this, R.string.kaimux_github_link_invalid, Toast.LENGTH_LONG).show();
+            return;
+        }
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (Exception e) {
-            Toast.makeText(this, url, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.kaimux_github_no_browser, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -310,13 +363,12 @@ public class GitHubActivity extends AppCompatActivity {
             }
 
             int starCount = repo.optInt("stargazers_count", 0);
-            stars.setText(getString(R.string.kaimux_github_stars, starCount));
+            stars.setText(getString(R.string.kaimux_github_stars, String.valueOf(IdFormat.number(starCount))));
 
             String language = repo.optString("language", "");
             if ("null".equals(language)) language = "";
             if (language.isEmpty()) language = "code";
-            String updated = repo.optString("updated_at", "");
-            if (updated.length() > 10) updated = updated.substring(0, 10);
+            String updated = IdFormat.dateOnlyIso(repo.optString("updated_at", ""));
             meta.setText(getString(R.string.kaimux_github_meta, language, updated));
 
             return view;

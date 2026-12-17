@@ -4,12 +4,14 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.PersistableBundle;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -108,9 +110,16 @@ public class ShareUtils {
         ClipboardManager clipboardManager = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
         if (clipboardManager == null) return;
 
-        clipboardManager.setPrimaryClip(ClipData.newPlainText(clipDataLabel,
+        ClipData clip = ClipData.newPlainText(clipDataLabel,
             DataUtils.getTruncatedCommandOutput(text, DataUtils.TRANSACTION_SIZE_LIMIT_IN_BYTES,
-                true, false, false)));
+                true, false, false));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Terminal output can contain secrets: hide it from clipboard previews.
+            PersistableBundle extras = new PersistableBundle();
+            extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+            clip.getDescription().setExtras(extras);
+        }
+        clipboardManager.setPrimaryClip(clip);
 
         if (toastString != null && !toastString.isEmpty())
             Logger.showToast(context, toastString, true);

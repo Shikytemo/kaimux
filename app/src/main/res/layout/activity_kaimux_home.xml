@@ -78,7 +78,11 @@
                                 android:letterSpacing="-0.02"
                                 android:text="Kaimux"
                                 android:textColor="?attr/colorOnSurface"
-                                android:textSize="24sp" />
+                                android:textSize="24sp"
+                                android:maxLines="1"
+                                app:autoSizeTextType="uniform"
+                                app:autoSizeMinTextSize="14sp"
+                                app:autoSizeMaxTextSize="24sp" />
 
                             <TextView
                                 android:id="@+id/home_greeting"
@@ -92,12 +96,12 @@
 
                         <ImageButton
                             android:id="@+id/home_ai"
-                            android:layout_width="40dp"
-                            android:layout_height="40dp"
+                            android:layout_width="48dp"
+                            android:layout_height="48dp"
                             android:layout_marginEnd="6dp"
                             android:background="?attr/selectableItemBackgroundBorderless"
                             android:contentDescription="@string/kaimux_ai_title"
-                            android:padding="9dp"
+                            android:padding="13dp"
                             android:src="@drawable/ic_kaimux_sparkles"
                             android:tint="?attr/colorPrimary" />
 
@@ -138,7 +142,7 @@
                             android:letterSpacing="0.12"
                             android:text="@string/kaimux_sessions_eyebrow"
                             android:textColor="#B2F2CE"
-                            android:textSize="10sp" />
+                            android:textSize="11sp" />
 
                         <TextView
                             android:id="@+id/home_sessions_title"
@@ -168,6 +172,108 @@
                             app:icon="@drawable/ic_kaimux_prompt" />
                     </LinearLayout>
                 </com.termux.app.home.KaimuxGlassCard>
+
+                <!-- Differentiator tiles: Music carries the real last-played
+                     track, Agnes is not in the bottom nav at all. Neither
+                     tile repeats a plain bottom-nav destination. -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <com.termux.app.home.KaimuxGlassCard
+                        android:id="@+id/home_tile_music"
+                        android:contentDescription="@string/kaimux_tile_music_title"
+                        style="@style/Widget.Kaimux.GlassCard"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        app:contentPadding="14dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_kaimux_music_note"
+                                android:tint="?attr/colorPrimary" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/kaimux_tile_music_title"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:id="@+id/home_tile_music_body"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:ellipsize="end"
+                                android:maxLines="3"
+                                android:text="@string/kaimux_tile_music_empty"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+                    </com.termux.app.home.KaimuxGlassCard>
+
+                    <com.termux.app.home.KaimuxGlassCard
+                        android:id="@+id/home_tile_ai"
+                        android:contentDescription="@string/kaimux_tile_ai_title"
+                        style="@style/Widget.Kaimux.GlassCard"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        app:contentPadding="14dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_kaimux_sparkles"
+                                android:tint="?attr/colorPrimary" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="@string/kaimux_tile_ai_title"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="3dp"
+                                android:ellipsize="end"
+                                android:maxLines="2"
+                                android:text="@string/kaimux_tile_ai_body"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+                    </com.termux.app.home.KaimuxGlassCard>
+                </LinearLayout>
 
                 <!-- Device status -->
                 <com.termux.app.home.KaimuxGlassCard
@@ -218,13 +324,13 @@
                                 android:fontFamily="monospace"
                                 android:text="@string/kaimux_status_live"
                                 android:textColor="?attr/colorOnSurfaceVariant"
-                                android:textSize="10sp" />
+                                android:textSize="11sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/home_status_refresh"
                                 style="@style/Widget.Material3.Button.IconButton"
-                                android:layout_width="36dp"
-                                android:layout_height="36dp"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
                                 android:layout_marginStart="4dp"
                                 android:contentDescription="@string/kaimux_status_refresh"
                                 app:icon="@drawable/ic_kaimux_refresh"
@@ -288,7 +394,7 @@
                                 android:paddingBottom="4dp"
                                 android:text="@string/kaimux_status_github"
                                 android:textColor="?attr/colorOnSurfaceVariant"
-                                android:textSize="10sp" />
+                                android:textSize="11sp" />
                         </LinearLayout>
 
                         <TextView
@@ -312,6 +418,12 @@
                             android:paddingTop="7dp"
                             android:paddingEnd="10dp"
                             android:paddingBottom="7dp"
+                            android:minHeight="48dp"
+                            android:gravity="center_vertical"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
+                            android:contentDescription="@string/kaimux_github_token_copy_cd"
                             android:text="@string/kaimux_github_token_hint"
                             android:textColor="?attr/colorOnSurfaceVariant"
                             android:textSize="11sp"
@@ -598,9 +710,12 @@
                     android:layout_marginBottom="10dp"
                     android:fontFamily="monospace"
                     android:gravity="center"
+                    android:background="@drawable/bg_glass_input"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
                     android:text="@string/kaimux_footer"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="10sp" />
+                    android:textColor="#C7D2C9"
+                    android:textSize="11sp" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

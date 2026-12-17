@@ -162,7 +162,7 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
             // Show toast for non-current sessions that exit.
             // Verify that session was not removed before we got told about it finishing:
             if (index >= 0)
-                mActivity.showToast(toToastTitle(finishedSession) + " - exited", true);
+                mActivity.showToast(mActivity.getString(R.string.toast_session_exited, toToastTitle(finishedSession)), true);
         }
 
         if (mActivity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
@@ -351,8 +351,20 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
         }, -1, null, -1, null, null);
     }
 
+    /** Clean session name or null for default: collapse whitespace and
+     *  control chars, cap 40. */
+    public static String sanitizeSessionName(String text) {
+        String clean = text == null ? "" : text
+            .replaceAll("\\p{Cc}", " ").replaceAll("\\s+", " ").trim();
+        if (clean.length() > 40) clean = clean.substring(0, 40).trim();
+        return clean.isEmpty() ? null : clean;
+    }
+
     private void renameSession(TerminalSession sessionToRename, String text) {
         if (sessionToRename == null) return;
+        // Stale/overlong names with newlines or control chars broke the
+        // drawer rows and toasts. Collapse whitespace, cap, empty = default.
+        text = sanitizeSessionName(text);
         sessionToRename.mSessionName = text;
         TermuxService service = mActivity.getTermuxService();
         if (service != null) {
@@ -368,7 +380,7 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
 
         if (service.getTermuxSessionsSize() >= MAX_SESSIONS) {
             new AlertDialog.Builder(mActivity).setTitle(R.string.title_max_terminals_reached).setMessage(R.string.msg_max_terminals_reached)
-                .setPositiveButton(android.R.string.ok, null).show();
+                .setPositiveButton(R.string.kaimux_ok, null).show();
         } else {
             TerminalSession currentSession = mActivity.getCurrentSession();
 

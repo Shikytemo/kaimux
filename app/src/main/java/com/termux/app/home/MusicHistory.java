@@ -31,12 +31,28 @@ public final class MusicHistory {
         MusicProviders.prefs(context).edit().putString(KEY, next.toString()).apply();
     }
 
+    /** Entries pruned by the last all() call (record no longer playable). */
+    public static int lastPrunedCount = 0;
+
     public static List<Track> all(Context context) {
         List<Track> out = new ArrayList<>();
         JSONArray array = read(context);
+        JSONArray kept = new JSONArray();
+        int pruned = 0;
         for (int i = 0; i < array.length(); i++) {
             JSONObject item = array.optJSONObject(i);
-            if (item != null) out.add(MusicFavorites.fromRecord(item));
+            if (!MusicFavorites.isPlayableRecord(item)) {
+                pruned++;
+                continue;
+            }
+            kept.put(item);
+            out.add(MusicFavorites.fromRecord(item));
+        }
+        if (pruned > 0) {
+            lastPrunedCount = pruned;
+            MusicProviders.prefs(context).edit().putString(KEY, kept.toString()).apply();
+        } else if (!out.isEmpty()) {
+            lastPrunedCount = 0;
         }
         return out;
     }

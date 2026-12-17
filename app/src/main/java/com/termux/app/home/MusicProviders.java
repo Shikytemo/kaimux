@@ -45,6 +45,46 @@ public final class MusicProviders {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    public static final int PROFILE_NAME_MAX = 24;
+
+    /** Stale/restored names can carry control chars or run far past the
+     *  dialog cap; greetings only ever show a clean single-line name. */
+    public static String sanitizeProfileName(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.replaceAll("[\\p{Cc}\\p{Cf}]", " ")
+            .replaceAll("\\s+", " ").trim();
+        if (cleaned.codePointCount(0, cleaned.length()) > PROFILE_NAME_MAX) {
+            cleaned = cleaned.substring(0,
+                cleaned.offsetByCodePoints(0, PROFILE_NAME_MAX)).trim();
+        }
+        return cleaned;
+    }
+
+    /** Recent searches pruned like stale prefs: blanks, 1-char terms,
+     *  case/whitespace duplicates, anything past the cap of 8. */
+    public static List<String> cleanSearchHistory(List<String> raw) {
+        List<String> out = new ArrayList<>();
+        if (raw == null) return out;
+        for (String item : raw) {
+            String value = item == null ? "" : item.trim();
+            if (value.length() < 2) continue;
+            boolean dup = false;
+            for (String kept : out) if (kept.equalsIgnoreCase(value)) { dup = true; break; }
+            if (dup) continue;
+            out.add(value);
+            if (out.size() >= 8) break;
+        }
+        return out;
+    }
+
+    public static String profileName(Context context) {
+        return sanitizeProfileName(prefs(context).getString("profile_name", ""));
+    }
+
+    public static void saveProfileName(Context context, String raw) {
+        prefs(context).edit().putString("profile_name", sanitizeProfileName(raw)).apply();
+    }
+
     /** One catalog only: Monochrome and SoundCloud merged. */
     public static List<MusicProvider> all() {
         List<MusicProvider> providers = new ArrayList<>();

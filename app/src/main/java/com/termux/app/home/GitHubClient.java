@@ -72,17 +72,16 @@ public final class GitHubClient {
                         if (json.has("message")) message = json.optString("message");
                     } catch (Exception ignored) {}
                     if (code == 401)
-                        message = "Token rejected by GitHub (401). Check that it is valid and not expired.";
+                        message = "Token ditolak GitHub (401). Pastikan token masih berlaku dan belum kedaluwarsa.";
                     else if (code == 403 && message.toLowerCase().contains("rate limit"))
-                        message = "GitHub API rate limit reached. Try again later.";
+                        message = "Batas permintaan GitHub tercapai. Coba lagi nanti.";
                     else if (TextUtils.isEmpty(message))
-                        message = "HTTP " + code;
+                        message = "GitHub menjawab error (HTTP " + code + "). Coba lagi nanti.";
                     String finalMessage = message;
                     MAIN.post(() -> callback.onError(finalMessage));
                 }
             } catch (Exception e) {
-                String message = e.getMessage();
-                if (TextUtils.isEmpty(message)) message = e.getClass().getSimpleName();
+                String message = "Tidak bisa menghubungi GitHub. Cek internetmu, lalu coba lagi.";
                 String finalMessage = message;
                 MAIN.post(() -> callback.onError(finalMessage));
             } finally {

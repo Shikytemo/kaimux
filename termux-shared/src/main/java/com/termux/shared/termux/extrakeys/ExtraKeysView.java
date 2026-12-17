@@ -33,6 +33,7 @@ import android.widget.PopupWindow;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.widget.TextViewCompat;
 
 import com.google.android.material.button.MaterialButton;
 import com.termux.shared.R;
@@ -304,6 +305,12 @@ public final class ExtraKeysView extends GridLayout {
         button.setAllCaps(mButtonTextAllCaps);
         button.setCornerRadius(dpToPx(10));
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        // At font scale 1.3 labels like HOME wrapped and clipped; keep one
+        // line and shrink the text to fit the key instead.
+        button.setMaxLines(1);
+        button.setEllipsize(null);
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            button, 9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
     }
 
     /** Restore the persistent visual state after a touch ends. */
