@@ -218,21 +218,42 @@ public final class MusicDownloads {
         MusicProviders.prefs(context).edit().putString(KEY, next.toString()).apply();
     }
 
-    /** Saved tracks whose file still exists, newest first. */
+    /** Entries pruned by the last downloaded() call (file deleted outside). */
+    public static int lastPrunedCount = 0;
+
+    /**
+     * Saved tracks whose file still exists, newest first. Entries whose
+     * file was deleted from the Music folder are pruned from prefs so the
+     * list and its empty state never claim downloads that are gone.
+     */
     public static List<Track> downloaded(Context context) {
         List<Track> out = new ArrayList<>();
         JSONArray array = read(context);
+        JSONArray kept = new JSONArray();
+        int pruned = 0;
         File dir = new File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Kaimux");
         for (int i = 0; i < array.length(); i++) {
             JSONObject item = array.optJSONObject(i);
             if (item == null) continue;
             File file = new File(dir, item.optString("file"));
-            if (!file.isFile()) continue;
+            if (!file.isFile()) {
+                pruned++;
+                continue;
+            }
+            kept.put(item);
             Track track = MusicFavorites.fromRecord(item);
             track.path = file.getAbsolutePath();
             track.uri = Uri.fromFile(file).toString();
             out.add(track);
+        }
+        // Sticky: downloaded() may run before the empty state is shown;
+        // a later clean call must not erase the stale-file explanation.
+        if (pruned > 0) lastPrunedCount = pruned;
+        else if (!out.isEmpty()) lastPrunedCount = 0;
+        if (pruned > 0) {
+            MusicProviders.prefs(context).edit()
+                .putString(KEY, kept.toString()).apply();
         }
         return out;
     }

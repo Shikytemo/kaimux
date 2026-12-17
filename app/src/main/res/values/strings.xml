@@ -500,6 +500,7 @@
     <string name="kaimux_music_loved_empty">Belum ada lagu kesayangan. Ketuk hati di lagu yang kamu suka, nanti kumpul di sini.</string>
     <string name="kaimux_music_history_empty">Belum ada yang diputar. Putar satu lagu, riwayatnya muncul di sini.</string>
     <string name="kaimux_music_downloads_empty">Belum ada unduhan. Ketuk unduh di pemutar.</string>
+    <string name="kaimux_music_downloads_stale_empty">File unduhan sudah tidak ada di folder Musik/Kaimux. Unduh lagi dari pemutar.</string>
     <string name="kaimux_music_subtitle">Di perangkat ini</string>
     <string name="kaimux_music_more_songs">Lagu lainnya</string>
     <string name="kaimux_music_subtitle_radio_label">Stasiun radio langsung</string>

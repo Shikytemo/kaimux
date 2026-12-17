@@ -278,6 +278,9 @@ class MusicActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (mBound) refreshMini()
+        // Files may have been deleted from the Music folder while away;
+        // re-read the open collection so no stale download stays listed.
+        if (mCollection.isNotEmpty()) showCollection()
         val active = MusicProviders.activeId(this)
         if (!active.equals(mLoadedProvider) && !mLoading) {
             mLoaded = false
@@ -884,7 +887,9 @@ class MusicActivity : AppCompatActivity() {
     private fun collectionEmptyHint(): String = when (mCollection) {
         "loved" -> getString(R.string.kaimux_music_loved_empty)
         "history" -> getString(R.string.kaimux_music_history_empty)
-        "downloads" -> getString(R.string.kaimux_music_downloads_empty)
+        "downloads" -> if (MusicDownloads.lastPrunedCount > 0)
+            getString(R.string.kaimux_music_downloads_stale_empty)
+        else getString(R.string.kaimux_music_downloads_empty)
         else -> ""
     }
 
@@ -1454,8 +1459,10 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     if (reason.isNotEmpty()) {
                         Text(
                             text = reason,
+                            // A7F3D0 on the 0.85-black gradient base is
+                            // ~11.8:1 even over a white cover.
                             color = Color(0xFFA7F3D0),
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 2.dp)
