@@ -67,8 +67,13 @@ public final class MusicDownloads {
                     R.string.kaimux_music_download_done, name), Toast.LENGTH_SHORT).show());
             } catch (Exception e) {
                 if (sink != null) sink.abort();
+                // Stream-only tracks will never download; say so instead of
+                // sending the user to check their connection and retry.
+                int message = "stream only".equals(e.getMessage())
+                    ? R.string.kaimux_music_download_stream_only
+                    : R.string.kaimux_music_download_failed;
                 main.post(() -> Toast.makeText(app,
-                    R.string.kaimux_music_download_failed, Toast.LENGTH_SHORT).show());
+                    message, Toast.LENGTH_LONG).show());
             }
         }, "kaimux-download").start();
     }

@@ -1385,7 +1385,12 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             getString(R.string.kaimux_music_unknown_artist)
         }
         val cardReason = track.reason?.trim().orEmpty()
-        val cardLabel = listOf(track.displayTitle(), cardArtist, cardReason)
+        val cardDuration = if (track.durationMs > 0) {
+            MusicLibrary.formatDuration(track.durationMs)
+        } else {
+            ""
+        }
+        val cardLabel = listOf(track.displayTitle(), cardArtist, cardReason, cardDuration)
             .filter { it.isNotEmpty() }.joinToString(", ")
         Column(
             Modifier.width(137.dp).clip(RoundedCornerShape(14.dp))
@@ -1400,13 +1405,17 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     Box(
                         Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 8.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(Color.Black.copy(alpha = 0.7f))
+                            // 0.85 keeps white text at ~15:1 even over a
+                            // pure-white cover; the border keeps the chip
+                            // edge visible on bright art.
+                            .background(Color.Black.copy(alpha = 0.85f))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
                             .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = MusicLibrary.formatDuration(track.durationMs),
                             color = Color.White,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace
                         )
                     }

@@ -490,7 +490,8 @@
     <string name="kaimux_music_download">Unduh</string>
     <string name="kaimux_music_download_started">Mengunduh %1$s</string>
     <string name="kaimux_music_download_done">%1$s tersimpan ke Musik</string>
-    <string name="kaimux_music_download_failed">Unduhan gagal</string>
+    <string name="kaimux_music_download_failed">Unduhan gagal. Cek internet, lalu ketuk unduh lagi.</string>
+    <string name="kaimux_music_download_stream_only">Lagu ini hanya bisa diputar streaming, tidak bisa diunduh.</string>
     <string name="kaimux_music_playback_error">Gagal memutar</string>
     <string name="kaimux_music_renew_session">Perbarui sesi</string>
     <string name="kaimux_music_loved">Kesayangan</string>
