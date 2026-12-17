@@ -1123,7 +1123,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     painterResource(R.drawable.ic_kaimux_sparkles),
                     contentDescription = getString(R.string.kaimux_music_ai_title),
                     tint = if (AgnesAi.isConfigured(this@MusicActivity)) {
-                        Color(0xFF96D5AF)
+                        Kaimux2026.AccentContainer
                     } else {
                         Color(0xFFA1A1AA)
                     },
@@ -1584,7 +1584,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             text = reason,
                             // A7F3D0 on the 0.85-black gradient base is
                             // ~11.8:1 even over a white cover.
-                            color = Color(0xFFA7F3D0),
+                            color = Kaimux2026.Accent,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1693,7 +1693,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("+ Buat Playlist Baru", color = Color(0xFF96D5AF), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("+ Buat Playlist Baru", color = Kaimux2026.AccentContainer, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
                 if (playlists.isEmpty()) {
                     Text(
@@ -1718,7 +1718,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         TextButton(onClick = {
                             if (pl.tracks.isNotEmpty()) play(pl.tracks, 0)
                         }) {
-                            Text("Putar", color = Color(0xFF96D5AF), fontSize = 12.sp)
+                            Text("Putar", color = Kaimux2026.AccentContainer, fontSize = 12.sp)
                         }
                         TextButton(onClick = {
                             MusicPlaylists.delete(this@MusicActivity, pl.id)
@@ -1731,7 +1731,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             } else {
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { mSelectedPlaylist = null }) {
-                        Text("← Semua Playlist", color = Color(0xFF96D5AF), fontSize = 13.sp)
+                        Text("← Semua Playlist", color = Kaimux2026.AccentContainer, fontSize = 13.sp)
                     }
                     Spacer(Modifier.weight(1f))
                     if (selected.tracks.isNotEmpty()) {
@@ -1782,7 +1782,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         .background(glassBrush()).border(1.dp, glassBorder, RoundedCornerShape(16.dp))
                         .padding(16.dp)
                 ) {
-                    Text(IdFormat.number(plays), color = Color(0xFF96D5AF), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(IdFormat.number(plays), color = Kaimux2026.AccentContainer, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     Text("Total Putar", color = Color(0xFFA1A1AA), fontSize = 12.sp)
                 }
                 Column(
@@ -1805,7 +1805,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("${idx + 1}. ${item.label}", color = Kaimux2026.TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        Text("${item.count}x", color = Color(0xFF96D5AF), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        Text("${item.count}x", color = Kaimux2026.AccentContainer, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                     }
                 }
             }
@@ -1820,7 +1820,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("${idx + 1}. ${item.label}", color = Kaimux2026.TextMain, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text("${item.count}x", color = Color(0xFF96D5AF), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        Text("${item.count}x", color = Kaimux2026.AccentContainer, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                     }
                 }
             }
@@ -1846,7 +1846,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     MusicPlaylists.create(this@MusicActivity, name)
                     mPlaylistTick++
                     mShowNewPlaylist = false
-                }) { Text("Buat", color = Color(0xFF96D5AF)) }
+                }) { Text("Buat", color = Kaimux2026.AccentContainer) }
             },
             dismissButton = {
                 TextButton(onClick = { mShowNewPlaylist = false }) { Text("Batal", color = Color(0xFFA1A1AA)) }
@@ -1890,7 +1890,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                         playlists.forEach { pl ->
                             Text(
-                                "+ ${pl.name}", color = Color(0xFF96D5AF), fontSize = 14.sp,
+                                "+ ${pl.name}", color = Kaimux2026.AccentContainer, fontSize = 14.sp,
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     val added = MusicPlaylists.addTrack(this@MusicActivity, pl.id, track)
                                     mPlaylistTick++
@@ -1905,7 +1905,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         }
                     } else {
                         Text(
-                            "+ Buat Playlist Baru & Tambah", color = Color(0xFF96D5AF), fontSize = 14.sp,
+                            "+ Buat Playlist Baru & Tambah", color = Kaimux2026.AccentContainer, fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth().clickable {
                                 val pl = MusicPlaylists.create(this@MusicActivity, "Favorit Ku")
                                 MusicPlaylists.addTrack(this@MusicActivity, pl.id, track)
@@ -2289,7 +2289,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                                     Modifier.padding(end = 8.dp)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(
-                                            if (active) Color(0xFF2E6B4F)
+                                            if (active) Kaimux2026.AccentDeep
                                             else Kaimux2026.Hairline
                                         )
                                         .toggleable(value = active, role = Role.Checkbox) {

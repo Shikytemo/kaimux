@@ -63,14 +63,14 @@ public class OnboardingActivity extends AppCompatActivity {
 
         root.addView(heading(text(R.string.kaimux_onboarding_welcome_title, 30, Color.WHITE, true)));
         root.addView(spacer(d, 10));
-        root.addView(text(R.string.kaimux_onboarding_welcome_body, 16, 0xFFC7D2C9, false));
+        root.addView(text(R.string.kaimux_onboarding_welcome_body, 16, (Kaimux2026.INSTANCE.getGlassTheme() ? 0xFFAEAEB2 : 0xFFC7D2C9), false));
         root.addView(spacer(d, 8));
         root.addView(text(R.string.kaimux_onboarding_setup_body, 14, 0xFF8FA398, false));
 
         root.addView(spacer(d, 28));
         root.addView(heading(text(R.string.kaimux_onboarding_name_title, 20, Color.WHITE, true)));
         root.addView(spacer(d, 6));
-        root.addView(text(R.string.kaimux_onboarding_name_body, 14, 0xFFC7D2C9, false));
+        root.addView(text(R.string.kaimux_onboarding_name_body, 14, (Kaimux2026.INSTANCE.getGlassTheme() ? 0xFFAEAEB2 : 0xFFC7D2C9), false));
         root.addView(spacer(d, 12));
 
         mNameInput = new EditText(this);
@@ -316,7 +316,7 @@ public class OnboardingActivity extends AppCompatActivity {
         cardTitle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         card.addView(cardTitle);
         card.addView(spacer(d, 4));
-        TextView cardBody = text(bodyRes, 14, 0xFFC7D2C9, false);
+        TextView cardBody = text(bodyRes, 14, (Kaimux2026.INSTANCE.getGlassTheme() ? 0xFFAEAEB2 : 0xFFC7D2C9), false);
         cardBody.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         card.addView(cardBody);
         card.setLayoutParams(matchWrap());

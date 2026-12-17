@@ -1295,7 +1295,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                 if (mLyricsLines.isNotEmpty()) {
                     Text(
                         text = if (mTranslatingLyrics) "Menerjemah…" else "Terjemah",
-                        color = Color(0xFF96D5AF),
+                        color = Kaimux2026.AccentContainer,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(end = 12.dp).clickable { translateLyrics() }
                     )
@@ -1422,7 +1422,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                                 if (!empty && !translated.isNullOrBlank()) {
                                     Text(
                                         text = translated,
-                                        color = Color(0xFF96D5AF).copy(alpha = if (isActive) 0.95f else 0.65f),
+                                        color = Kaimux2026.AccentContainer.copy(alpha = if (isActive) 0.95f else 0.65f),
                                         fontSize = 12.sp,
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(top = 2.dp)

@@ -533,7 +533,7 @@ class AiActivity : AppCompatActivity() {
                 .padding(horizontal = 16.dp, vertical = 6.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(surface)
-                .border(1.dp, Color(0x5596D5AF), RoundedCornerShape(16.dp))
+                .border(1.dp, Kaimux2026.AccentContainer.copy(alpha = 0.33f), RoundedCornerShape(16.dp))
                 .padding(14.dp)
         ) {
             Text(
@@ -1021,7 +1021,7 @@ class AiActivity : AppCompatActivity() {
                         else -> Color.Transparent
                     }
                     val color = when {
-                        isAdd -> Color(0xFFB1F2CA)
+                        isAdd -> Kaimux2026.Accent
                         isDel -> Kaimux2026.Danger
                         else -> textDim
                     }
@@ -1161,7 +1161,7 @@ class AiActivity : AppCompatActivity() {
                             }
                         }
                         Text(
-                            code, color = Color(0xFFD6E4D8), fontSize = 13.sp,
+                            code, color = Kaimux2026.TextMain, fontSize = 13.sp,
                             fontFamily = FontFamily.Monospace, lineHeight = 18.sp,
                             modifier = Modifier.horizontalScroll(rememberScrollState())
                                 .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)

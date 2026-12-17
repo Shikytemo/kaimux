@@ -367,7 +367,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             mOpenTerminal.setText(R.string.kaimux_open_terminal);
             TextView body = new TextView(this);
             body.setText(R.string.kaimux_sessions_none_body);
-            body.setTextColor(0xFFC7D2C9);
+            body.setTextColor((Kaimux2026.INSTANCE.getGlassTheme() ? 0xFFAEAEB2 : 0xFFC7D2C9));
             body.setTextSize(13);
             mSessionRows.addView(body);
             return;
@@ -385,7 +385,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 title = getString(R.string.session_default_name, i + 1);
             TextView row = new TextView(this);
             row.setText("\u25CF  " + title.trim());
-            row.setTextColor(0xFFE7F3EA);
+            row.setTextColor((Kaimux2026.INSTANCE.getGlassTheme() ? 0xFFF2F2F2 : 0xFFE7F3EA));
             row.setTextSize(13);
             row.setTypeface(android.graphics.Typeface.MONOSPACE);
             row.setSingleLine(true);

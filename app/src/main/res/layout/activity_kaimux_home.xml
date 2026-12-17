@@ -780,7 +780,7 @@
                     android:paddingTop="6dp"
                     android:paddingBottom="6dp"
                     android:text="@string/kaimux_footer"
-                    android:textColor="#C7D2C9"
+                    android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="11sp" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

@@ -48,8 +48,8 @@
             android:inputType="textMultiLine|textNoSuggestions"
             android:padding="14dp"
             android:scrollbars="vertical"
-            android:textColor="#E7F3EA"
-            android:textColorHint="#B3E7F3EA"
+            android:textColor="?attr/colorOnSurface"
+            android:textColorHint="?attr/colorOnSurfaceVariant"
             android:textSize="13sp" />
 
         <ProgressBar

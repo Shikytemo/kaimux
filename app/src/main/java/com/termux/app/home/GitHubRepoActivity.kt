@@ -718,7 +718,7 @@ class GitHubRepoActivity : AppCompatActivity() {
             title = { Text(path, color = textMain, fontSize = 14.sp, fontFamily = FontFamily.Monospace) },
             text = {
                 Text(
-                    content.take(12000), color = Color(0xFFD6E4D8), fontSize = 12.sp,
+                    content.take(12000), color = Kaimux2026.TextMain, fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace, lineHeight = 17.sp,
                     modifier = Modifier.verticalScroll(rememberScrollState())
                         .horizontalScroll(rememberScrollState())
