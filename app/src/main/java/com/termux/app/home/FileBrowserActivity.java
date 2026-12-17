@@ -106,7 +106,7 @@ public class FileBrowserActivity extends AppCompatActivity {
         mDate = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
 
         mToolbar.setNavigationContentDescription(R.string.kaimux_back);
-        mToolbar.setNavigationOnClickListener(v -> finish());
+        mToolbar.setNavigationOnClickListener(v -> onBackPressed());
         mToolbar.inflateMenu(R.menu.menu_kaimux_files);
         KaimuxToolbarLabels.apply(mToolbar);
         mToolbar.setOnMenuItemClickListener(this::onMenuItem);
@@ -126,13 +126,20 @@ public class FileBrowserActivity extends AppCompatActivity {
         mNew.setOnClickListener(v -> showNewDialog());
         mUpload.setOnClickListener(v -> mUploadPicker.launch(new String[]{"*/*"}));
 
-        String requested = getIntent().getStringExtra(EXTRA_START_PATH);
+        String requested = savedInstanceState == null ? null
+            : savedInstanceState.getString("current_dir");
+        if (requested == null) requested = getIntent().getStringExtra(EXTRA_START_PATH);
         File start = TextUtils.isEmpty(requested) ? null : new File(requested);
         if (start == null || !start.isDirectory())
             start = new File(TermuxConstants.TERMUX_HOME_DIR_PATH);
         if (!start.isDirectory()) start = getFilesDir();
 
-        mStartDir = start;
+        // Restored session keeps the original start dir so back still
+        // walks up to it instead of exiting from a restored subfolder.
+        String savedStart = savedInstanceState == null ? null
+            : savedInstanceState.getString("start_dir");
+        File startDir = TextUtils.isEmpty(savedStart) ? null : new File(savedStart);
+        mStartDir = startDir != null && startDir.isDirectory() ? startDir : start;
         loadDir(start);
     }
 
@@ -167,6 +174,13 @@ public class FileBrowserActivity extends AppCompatActivity {
             return true;
         }
         return false;
+    }
+
+    @Override
+    protected void onSaveInstanceState(android.os.Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (mCurrentDir != null) outState.putString("current_dir", mCurrentDir.getAbsolutePath());
+        if (mStartDir != null) outState.putString("start_dir", mStartDir.getAbsolutePath());
     }
 
     @Override

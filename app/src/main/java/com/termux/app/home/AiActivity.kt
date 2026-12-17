@@ -99,15 +99,16 @@ class AiActivity : AppCompatActivity() {
         // Chat survives rotation/process death; the key draft never does.
         outState.putString("input", mInput)
         outState.putString("mode", mMode)
-        outState.putStringArrayList("msg_from", ArrayList(mMessages.map { it.fromUser.toString() }))
-        outState.putStringArrayList("msg_text", ArrayList(mMessages.map { it.text }))
+        val recent = mMessages.takeLast(50)
+        outState.putStringArrayList("msg_from", ArrayList(recent.map { it.fromUser.toString() }))
+        outState.putStringArrayList("msg_text", ArrayList(recent.map { it.text }))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let {
             mInput = it.getString("input").orEmpty()
-            mMode = it.getString("mode") ?: "chat"
+            mMode = it.getString("mode")?.takeIf { m -> m in modes } ?: "chat"
             val from = it.getStringArrayList("msg_from").orEmpty()
             val text = it.getStringArrayList("msg_text").orEmpty()
             mMessages = text.indices.map { i -> Message(from.getOrNull(i) == "true", text[i]) }

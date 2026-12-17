@@ -265,6 +265,19 @@ class MusicActivity : AppCompatActivity() {
         loadLibrary()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // Back peels one layer: collection, then search, then leave.
+        when {
+            mCollection.isNotEmpty() -> {
+                mCollection = ""
+                applyFilter(currentQuery())
+            }
+            currentQuery().isNotEmpty() -> clearSearch()
+            else -> super.onBackPressed()
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         bindService(Intent(this, MusicPlayerService::class.java), mConnection, Context.BIND_AUTO_CREATE)
@@ -362,7 +375,8 @@ class MusicActivity : AppCompatActivity() {
         mLoadedProvider = providerId
         mProviderId = providerId
         if (!MusicProviders.LOCAL.equals(providerId)) {
-            loadRemote("")
+            // Restored search must re-run, not browse under a stale query.
+            loadRemote(currentQuery())
             return
         }
         mLoading = true
@@ -499,13 +513,13 @@ class MusicActivity : AppCompatActivity() {
         mLoading = false
         mLoaded = true
         mSearchLoading = false
-        mCollection = ""
         mEmptyHint = null
         mAll.clear()
         mAll.addAll(tracks)
         mCardTracks = ArrayList(mAll.subList(0, min(10, mAll.size)))
         applyFilter(currentQuery())
-        if (mAll.isEmpty()) {
+        if (mCollection.isNotEmpty()) showCollection()
+        if (mAll.isEmpty() && mCollection.isEmpty()) {
             if (MusicProviders.LOCAL.equals(MusicProviders.activeId(this)) && !permissionGranted()) {
                 showState(
                     getString(R.string.kaimux_music_permission_title),

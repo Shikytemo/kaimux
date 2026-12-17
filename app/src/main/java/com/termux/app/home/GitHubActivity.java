@@ -126,8 +126,32 @@ public class GitHubActivity extends AppCompatActivity {
             }
         });
 
+        if (savedInstanceState != null) {
+            String filter = savedInstanceState.getString("filter", "");
+            if (!filter.isEmpty()) {
+                mSearch.setText(filter);
+                mSearch.setSelection(filter.length());
+            }
+        }
         bindProfile();
         loadRepos();
+    }
+
+    @Override
+    protected void onSaveInstanceState(android.os.Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("filter",
+            mSearch == null || mSearch.getText() == null ? "" : mSearch.getText().toString());
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (mSearch != null && mSearch.getText() != null
+                && mSearch.getText().length() > 0) {
+            mSearch.setText("");
+        } else {
+            super.onBackPressed();
+        }
     }
 
     private void bindProfile() {
