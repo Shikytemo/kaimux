@@ -1312,7 +1312,7 @@ class AiActivity : AppCompatActivity() {
                 BasicTextField(
                     value = mInput,
                     onValueChange = { mInput = it },
-                    textStyle = TextStyle(color = textMain, fontSize = 16.sp),
+                    textStyle = TextStyle(color = textMain, fontSize = 15.sp),
                     cursorBrush = SolidColor(accent),
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
@@ -1333,7 +1333,10 @@ class AiActivity : AppCompatActivity() {
                                         if (mMode == "agent") R.string.kaimux_ai_agent_hint
                                         else R.string.kaimux_ai_hint_id
                                     ),
-                                    color = textDim, fontSize = 16.sp
+                                    color = textDim,
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                             }
                             inner()
