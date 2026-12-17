@@ -791,6 +791,16 @@
     <string name="kaimux_ai_error_update_key">Perbarui key</string>
     <string name="kaimux_ai_error_detail">Detail</string>
     <string name="kaimux_ai_mode_agent_id">Agent</string>
+    <string name="kaimux_ai_agent_greeting">Halo, mau ngerjain apa?</string>
+    <string name="kaimux_ai_agent_subtitle">Agnes bisa buka sesi terminal, jalanin perintah, baca dan tulis file, ingat hal penting, pakai skill, MCP, dan sub-agent.</string>
+    <string name="kaimux_ai_agent_hint">Suruh Agnes ngerjain sesuatu…</string>
+    <string name="kaimux_ai_agent_working">Agnes lagi kerja…</string>
+    <string name="kaimux_ai_agent_stop">Berhenti</string>
+    <string name="kaimux_ai_agent_new">Obrolan baru</string>
+    <string name="kaimux_ai_agent_example_1">Buka sesi baru, jalanin neofetch, bacain hasilnya</string>
+    <string name="kaimux_ai_agent_example_2">Cek file terbesar di home, terus ringkas</string>
+    <string name="kaimux_ai_agent_example_3">Ingat: aku suka kopi hitam. Terus ingatanmu apa aja?</string>
+    <string name="kaimux_ai_agent_example_4">Spawn 2 sub-agent: satu cek storage, satu cek paket terinstall</string>
     <string name="kaimux_ai_mode_chat_id">Ngobrol</string>
     <string name="kaimux_ai_mode_terminal_id">Perintah</string>
     <string name="kaimux_ai_mode_error_id">Jelaskan error</string>

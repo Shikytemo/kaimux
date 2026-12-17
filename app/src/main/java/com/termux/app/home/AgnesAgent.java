@@ -29,6 +29,9 @@ public final class AgnesAgent {
     private static final int COMPACT_TOKEN_BUDGET = 9000;
     private static final int KEEP_RECENT_TURNS = 12;
 
+    /** Set from the UI stop button; checked between steps. */
+    public static volatile boolean cancelRequested = false;
+
     private AgnesAgent() {}
 
     private static String systemPrompt(Context context) {
@@ -103,8 +106,13 @@ public final class AgnesAgent {
         }
         messages.put(message("user", prompt));
 
+        if (depth == 0) cancelRequested = false;
         String finalAnswer = null;
         for (int step = 0; step < MAX_STEPS; step++) {
+            if (cancelRequested) {
+                finalAnswer = "Dihentikan. Bilang \"lanjut\" kalau mau diteruskan.";
+                break;
+            }
             String reply = AgnesAi.chatMessages(context, messages, 2000);
             JSONObject action = parseAction(reply);
             if (action == null) {

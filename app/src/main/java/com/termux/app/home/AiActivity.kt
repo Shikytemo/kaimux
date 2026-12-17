@@ -1,47 +1,54 @@
 package com.termux.app.home
 
-import android.content.ComponentName
-import android.content.Intent
-import android.content.ServiceConnection
-import android.os.IBinder
 import android.content.ClipData
 import android.content.ClipDescription
-import android.os.Build
-import android.os.PersistableBundle
-import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
+import android.os.PersistableBundle
+import android.content.ClipboardManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,11 +60,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
@@ -66,14 +74,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.termux.R
@@ -81,13 +92,16 @@ import com.termux.app.TermuxService
 import java.util.concurrent.Executors
 
 /**
- * Agnes AI, multipurpose, with the user's own API key. Modes cover general
- * chat, terminal commands for Termux, explaining errors, summarizing, and
- * translating. The same key powers music recommendations.
+ * Agnes AI, modeled on a modern agent chat: plain assistant replies with
+ * markdown, tool steps as quiet monospace rows, a pill composer with a stop
+ * button, and suggestion cards. Mode Agent is the full agent (terminal
+ * sessions, files, memory, compaction, MCP, skills, sub-agents); the other
+ * modes are single-shot helpers. One user key powers everything.
  */
 class AiActivity : AppCompatActivity() {
 
-    private data class Message(val fromUser: Boolean, val text: String)
+    private enum class Kind { USER, ASSISTANT, STEP }
+    private data class Message(val kind: Kind, val text: String)
 
     private val mExecutor = Executors.newSingleThreadExecutor()
     private val mMain = Handler(Looper.getMainLooper())
@@ -112,11 +126,11 @@ class AiActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        // Chat survives rotation/process death; the key draft never does.
         outState.putString("input", mInput)
         outState.putString("mode", mMode)
-        val recent = mMessages.takeLast(50)
-        outState.putStringArrayList("msg_from", ArrayList(recent.map { it.fromUser.toString() }))
+        val recent = mMessages.filter { it.kind != Kind.STEP }.takeLast(50)
+        outState.putStringArrayList("msg_from",
+            ArrayList(recent.map { (it.kind == Kind.USER).toString() }))
         outState.putStringArrayList("msg_text", ArrayList(recent.map { it.text }))
     }
 
@@ -127,13 +141,14 @@ class AiActivity : AppCompatActivity() {
             mMode = it.getString("mode")?.takeIf { m -> m in modes } ?: "agent"
             val from = it.getStringArrayList("msg_from").orEmpty()
             val text = it.getStringArrayList("msg_text").orEmpty()
-            mMessages = text.indices.map { i -> Message(from.getOrNull(i) == "true", text[i]) }
+            mMessages = text.indices.map { i ->
+                Message(if (from.getOrNull(i) == "true") Kind.USER else Kind.ASSISTANT, text[i])
+            }
         }
         if (savedInstanceState == null) {
-            // Agent transcript persists across restarts (memory + compaction).
             mMessages = AgentMemory.loadChat(this)
                 .filter { it.role != "summary" }
-                .map { Message(it.role == "user", it.text) }
+                .map { Message(if (it.role == "user") Kind.USER else Kind.ASSISTANT, it.text) }
         }
         mConfigured = AgnesAi.isConfigured(this)
         bindService(
@@ -184,8 +199,8 @@ class AiActivity : AppCompatActivity() {
         mSending = true
         mThinkingSlow = false
         mMain.postDelayed({ if (mSending) mThinkingSlow = true }, 15000L)
-        val history = mMessages.map { it.text }
-        mMessages = mMessages + Message(true, prompt)
+        val history = mMessages.filter { it.kind != Kind.STEP }.map { it.text }
+        mMessages = mMessages + Message(Kind.USER, prompt)
         val system = systemPrompt()
         val agentMode = mMode == "agent"
         mExecutor.execute {
@@ -195,7 +210,7 @@ class AiActivity : AppCompatActivity() {
                     AgnesAgent.run(
                         applicationContext, mTermuxService, transcript, prompt
                     ) { step ->
-                        mMain.post { mMessages = mMessages + Message(false, step) }
+                        mMain.post { mMessages = mMessages + Message(Kind.STEP, step) }
                     }
                 } else {
                     AgnesAi.chat(applicationContext, system, history, prompt)
@@ -206,9 +221,18 @@ class AiActivity : AppCompatActivity() {
             mMain.post {
                 mSending = false
                 mThinkingSlow = false
-                mMessages = mMessages + Message(false, reply.trim())
+                mMessages = mMessages + Message(Kind.ASSISTANT, reply.trim())
             }
         }
+    }
+
+    private fun stop() {
+        AgnesAgent.cancelRequested = true
+    }
+
+    private fun newChat() {
+        mMessages = emptyList()
+        AgentMemory.clearChat(this)
     }
 
     private fun saveKey() {
@@ -227,7 +251,6 @@ class AiActivity : AppCompatActivity() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = ClipData.newPlainText("kaimux-ai", text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // AI replies can echo pasted secrets: hide from clipboard previews.
             clip.description.extras = PersistableBundle().apply {
                 putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
             }
@@ -236,53 +259,36 @@ class AiActivity : AppCompatActivity() {
         Toast.makeText(this, R.string.kaimux_ai_copied, Toast.LENGTH_SHORT).show()
     }
 
-    
-private fun Modifier.fadingEdge(): Modifier = drawWithContent {
-    drawContent()
-    val fade = 36.dp.toPx()
-    drawRect(
-        brush = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, Color(0xFF070907)),
-            startX = size.width - fade, endX = size.width),
-        topLeft = Offset(size.width - fade, 0f),
-        size = Size(fade, size.height))
-}
+    // ---- Palette -----------------------------------------------------------
+    private val bg = Color(0xFF0B0D0C)
+    private val surface = Color(0xFF171A18)
+    private val surfaceHigh = Color(0xFF20241F)
+    private val hairline = Color(0x1FFFFFFF)
+    private val accent = Color(0xFF96D5AF)
+    private val textMain = Color(0xFFF2F4F2)
+    private val textDim = Color(0xFFA7AEA9)
 
-@Composable
+    @Composable
     private fun AiScreen() {
         MaterialTheme(
             colorScheme = darkColorScheme(
-                primary = Color(0xFF96D5AF),
-                background = Color(0xFF070907),
-                surface = Color(0xFF121316),
-                onSurface = Color.White
+                primary = accent, background = bg, surface = surface, onSurface = textMain
             )
         ) {
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF0C120E), Color(0xFF070907), Color(0xFF050705))
-                    )
-                )
-            ) {
-                Box(
-                    Modifier.fillMaxWidth().height(300.dp).background(
-                        Brush.radialGradient(
-                            listOf(Color(0xFF2E6B4F).copy(alpha = 0.35f), Color.Transparent)
-                        )
-                    )
-                )
-                Column(Modifier.fillMaxSize()) {
-                    TopBar()
-                    ModeChips()
-                    if (mMessages.isEmpty() && !mSending) {
-                        EmptyState(Modifier.weight(1f))
-                    } else {
-                        if (!mConfigured) Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) { KeyCard() }
-                        MessageList(Modifier.weight(1f))
+            Column(Modifier.fillMaxSize().background(bg)) {
+                TopBar()
+                ModeChips()
+                if (mMessages.isEmpty() && !mSending) {
+                    EmptyState(Modifier.weight(1f))
+                } else {
+                    if (!mConfigured) {
+                        Box(Modifier.heightIn(max = 170.dp).verticalScroll(rememberScrollState())) {
+                            KeyCard()
+                        }
                     }
-                    InputBar()
+                    MessageList(Modifier.weight(1f))
                 }
+                Composer()
             }
         }
     }
@@ -290,38 +296,40 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     @Composable
     private fun TopBar() {
         Row(
-            Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, end = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = { finish() }) {
                 Icon(
                     painterResource(R.drawable.ic_kaimux_arrow_back),
                     contentDescription = getString(R.string.kaimux_back),
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
+                    tint = textMain, modifier = Modifier.size(24.dp)
                 )
             }
-            Icon(
-                painterResource(R.drawable.ic_kaimux_sparkles),
-                contentDescription = null,
-                tint = Color(0xFF96D5AF),
-                modifier = Modifier.size(20.dp).padding(start = 4.dp)
-            )
-            Text(
-                text = getString(R.string.kaimux_ai_title).uppercase(),
-                color = Color(0xFFC4C4CC),
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                letterSpacing = 1.4.sp,
-                modifier = Modifier.weight(1f).padding(start = 8.dp)
-            )
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(surfaceHigh)
+                    .border(1.dp, hairline, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_kaimux_sparkles),
+                    contentDescription = null, tint = accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text("Agnes", color = textMain, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    AgnesAi.model(this@AiActivity) + if (mMode == "agent") " · agent" else "",
+                    color = textDim, fontSize = 12.sp
+                )
+            }
             if (mMessages.isNotEmpty()) {
-                IconButton(onClick = { mMessages = emptyList(); AgentMemory.clearChat(this@AiActivity) }) {
+                IconButton(onClick = { newChat() }) {
                     Icon(
-                        painterResource(R.drawable.ic_kaimux_delete),
-                        contentDescription = getString(R.string.kaimux_ai_clear),
-                        tint = Color(0xFFA1A1AA),
-                        modifier = Modifier.size(22.dp)
+                        painterResource(R.drawable.ic_kaimux_edit),
+                        contentDescription = getString(R.string.kaimux_ai_agent_new),
+                        tint = textDim, modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -331,105 +339,101 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     @Composable
     private fun ModeChips() {
         Row(
-            Modifier.fillMaxWidth().selectableGroup().fadingEdge().horizontalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 6.dp, end = 8.dp)
+            Modifier.fillMaxWidth().selectableGroup()
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp)
         ) {
             for (mode in modes) {
                 val active = mMode == mode
                 Box(
                     Modifier.padding(end = 8.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (active) Color.White else Color(0xFF1C1D21))
-                        .border(
-                            1.dp,
-                            if (active) Color.White else Color(0x33FFFFFF),
-                            RoundedCornerShape(999.dp)
-                        )
+                        .background(if (active) textMain else surface)
+                        .border(1.dp, if (active) textMain else hairline, RoundedCornerShape(999.dp))
                         .semantics { selected = active }
                         .clickable(role = Role.RadioButton) { mMode = mode }
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                        .heightIn(min = 40.dp)
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = modeLabel(mode).uppercase(),
-                        color = if (active) Color(0xFF070708) else Color.White,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1
+                        modeLabel(mode),
+                        color = if (active) bg else textDim,
+                        fontSize = 13.sp, maxLines = 1,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
                     )
                 }
             }
         }
     }
 
-    private data class Example(val mode: String, val textRes: Int)
+    private data class Suggestion(val icon: Int, val textRes: Int)
 
-    private val examples = listOf(
-        Example("terminal", R.string.kaimux_ai_example_file_size),
-        Example("terminal", R.string.kaimux_ai_example_install_python),
-        Example("error", R.string.kaimux_ai_example_permission),
-        Example("summary", R.string.kaimux_ai_example_summarize),
-        Example("translate", R.string.kaimux_ai_example_translate)
+    private val suggestions = listOf(
+        Suggestion(R.drawable.ic_kaimux_terminal, R.string.kaimux_ai_agent_example_1),
+        Suggestion(R.drawable.ic_kaimux_files, R.string.kaimux_ai_agent_example_2),
+        Suggestion(R.drawable.ic_kaimux_sparkles, R.string.kaimux_ai_agent_example_3),
+        Suggestion(R.drawable.ic_kaimux_prompt, R.string.kaimux_ai_agent_example_4)
     )
 
-    /** Examples first, key second: a new user sees the value before the form. */
     @Composable
     private fun EmptyState(modifier: Modifier) {
-        LazyColumn(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        LazyColumn(modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             item {
+                Spacer(Modifier.height(36.dp))
+                Box(
+                    Modifier.size(52.dp).clip(CircleShape).background(surfaceHigh)
+                        .border(1.dp, hairline, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_sparkles),
+                        contentDescription = null, tint = accent,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
                 Text(
-                    text = getString(
-                        if (mConfigured) R.string.kaimux_ai_empty_connected_title
-                        else R.string.kaimux_ai_empty_title
-                    ),
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    modifier = Modifier.padding(top = 20.dp).semantics { heading() }
+                    getString(R.string.kaimux_ai_agent_greeting),
+                    color = textMain, fontSize = 26.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 16.dp).semantics { heading() }
                 )
                 Text(
-                    text = getString(
-                        if (mConfigured) R.string.kaimux_ai_empty_connected_body
-                        else R.string.kaimux_ai_empty_body
-                    ),
-                    color = Color(0xFFC4C4CC),
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
+                    getString(R.string.kaimux_ai_agent_subtitle),
+                    color = textDim, fontSize = 14.sp, lineHeight = 20.sp,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 20.dp)
                 )
             }
-            itemsIndexed(examples) { _, example ->
-                val prompt = getString(example.textRes)
-                Column(
+            itemsIndexed(suggestions) { _, suggestion ->
+                val prompt = getString(suggestion.textRes)
+                Row(
                     Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF121316))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = modeLabel(example.mode) + ": " + prompt
-                        }
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(surface)
+                        .border(1.dp, hairline, RoundedCornerShape(18.dp))
                         .clickable(role = Role.Button) {
-                            // Fill mode + text only; the user decides when to send.
-                            mMode = example.mode
+                            mMode = "agent"
                             mInput = prompt
                         }
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = modeLabel(example.mode).uppercase(),
-                        color = Color(0xFF96D5AF),
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.2.sp
+                    Icon(
+                        painterResource(suggestion.icon), contentDescription = null,
+                        tint = accent, modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = prompt,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        modifier = Modifier.padding(top = 4.dp)
+                        prompt, color = textMain, fontSize = 15.sp, lineHeight = 20.sp,
+                        modifier = Modifier.weight(1f).padding(start = 12.dp)
+                    )
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_chevron_right),
+                        contentDescription = null, tint = textDim,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
             if (!mConfigured) {
-                item { KeyCard(Modifier.padding(top = 6.dp, bottom = 16.dp)) }
+                item { KeyCard(Modifier.padding(top = 8.dp, bottom = 16.dp)) }
             }
         }
     }
@@ -438,21 +442,19 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     private fun KeyCard(modifier: Modifier = Modifier.padding(16.dp)) {
         Column(
             modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF121316))
-                .border(1.dp, Color(0x4096D5AF), RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
+                .background(surface)
+                .border(1.dp, Color(0x4096D5AF), RoundedCornerShape(18.dp))
                 .padding(16.dp)
         ) {
             Text(
-                text = getString(R.string.kaimux_ai_key_title_id),
-                color = Color.White,
-                fontSize = 16.sp,
+                getString(R.string.kaimux_ai_key_title_id),
+                color = textMain, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
-                text = getString(R.string.kaimux_ai_key_body_id),
-                color = Color(0xFFC4C4CC),
-                fontSize = 13.sp,
+                getString(R.string.kaimux_ai_key_body_id),
+                color = textDim, fontSize = 13.sp, lineHeight = 18.sp,
                 modifier = Modifier.padding(top = 6.dp)
             )
             OutlinedTextField(
@@ -483,111 +485,304 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             if (target > 0) listState.animateScrollToItem(target - 1)
         }
         LazyColumn(
-            modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier.fillMaxWidth().padding(horizontal = 20.dp),
             state = listState
         ) {
             itemsIndexed(mMessages) { _, message ->
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 12.dp),
-                    horizontalAlignment = if (message.fromUser) {
-                        Alignment.End
-                    } else {
-                        Alignment.Start
-                    }
-                ) {
-                    Box(
-                        Modifier.clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (message.fromUser) Color(0xFF2E6B4F)
-                                else Color(0xFF1C1D21)
-                            )
-                            .border(
-                                1.dp,
-                                if (message.fromUser) Color(0xFF2E6B4F)
-                                else Color(0x33FFFFFF),
-                                RoundedCornerShape(16.dp)
-                            )
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                when (message.kind) {
+                    Kind.USER -> Row(
+                        Modifier.fillMaxWidth().padding(top = 18.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End
                     ) {
-                        Text(
-                            text = message.text,
-                            color = Color.White,
-                            fontSize = 14.sp
-                        )
+                        Box(
+                            Modifier.widthIn(max = 300.dp)
+                                .clip(RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp))
+                                .background(surfaceHigh)
+                                .padding(horizontal = 16.dp, vertical = 11.dp)
+                        ) {
+                            Text(message.text, color = textMain, fontSize = 15.sp, lineHeight = 21.sp)
+                        }
                     }
-                    if (!message.fromUser) {
-                        TextButton(onClick = { copy(message.text) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Kind.STEP -> StepRow(message.text)
+                    Kind.ASSISTANT -> Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(26.dp).clip(CircleShape).background(surfaceHigh)
+                                    .border(1.dp, hairline, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_kaimux_sparkles),
+                                    contentDescription = null, tint = accent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                             Text(
-                                text = getString(R.string.kaimux_ai_copy),
-                                fontSize = 11.sp
+                                "Agnes", color = textDim, fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = 8.dp)
                             )
+                        }
+                        MarkdownText(message.text, Modifier.padding(top = 8.dp))
+                        Row(Modifier.padding(top = 2.dp)) {
+                            IconButton(
+                                onClick = { copy(message.text) },
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_kaimux_copy),
+                                    contentDescription = getString(R.string.kaimux_ai_copy),
+                                    tint = textDim, modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
             if (mSending) {
-                item {
-                    Row(
-                        Modifier.padding(top = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                item { WorkingRow() }
+            }
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+
+    /** Tool steps: quiet monospace rows, tap to expand the full text. */
+    @Composable
+    private fun StepRow(text: String) {
+        var expanded by remember(text) { mutableStateOf(false) }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp, start = 34.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(surface)
+                .border(1.dp, hairline, RoundedCornerShape(12.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_kaimux_prompt),
+                contentDescription = null, tint = accent,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text, color = textDim, fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace, lineHeight = 16.sp,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                modifier = Modifier.weight(1f).padding(start = 8.dp)
+            )
+        }
+    }
+
+    @Composable
+    private fun WorkingRow() {
+        val transition = rememberInfiniteTransition(label = "working")
+        val pulse by transition.animateFloat(
+            initialValue = 0.35f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                tween(700, easing = LinearEasing), RepeatMode.Reverse),
+            label = "pulse"
+        )
+        Row(
+            Modifier.padding(top = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(26.dp).clip(CircleShape).background(surfaceHigh)
+                    .border(1.dp, hairline, CircleShape).alpha(pulse),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_kaimux_sparkles),
+                    contentDescription = null, tint = accent,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Text(
+                getString(
+                    if (mThinkingSlow) R.string.kaimux_ai_thinking_slow
+                    else R.string.kaimux_ai_agent_working
+                ),
+                color = textDim, fontSize = 14.sp,
+                modifier = Modifier.padding(start = 10.dp).alpha(pulse)
+            )
+        }
+    }
+
+    /** Lightweight markdown: headings, bold, inline code, bullets, code fences. */
+    @Composable
+    private fun MarkdownText(text: String, modifier: Modifier = Modifier) {
+        Column(modifier.fillMaxWidth()) {
+            val parts = text.split("```")
+            parts.forEachIndexed { index, part ->
+                if (index % 2 == 1) {
+                    val code = part.substringAfter('\n', part).trimEnd()
+                    val lang = part.substringBefore('\n', "").trim()
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF0E1110))
+                            .border(1.dp, hairline, RoundedCornerShape(14.dp))
                     ) {
-                        CircularProgressIndicator(
-                            color = Color(0xFF96D5AF),
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                lang.ifEmpty { "code" }, color = textDim, fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = { copy(code) }, modifier = Modifier.size(36.dp)) {
+                                Icon(
+                                    painterResource(R.drawable.ic_kaimux_copy),
+                                    contentDescription = getString(R.string.kaimux_ai_copy),
+                                    tint = textDim, modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
                         Text(
-                            text = getString(if (mThinkingSlow) R.string.kaimux_ai_thinking_slow else R.string.kaimux_ai_thinking),
-                            color = Color(0xFFA1A1AA),
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(start = 10.dp)
+                            code, color = Color(0xFFD6E4D8), fontSize = 13.sp,
+                            fontFamily = FontFamily.Monospace, lineHeight = 18.sp,
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                                .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
                         )
+                    }
+                } else {
+                    part.trim('\n').split('\n').forEach { line ->
+                        when {
+                            line.isBlank() -> Spacer(Modifier.height(8.dp))
+                            line.startsWith("#") -> Text(
+                                inlineMarkdown(line.trimStart('#').trim()),
+                                color = textMain, fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(vertical = 4.dp)
+                            )
+                            line.trimStart().startsWith("- ") ||
+                                line.trimStart().startsWith("* ") -> Row(
+                                Modifier.padding(vertical = 2.dp)
+                            ) {
+                                Text("•  ", color = accent, fontSize = 15.sp)
+                                Text(
+                                    inlineMarkdown(line.trimStart().substring(2)),
+                                    color = textMain, fontSize = 15.sp, lineHeight = 22.sp
+                                )
+                            }
+                            else -> Text(
+                                inlineMarkdown(line),
+                                color = textMain, fontSize = 15.sp, lineHeight = 22.sp
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
+    private fun inlineMarkdown(line: String): AnnotatedString = buildAnnotatedString {
+        var rest = line
+        while (rest.isNotEmpty()) {
+            val bold = rest.indexOf("**")
+            val code = rest.indexOf('`')
+            when {
+                bold >= 0 && (code < 0 || bold < code) -> {
+                    val end = rest.indexOf("**", bold + 2)
+                    if (end < 0) { append(rest); break }
+                    append(rest.substring(0, bold))
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        append(rest.substring(bold + 2, end))
+                    }
+                    rest = rest.substring(end + 2)
+                }
+                code >= 0 -> {
+                    val end = rest.indexOf('`', code + 1)
+                    if (end < 0) { append(rest); break }
+                    append(rest.substring(0, code))
+                    withStyle(
+                        SpanStyle(
+                            fontFamily = FontFamily.Monospace,
+                            color = accent, background = surfaceHigh
+                        )
+                    ) { append(rest.substring(code + 1, end)) }
+                    rest = rest.substring(end + 1)
+                }
+                else -> { append(rest); break }
+            }
+        }
+    }
+
     @Composable
-    private fun InputBar() {
-        Row(
-            Modifier.fillMaxWidth().padding(16.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF1C1D21))
-                .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(16.dp))
-                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BasicTextField(
-                value = mInput,
-                onValueChange = { mInput = it },
-                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
-                cursorBrush = SolidColor(Color.White),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences, autoCorrect = true),
-                maxLines = 4,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 120.dp)
-                    .semantics { contentDescription = getString(R.string.kaimux_ai_hint_id) },
-                decorationBox = { inner ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (mInput.isEmpty()) {
-                            Text(
-                                text = getString(R.string.kaimux_ai_hint_id),
-                                color = Color(0xFFA1A1AA),
-                                fontSize = 15.sp
-                            )
+    private fun Composer() {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(surface)
+                    .border(1.dp, hairline, RoundedCornerShape(28.dp))
+                    .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BasicTextField(
+                    value = mInput,
+                    onValueChange = { mInput = it },
+                    textStyle = TextStyle(color = textMain, fontSize = 16.sp),
+                    cursorBrush = SolidColor(accent),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences, autoCorrect = true),
+                    maxLines = 5,
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 130.dp)
+                        .semantics {
+                            contentDescription = getString(R.string.kaimux_ai_agent_hint)
+                        },
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (mInput.isEmpty()) {
+                                Text(
+                                    getString(
+                                        if (mMode == "agent") R.string.kaimux_ai_agent_hint
+                                        else R.string.kaimux_ai_hint_id
+                                    ),
+                                    color = textDim, fontSize = 16.sp
+                                )
+                            }
+                            inner()
                         }
-                        inner()
+                    }
+                )
+                Spacer(Modifier.width(8.dp))
+                if (mSending) {
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(textMain)
+                            .clickable(role = Role.Button) { stop() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_kaimux_stop),
+                            contentDescription = getString(R.string.kaimux_ai_agent_stop),
+                            tint = bg, modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else {
+                    val ready = mInput.isNotBlank()
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape)
+                            .background(if (ready) accent else surfaceHigh)
+                            .clickable(role = Role.Button, enabled = ready) { send() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_kaimux_arrow_up),
+                            contentDescription = getString(R.string.kaimux_ai_send),
+                            tint = if (ready) bg else textDim,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
-            )
-            IconButton(onClick = { send() }) {
-                Icon(
-                    painterResource(R.drawable.ic_kaimux_arrow_up),
-                    contentDescription = getString(R.string.kaimux_ai_send),
-                    tint = if (mInput.isBlank()) Color(0xFFA1A1AA) else Color(0xFF96D5AF),
-                    modifier = Modifier.size(24.dp)
-                )
             }
+            Text(
+                "Agnes bisa salah, cek hasil penting.",
+                color = textDim, fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
+            )
         }
     }
 }
