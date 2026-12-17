@@ -27,7 +27,7 @@
     <!-- Termux Bootstrap Packages Installation -->
     <string name="bootstrap_installer_body">Menyiapkan Linux di HP-mu…</string>
     <string name="bootstrap_error_title">Penyiapan belum selesai</string>
-    <string name="bootstrap_error_body">&TERMUX_APP_NAME; belum bisa memasang paket Linux-nya. Internetnya mungkin putus di tengah jalan, atau ruang penyimpanan kurang. Tidak ada yang rusak — coba lagi, &TERMUX_APP_NAME; lanjut dari yang sudah terunduh.</string>
+    <string name="bootstrap_error_body">&TERMUX_APP_NAME; belum bisa memasang paket Linux-nya. Internetnya mungkin putus di tengah jalan, atau ruang penyimpanan kurang. Tidak ada yang rusak — coba lagi dari awal, file di Home tidak ikut terhapus.</string>
     <string name="bootstrap_error_abort">Tutup</string>
     <string name="bootstrap_error_try_again">Coba lagi</string>
     <string name="bootstrap_error_not_primary_user_message">&TERMUX_APP_NAME; hanya bisa jalan sebagai pengguna utama.\nBinary bootstrap &TERMUX_APP_NAME; punya jalur $PREFIX tetap dan hanya bisa dipasang di:\n%1$s.</string>
@@ -725,7 +725,7 @@
     <string name="kaimux_onboarding_progress_terminal">Menyiapkan terminal…</string>
     <string name="kaimux_onboarding_progress_almost">Hampir siap…</string>
     <string name="kaimux_onboarding_setup_failed_title">Penyiapan belum selesai</string>
-    <string name="kaimux_onboarding_setup_failed_body">Internetnya putus di tengah jalan, atau ruang penyimpanan kurang. Tidak ada yang rusak — coba lagi, Kaimux lanjut dari yang sudah terunduh.</string>
+    <string name="kaimux_onboarding_setup_failed_body">Internetnya putus di tengah jalan, atau ruang penyimpanan kurang. Tidak ada yang rusak — coba lagi dari awal, file di Home tidak ikut terhapus.</string>
     <string name="kaimux_onboarding_retry">Coba lagi</string>
     <string name="kaimux_onboarding_close">Tutup</string>
     <string name="kaimux_onboarding_name_title">Panggil kamu siapa?</string>
@@ -744,6 +744,13 @@
     <string name="kaimux_onboarding_storage_button">Izinkan akses file</string>
     <string name="kaimux_onboarding_storage_body">Biar Kaimux bisa membaca folder Download dan Musik di HP-mu.</string>
     <string name="kaimux_onboarding_storage_granted">Akses file diizinkan.</string>
+    <string name="kaimux_onboarding_storage_granted_button">Akses file sudah diizinkan</string>
+    <string name="kaimux_onboarding_storage_denied">Akses file belum diizinkan. Musik dan file di HP belum bisa dibaca — kamu bisa izinkan lagi kapan pun.</string>
+    <string name="kaimux_onboarding_storage_settings_button">Izinkan akses file di Pengaturan</string>
+    <string name="kaimux_onboarding_name_empty">Isi nama dulu, atau ketuk Lewati dulu.</string>
+    <string name="kaimux_onboarding_notif_button">Aktifkan notifikasi</string>
+    <string name="kaimux_onboarding_notif_enabled_button">Notifikasi sudah aktif</string>
+    <string name="kaimux_onboarding_notif_body">Biar sesi terminal dan unduhan yang jalan di latar tetap kelihatan.</string>
     <string name="kaimux_ai_empty_title">Agnes, teman terminalmu</string>
     <string name="kaimux_ai_empty_body">Tanya perintah, jelaskan error, ringkas teks, atau terjemahkan. Agnes menjawab dalam bahasa Indonesia.</string>
     <string name="kaimux_ai_empty_connected_title">Mau tanya apa?</string>

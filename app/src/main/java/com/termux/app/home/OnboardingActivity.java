@@ -1,6 +1,10 @@
 package com.termux.app.home;
 
 import android.Manifest;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.net.Uri;
+import android.provider.Settings;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -34,6 +38,10 @@ public class OnboardingActivity extends AppCompatActivity {
 
     public static final String PREF_ONBOARDING_DONE = "onboarding_done";
     private static final int REQ_STORAGE = 41;
+    private static final int ID_NAME_INPUT = 4101;
+    private boolean mFinished;
+    private boolean mStorageRequested;
+    private Button mNotifButton;
 
     private EditText mNameInput;
     private Button mStorageButton;
@@ -64,6 +72,11 @@ public class OnboardingActivity extends AppCompatActivity {
         root.addView(spacer(d, 12));
 
         mNameInput = new EditText(this);
+        mNameInput.setId(ID_NAME_INPUT);
+        if (savedInstanceState != null) {
+            mNameInput.setText(savedInstanceState.getString("name", ""));
+            mStorageRequested = savedInstanceState.getBoolean("storage_requested", false);
+        }
         mNameInput.setHint(R.string.kaimux_onboarding_name_hint);
         mNameInput.setContentDescription(getString(R.string.kaimux_onboarding_name_title));
         mNameInput.setMinHeight((int) (48 * d));
@@ -82,7 +95,15 @@ public class OnboardingActivity extends AppCompatActivity {
         LinearLayout nameRow = new LinearLayout(this);
         nameRow.setOrientation(LinearLayout.HORIZONTAL);
         Button save = button(R.string.kaimux_onboarding_name_save, true);
-        save.setOnClickListener(v -> finishOnboarding(null));
+        save.setOnClickListener(v -> {
+            if (mNameInput.getText().toString().trim().isEmpty()) {
+                Toast.makeText(this, R.string.kaimux_onboarding_name_empty,
+                    Toast.LENGTH_SHORT).show();
+                mNameInput.requestFocus();
+                return;
+            }
+            finishOnboarding(null);
+        });
         Button skipName = button(R.string.kaimux_onboarding_name_skip, false);
         skipName.setOnClickListener(v -> {
             mNameInput.setText("");
@@ -118,6 +139,14 @@ public class OnboardingActivity extends AppCompatActivity {
         root.addView(text(R.string.kaimux_onboarding_storage_body, 13, 0xFF8FA398, false));
         refreshStorageButton();
 
+        root.addView(spacer(d, 16));
+        mNotifButton = button(R.string.kaimux_onboarding_notif_button, false);
+        mNotifButton.setOnClickListener(v -> openNotifSettings());
+        root.addView(mNotifButton, matchWrap());
+        root.addView(spacer(d, 6));
+        root.addView(text(R.string.kaimux_onboarding_notif_body, 13, 0xFF8FA398, false));
+        refreshNotifButton();
+
         root.addView(spacer(d, 24));
         Button toHome = button(R.string.kaimux_onboarding_start_skip, false);
         toHome.setOnClickListener(v -> finishOnboarding(null));
@@ -131,12 +160,28 @@ public class OnboardingActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("name", mNameInput == null ? "" : mNameInput.getText().toString());
+        outState.putBoolean("storage_requested", mStorageRequested);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshStorageButton();
+        refreshNotifButton();
+    }
+
+    @Override
     public void onBackPressed() {
         finishOnboarding(null);
     }
 
     /** Every exit saves the nickname (if typed), marks onboarding done, then goes. */
     private void finishOnboarding(Intent destination) {
+        if (mFinished) return;
+        mFinished = true;
         String name = mNameInput == null ? "" : mNameInput.getText().toString().trim();
         if (!name.isEmpty()) {
             MusicProviders.saveProfileName(this, name);
@@ -148,6 +193,18 @@ public class OnboardingActivity extends AppCompatActivity {
     }
 
     private void requestStorage() {
+        boolean granted = ContextCompat.checkSelfPermission(this,
+            Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        boolean permanentDeny = mStorageRequested && !granted
+            && !ActivityCompat.shouldShowRequestPermissionRationale(this,
+                Manifest.permission.READ_EXTERNAL_STORAGE);
+        if (permanentDeny) {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+            return;
+        }
+        mStorageRequested = true;
         ActivityCompat.requestPermissions(this, new String[]{
             Manifest.permission.READ_EXTERNAL_STORAGE,
             Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
@@ -163,6 +220,9 @@ public class OnboardingActivity extends AppCompatActivity {
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 Toast.makeText(this, R.string.kaimux_onboarding_storage_granted,
                     Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, R.string.kaimux_onboarding_storage_denied,
+                    Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -170,8 +230,35 @@ public class OnboardingActivity extends AppCompatActivity {
     private void refreshStorageButton() {
         boolean granted = ContextCompat.checkSelfPermission(this,
             Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        if (mStorageButton == null) return;
         mStorageButton.setEnabled(!granted);
         mStorageButton.setAlpha(granted ? 0.85f : 1f);
+        boolean permanentDeny = mStorageRequested && !granted
+            && !ActivityCompat.shouldShowRequestPermissionRationale(this,
+                Manifest.permission.READ_EXTERNAL_STORAGE);
+        mStorageButton.setText(granted
+            ? R.string.kaimux_onboarding_storage_granted_button
+            : permanentDeny
+                ? R.string.kaimux_onboarding_storage_settings_button
+                : R.string.kaimux_onboarding_storage_button);
+    }
+
+    private void refreshNotifButton() {
+        if (mNotifButton == null) return;
+        NotificationManager manager = (NotificationManager)
+            getSystemService(Context.NOTIFICATION_SERVICE);
+        boolean enabled = manager != null && manager.areNotificationsEnabled();
+        mNotifButton.setEnabled(!enabled);
+        mNotifButton.setAlpha(enabled ? 0.85f : 1f);
+        mNotifButton.setText(enabled
+            ? R.string.kaimux_onboarding_notif_enabled_button
+            : R.string.kaimux_onboarding_notif_button);
+    }
+
+    private void openNotifSettings() {
+        Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        startActivity(intent);
     }
 
     private TextView text(int resId, int sp, int color, boolean bold) {

@@ -203,6 +203,10 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         boolean existingUser = !name.isEmpty()
             || homePrefs().contains(PREF_WALLPAPER)
             || GitHubAuth.isConnected(this)
+            || !getSharedPreferences("kaimux_music", MODE_PRIVATE).getAll().isEmpty()
+            || !getSharedPreferences("kaimux_editor", MODE_PRIVATE).getAll().isEmpty()
+            || !getSharedPreferences("kaimux_github", MODE_PRIVATE).getAll().isEmpty()
+            || new File(TermuxConstants.TERMUX_HOME_DIR_PATH).isDirectory()
             || new File(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH).isDirectory();
         if (existingUser) {
             homePrefs().edit()
