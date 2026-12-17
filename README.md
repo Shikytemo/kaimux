@@ -19,9 +19,8 @@ Monochrome + SoundCloud catalog, Agnes AI assistance, and GitHub access.
 ## Features
 
 - **Terminal**: full Termux terminal, sessions in a glass rail, extra-keys toolbar with
-  Keys/Type tabs, independent terminal palette, and a dynamic island in the navbar whose
-  content switches by activity (session, music, AI). A floating pill navbar moves between
-  Home, Files, Music, GitHub, and Terminal.
+  Keys/Type tabs, and an independent terminal palette. The shared floating pill bottom
+  navbar moves between Home, Files, Music, GitHub, and Terminal.
 - **Home**: greeting, terminal session status with one-tap shell, quick tiles, live device
   status (battery, storage, memory, network, uptime), and an upstream release check.
 - **Files**: browse the Kaimux home and shared storage, create folders and text files,
