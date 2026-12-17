@@ -1,5 +1,9 @@
 package com.termux.app.home
 
+import android.content.ComponentName
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.content.ClipData
 import android.content.ClipDescription
 import android.os.Build
@@ -73,6 +77,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.termux.R
+import com.termux.app.TermuxService
 import java.util.concurrent.Executors
 
 /**
@@ -88,13 +93,22 @@ class AiActivity : AppCompatActivity() {
     private val mMain = Handler(Looper.getMainLooper())
     private var mMessages by mutableStateOf<List<Message>>(emptyList())
     private var mInput by mutableStateOf("")
-    private var mMode by mutableStateOf("chat")
+    private var mMode by mutableStateOf("agent")
     private var mSending by mutableStateOf(false)
     private var mThinkingSlow by mutableStateOf(false)
     private var mKeyDraft by mutableStateOf("")
     private var mConfigured by mutableStateOf(false)
 
-    private val modes = listOf("chat", "terminal", "error", "summary", "translate")
+    private val modes = listOf("agent", "chat", "terminal", "error", "summary", "translate")
+    private var mTermuxService: TermuxService? = null
+    private val mServiceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            mTermuxService = (binder as? TermuxService.LocalBinder)?.service
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            mTermuxService = null
+        }
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -110,17 +124,33 @@ class AiActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         savedInstanceState?.let {
             mInput = it.getString("input").orEmpty()
-            mMode = it.getString("mode")?.takeIf { m -> m in modes } ?: "chat"
+            mMode = it.getString("mode")?.takeIf { m -> m in modes } ?: "agent"
             val from = it.getStringArrayList("msg_from").orEmpty()
             val text = it.getStringArrayList("msg_text").orEmpty()
             mMessages = text.indices.map { i -> Message(from.getOrNull(i) == "true", text[i]) }
         }
+        if (savedInstanceState == null) {
+            // Agent transcript persists across restarts (memory + compaction).
+            mMessages = AgentMemory.loadChat(this)
+                .filter { it.role != "summary" }
+                .map { Message(it.role == "user", it.text) }
+        }
         mConfigured = AgnesAi.isConfigured(this)
+        bindService(
+            Intent(this, TermuxService::class.java),
+            mServiceConnection, Context.BIND_AUTO_CREATE
+        )
         setContent { AiScreen() }
+    }
+
+    override fun onDestroy() {
+        runCatching { unbindService(mServiceConnection) }
+        super.onDestroy()
     }
 
     private fun modeLabel(mode: String): String = getString(
         when (mode) {
+            "agent" -> R.string.kaimux_ai_mode_agent_id
             "terminal" -> R.string.kaimux_ai_mode_terminal_id
             "error" -> R.string.kaimux_ai_mode_error_id
             "summary" -> R.string.kaimux_ai_mode_summary_id
@@ -157,9 +187,19 @@ class AiActivity : AppCompatActivity() {
         val history = mMessages.map { it.text }
         mMessages = mMessages + Message(true, prompt)
         val system = systemPrompt()
+        val agentMode = mMode == "agent"
         mExecutor.execute {
             val reply = try {
-                AgnesAi.chat(applicationContext, system, history, prompt)
+                if (agentMode) {
+                    val transcript = AgentMemory.loadChat(applicationContext)
+                    AgnesAgent.run(
+                        applicationContext, mTermuxService, transcript, prompt
+                    ) { step ->
+                        mMain.post { mMessages = mMessages + Message(false, step) }
+                    }
+                } else {
+                    AgnesAi.chat(applicationContext, system, history, prompt)
+                }
             } catch (e: Exception) {
                 getString(R.string.kaimux_ai_error)
             }
@@ -276,7 +316,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 modifier = Modifier.weight(1f).padding(start = 8.dp)
             )
             if (mMessages.isNotEmpty()) {
-                IconButton(onClick = { mMessages = emptyList() }) {
+                IconButton(onClick = { mMessages = emptyList(); AgentMemory.clearChat(this@AiActivity) }) {
                     Icon(
                         painterResource(R.drawable.ic_kaimux_delete),
                         contentDescription = getString(R.string.kaimux_ai_clear),

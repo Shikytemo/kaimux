@@ -363,6 +363,17 @@ public final class AgnesAi {
         return postChat(context, body);
     }
 
+    /** Raw OpenAI-compatible messages call, used by the agent loop. */
+    public static String chatMessages(Context context, JSONArray messages,
+                                      int maxTokens) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("model", model(context));
+        body.put("messages", messages);
+        body.put("temperature", 0.4);
+        body.put("max_tokens", maxTokens);
+        return postChat(context, body);
+    }
+
     private static String chat(Context context, String prompt) throws Exception {
         JSONObject body = new JSONObject();
         body.put("model", model(context));

@@ -1,0 +1,672 @@
+package com.termux.app.home;
+
+import android.content.Context;
+
+import com.termux.app.TermuxService;
+import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
+import com.termux.shared.termux.TermuxConstants;
+import com.termux.terminal.TerminalSession;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Tools the Agnes agent can call: terminal sessions it can open, read, drive
+ * and close; one-shot shell commands; files; its own long-term memory; and
+ * MCP servers (stdio or Streamable HTTP) from ~/.kaimux-agent/mcp.json.
+ * Every result is capped so a huge output cannot blow up the context.
+ */
+public final class AgentTools {
+
+    static final int MAX_OUTPUT_CHARS = 12000;
+    private static final int DEFAULT_TIMEOUT_SEC = 60;
+    private static final int MAX_TIMEOUT_SEC = 300;
+
+    private final Context mContext;
+    private final TermuxService mService;
+    private final int mDepth;
+
+    public AgentTools(Context context, TermuxService service) {
+        this(context, service, 0);
+    }
+
+    public AgentTools(Context context, TermuxService service, int depth) {
+        mContext = context.getApplicationContext();
+        mService = service;
+        mDepth = depth;
+    }
+
+    public String execute(String tool, JSONObject args) {
+        if (args == null) args = new JSONObject();
+        try {
+            switch (tool) {
+                case "list_sessions": return listSessions();
+                case "open_session": return openSession(args.optString("name"));
+                case "close_session": return closeSession(args.optInt("index", -1));
+                case "read_terminal": return readTerminal(
+                    args.optInt("index", -1), args.optInt("lines", 80));
+                case "send_command": return sendCommand(
+                    args.optInt("index", -1), args.optString("command"),
+                    args.optInt("wait_seconds", 3));
+                case "run_command": return runCommand(
+                    args.optString("command"), args.optString("cwd"),
+                    args.optInt("timeout_seconds", DEFAULT_TIMEOUT_SEC));
+                case "read_file": return readFile(
+                    args.optString("path"), args.optInt("offset", 0),
+                    args.optInt("limit", 400));
+                case "write_file": return writeFile(
+                    args.optString("path"), args.optString("content"),
+                    args.optBoolean("append", false));
+                case "list_dir": return listDir(args.optString("path"));
+                case "search_files": return searchFiles(
+                    args.optString("pattern"), args.optString("path"));
+                case "memory_save": return AgentMemory.saveFact(
+                    mContext, args.optString("key"), args.optString("value"));
+                case "memory_list": return AgentMemory.listFacts(mContext);
+                case "memory_delete": return AgentMemory.deleteFact(
+                    mContext, args.optString("key"));
+                case "skill_list": return skillList();
+                case "skill_read": return skillRead(args.optString("name"));
+                case "skill_save": return skillSave(
+                    args.optString("name"), args.optString("content"));
+                case "spawn_subagent": return spawnSubagent(args.optString("task"));
+                case "spawn_subagents": return spawnSubagents(args.optJSONArray("tasks"));
+                case "mcp_list_servers": return mcpListServers();
+                case "mcp_list_tools": return mcpListTools(args.optString("server"));
+                case "mcp_call": return mcpCall(args.optString("server"),
+                    args.optString("tool"), args.optJSONObject("arguments"));
+                default: return "error: tool tidak dikenal: " + tool;
+            }
+        } catch (Exception e) {
+            return "error: " + e.getClass().getSimpleName() + ": " + e.getMessage();
+        }
+    }
+
+    static String cap(String text) {
+        if (text == null) return "";
+        if (text.length() <= MAX_OUTPUT_CHARS) return text;
+        return text.substring(0, MAX_OUTPUT_CHARS)
+            + "\n...[dipotong, total " + text.length() + " karakter]";
+    }
+
+    // ---- Terminal sessions ------------------------------------------------
+
+    private List<TermuxSession> sessions() {
+        if (mService == null) return new ArrayList<>();
+        return new ArrayList<>(mService.getTermuxSessions());
+    }
+
+    private String noService() {
+        return "error: TermuxService belum terhubung, buka tab Terminal sekali lalu coba lagi";
+    }
+
+    private String listSessions() {
+        if (mService == null) return noService();
+        List<TermuxSession> list = sessions();
+        if (list.isEmpty()) return "(belum ada sesi terminal)";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < list.size(); i++) {
+            TerminalSession session = list.get(i).getTerminalSession();
+            String name = session.mSessionName;
+            out.append(i).append(": ")
+                .append(name == null || name.isEmpty() ? "Sesi " + (i + 1) : name)
+                .append(session.isRunning() ? " (jalan)" : " (berhenti)")
+                .append('\n');
+        }
+        return out.toString().trim();
+    }
+
+    private String openSession(String name) {
+        if (mService == null) return noService();
+        TermuxSession created = mService.createTermuxSession(
+            null, null, null, TermuxConstants.TERMUX_HOME_DIR_PATH, false,
+            name == null || name.trim().isEmpty() ? null : name.trim());
+        if (created == null) return "error: gagal membuka sesi";
+        int index = sessions().indexOf(created);
+        return "sesi dibuka, index=" + index
+            + (name == null || name.trim().isEmpty() ? "" : ", nama=" + name.trim());
+    }
+
+    private String closeSession(int index) {
+        if (mService == null) return noService();
+        List<TermuxSession> list = sessions();
+        if (index < 0 || index >= list.size()) return "error: index sesi tidak ada: " + index;
+        mService.removeTermuxSession(list.get(index).getTerminalSession());
+        return "sesi " + index + " ditutup";
+    }
+
+    private String readTerminal(int index, int lines) {
+        if (mService == null) return noService();
+        List<TermuxSession> list = sessions();
+        if (index < 0 || index >= list.size()) return "error: index sesi tidak ada: " + index;
+        TerminalSession session = list.get(index).getTerminalSession();
+        if (session.getEmulator() == null) return "(terminal belum siap)";
+        String transcript = session.getEmulator().getScreen().getTranscriptText();
+        String[] all = transcript.split("\n", -1);
+        int keep = Math.max(1, Math.min(lines, 500));
+        StringBuilder out = new StringBuilder();
+        for (int i = Math.max(0, all.length - keep); i < all.length; i++) {
+            out.append(all[i]).append('\n');
+        }
+        return cap(out.toString().trim());
+    }
+
+    private String sendCommand(int index, String command, int waitSeconds) throws Exception {
+        if (mService == null) return noService();
+        if (command == null || command.trim().isEmpty()) return "error: command kosong";
+        String blocked = blockedReason(command);
+        if (blocked != null) return blocked;
+        List<TermuxSession> list = sessions();
+        if (index < 0 || index >= list.size()) return "error: index sesi tidak ada: " + index;
+        TerminalSession session = list.get(index).getTerminalSession();
+        byte[] bytes = (command + "\n").getBytes(StandardCharsets.UTF_8);
+        session.write(bytes, 0, bytes.length);
+        int wait = Math.max(0, Math.min(waitSeconds, 30));
+        if (wait > 0) Thread.sleep(wait * 1000L);
+        return "terkirim ke sesi " + index + ". Layar sekarang:\n" + readTerminal(index, 60);
+    }
+
+    // ---- One-shot shell ----------------------------------------------------
+
+    /** Catastrophic commands stay blocked even for a full agent. */
+    static String blockedReason(String command) {
+        String c = command.toLowerCase().replaceAll("\\s+", " ");
+        if (c.contains("rm -rf /") || c.contains("rm -rf /*") || c.contains("mkfs")
+                || c.contains("dd if=") && c.contains("of=/dev/")
+                || c.contains(":(){") || c.contains("chmod -r 777 /")) {
+            return "error: perintah destruktif total diblokir demi keamanan perangkat";
+        }
+        return null;
+    }
+
+    private File resolve(String path) {
+        if (path == null || path.trim().isEmpty()) {
+            return new File(TermuxConstants.TERMUX_HOME_DIR_PATH);
+        }
+        String p = path.trim();
+        if (p.equals("~")) p = TermuxConstants.TERMUX_HOME_DIR_PATH;
+        else if (p.startsWith("~/")) p = TermuxConstants.TERMUX_HOME_DIR_PATH + p.substring(1);
+        File file = new File(p);
+        if (!file.isAbsolute()) file = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, p);
+        return file;
+    }
+
+    private ProcessBuilder shell(String command, File cwd) {
+        File bash = new File(TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH, "bash");
+        String shell = bash.isFile() ? bash.getAbsolutePath() : "/system/bin/sh";
+        ProcessBuilder builder = new ProcessBuilder(shell, "-lc", command);
+        builder.directory(cwd != null && cwd.isDirectory()
+            ? cwd : new File(TermuxConstants.TERMUX_HOME_DIR_PATH));
+        builder.redirectErrorStream(true);
+        builder.environment().put("HOME", TermuxConstants.TERMUX_HOME_DIR_PATH);
+        builder.environment().put("PREFIX", TermuxConstants.TERMUX_PREFIX_DIR_PATH);
+        builder.environment().put("PATH",
+            TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + ":/system/bin:/system/xbin");
+        builder.environment().put("TMPDIR", TermuxConstants.TERMUX_PREFIX_DIR_PATH + "/tmp");
+        builder.environment().put("LANG", "en_US.UTF-8");
+        return builder;
+    }
+
+    private String runCommand(String command, String cwd, int timeoutSec) throws Exception {
+        if (command == null || command.trim().isEmpty()) return "error: command kosong";
+        String blocked = blockedReason(command);
+        if (blocked != null) return blocked;
+        int timeout = Math.max(1, Math.min(timeoutSec, MAX_TIMEOUT_SEC));
+        Process process = shell(command, resolve(cwd)).start();
+        StringBuilder out = new StringBuilder();
+        Thread reader = new Thread(() -> {
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(
+                    process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = in.readLine()) != null) {
+                    synchronized (out) {
+                        if (out.length() < MAX_OUTPUT_CHARS * 2) out.append(line).append('\n');
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        });
+        reader.setDaemon(true);
+        reader.start();
+        boolean done = process.waitFor(timeout, TimeUnit.SECONDS);
+        if (!done) {
+            process.destroyForcibly();
+            return "error: timeout " + timeout + " detik. Output sebagian:\n" + cap(out.toString());
+        }
+        reader.join(2000);
+        return "exit=" + process.exitValue() + "\n" + cap(out.toString().trim());
+    }
+
+    // ---- Files --------------------------------------------------------------
+
+    private String readFile(String path, int offset, int limit) throws Exception {
+        File file = resolve(path);
+        if (!file.isFile()) return "error: file tidak ada: " + file.getAbsolutePath();
+        if (file.length() > 2L * 1024 * 1024) {
+            return "error: file terlalu besar (" + file.length()
+                + " byte), pakai run_command dengan head/sed";
+        }
+        List<String> lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
+        int from = Math.max(0, offset);
+        int keep = Math.max(1, Math.min(limit, 1000));
+        StringBuilder out = new StringBuilder();
+        out.append(file.getAbsolutePath()).append(" (").append(lines.size()).append(" baris)\n");
+        for (int i = from; i < Math.min(lines.size(), from + keep); i++) {
+            out.append(i + 1).append(": ").append(lines.get(i)).append('\n');
+        }
+        return cap(out.toString());
+    }
+
+    private String writeFile(String path, String content, boolean append) throws Exception {
+        File file = resolve(path);
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        byte[] bytes = (content == null ? "" : content).getBytes(StandardCharsets.UTF_8);
+        if (append && file.isFile()) {
+            try (OutputStream out = Files.newOutputStream(file.toPath(),
+                    java.nio.file.StandardOpenOption.APPEND)) {
+                out.write(bytes);
+            }
+        } else {
+            Files.write(file.toPath(), bytes);
+        }
+        return "tertulis " + bytes.length + " byte ke " + file.getAbsolutePath();
+    }
+
+    private String listDir(String path) {
+        File dir = resolve(path);
+        if (!dir.isDirectory()) return "error: bukan folder: " + dir.getAbsolutePath();
+        File[] children = dir.listFiles();
+        if (children == null || children.length == 0) return dir.getAbsolutePath() + " (kosong)";
+        java.util.Arrays.sort(children, (a, b) -> {
+            if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
+            return a.getName().compareToIgnoreCase(b.getName());
+        });
+        StringBuilder out = new StringBuilder(dir.getAbsolutePath()).append('\n');
+        for (int i = 0; i < Math.min(children.length, 200); i++) {
+            File child = children[i];
+            out.append(child.isDirectory() ? "[dir] " : "      ")
+                .append(child.getName());
+            if (child.isFile()) out.append(" (").append(child.length()).append(" B)");
+            out.append('\n');
+        }
+        if (children.length > 200) out.append("...dan ").append(children.length - 200).append(" lagi\n");
+        return cap(out.toString());
+    }
+
+    private String searchFiles(String pattern, String path) throws Exception {
+        if (pattern == null || pattern.trim().isEmpty()) return "error: pattern kosong";
+        File dir = resolve(path);
+        String command = "grep -rn --include='*' -m 3 -e "
+            + shellQuote(pattern) + " " + shellQuote(dir.getAbsolutePath())
+            + " 2>/dev/null | head -60";
+        return runCommand(command, null, 30);
+    }
+
+    private static String shellQuote(String text) {
+        return "'" + text.replace("'", "'\\''") + "'";
+    }
+
+    // ---- Skills -------------------------------------------------------------
+    // ~/.kaimux-agent/skills/<nama>/SKILL.md, format bebas markdown.
+
+    private File skillsDir() {
+        return new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent/skills");
+    }
+
+    static String skillName(String name) {
+        if (name == null) return "";
+        return name.trim().toLowerCase().replaceAll("[^a-z0-9_-]", "-")
+            .replaceAll("^-+|-+$", "");
+    }
+
+    public String skillList() {
+        File[] dirs = skillsDir().listFiles(File::isDirectory);
+        if (dirs == null || dirs.length == 0) {
+            return "(belum ada skill. Buat dengan skill_save, tersimpan di "
+                + skillsDir().getAbsolutePath() + "/<nama>/SKILL.md)";
+        }
+        StringBuilder out = new StringBuilder();
+        java.util.Arrays.sort(dirs, (a, b) -> a.getName().compareTo(b.getName()));
+        for (File dir : dirs) {
+            File skill = new File(dir, "SKILL.md");
+            String desc = "";
+            try {
+                if (skill.isFile()) {
+                    for (String line : Files.readAllLines(
+                            skill.toPath(), StandardCharsets.UTF_8)) {
+                        String clean = line.replaceFirst("^#+\\s*", "").trim();
+                        if (!clean.isEmpty() && !clean.startsWith("---")
+                                && !clean.startsWith("name:") && !clean.startsWith("description:")) {
+                            desc = clean;
+                            break;
+                        }
+                        if (clean.startsWith("description:")) {
+                            desc = clean.substring("description:".length()).trim();
+                            break;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            out.append("- ").append(dir.getName());
+            if (!desc.isEmpty()) out.append(": ").append(desc);
+            out.append('\n');
+        }
+        return cap(out.toString());
+    }
+
+    private String skillRead(String name) throws Exception {
+        String clean = skillName(name);
+        if (clean.isEmpty()) return "error: nama skill kosong";
+        File skill = new File(new File(skillsDir(), clean), "SKILL.md");
+        if (!skill.isFile()) return "error: skill tidak ada: " + clean + "\n" + skillList();
+        return cap(new String(Files.readAllBytes(skill.toPath()), StandardCharsets.UTF_8));
+    }
+
+    private String skillSave(String name, String content) throws Exception {
+        String clean = skillName(name);
+        if (clean.isEmpty() || content == null || content.trim().isEmpty()) {
+            return "error: nama dan isi skill wajib diisi";
+        }
+        File dir = new File(skillsDir(), clean);
+        if (!dir.exists()) dir.mkdirs();
+        File skill = new File(dir, "SKILL.md");
+        Files.write(skill.toPath(), content.getBytes(StandardCharsets.UTF_8));
+        return "skill tersimpan: " + skill.getAbsolutePath();
+    }
+
+    // ---- Sub-agents -----------------------------------------------------------
+
+    private String spawnSubagent(String task) throws Exception {
+        if (mDepth >= 1) return "error: sub-agent tidak bisa spawn sub-agent lagi";
+        if (task == null || task.trim().isEmpty()) return "error: tugas sub-agent kosong";
+        List<AgentMemory.Turn> transcript = new ArrayList<>();
+        return AgnesAgent.run(mContext, mService, transcript, task.trim(), null, mDepth + 1);
+    }
+
+    private String spawnSubagents(JSONArray tasks) throws Exception {
+        if (mDepth >= 1) return "error: sub-agent tidak bisa spawn sub-agent lagi";
+        if (tasks == null || tasks.length() == 0) return "error: daftar tugas kosong";
+        int count = Math.min(tasks.length(), 3);
+        String[] results = new String[count];
+        Thread[] threads = new Thread[count];
+        for (int i = 0; i < count; i++) {
+            final int index = i;
+            final String task = tasks.optString(i);
+            threads[i] = new Thread(() -> {
+                try {
+                    results[index] = spawnSubagent(task);
+                } catch (Exception e) {
+                    results[index] = "error: " + e.getMessage();
+                }
+            });
+            threads[i].start();
+        }
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            threads[i].join(600000);
+            out.append("## Sub-agent ").append(i + 1).append(": ")
+                .append(tasks.optString(i)).append("\n")
+                .append(results[i] == null ? "(timeout)" : results[i]).append("\n\n");
+        }
+        return cap(out.toString());
+    }
+
+    // ---- MCP ----------------------------------------------------------------
+    // Config: ~/.kaimux-agent/mcp.json
+    // {"servers":{"nama":{"command":"npx","args":["-y","pkg"],"env":{}},
+    //             "remote":{"url":"https://.../mcp","headers":{}}}}
+
+    private File mcpConfigFile() {
+        return new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent/mcp.json");
+    }
+
+    private JSONObject mcpServers() {
+        try {
+            File file = mcpConfigFile();
+            if (!file.isFile()) return new JSONObject();
+            JSONObject root = new JSONObject(new String(
+                Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            JSONObject servers = root.optJSONObject("servers");
+            return servers != null ? servers : root;
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    private String mcpListServers() {
+        JSONObject servers = mcpServers();
+        if (servers.length() == 0) {
+            return "(belum ada server MCP. Buat " + mcpConfigFile().getAbsolutePath()
+                + " berisi {\"servers\":{\"nama\":{\"command\":\"...\",\"args\":[]}}}"
+                + " atau {\"url\":\"https://...\"})";
+        }
+        StringBuilder out = new StringBuilder();
+        Iterator<String> keys = servers.keys();
+        while (keys.hasNext()) {
+            String name = keys.next();
+            JSONObject server = servers.optJSONObject(name);
+            out.append("- ").append(name).append(": ")
+                .append(server != null && server.has("url")
+                    ? server.optString("url") : server != null ? server.optString("command") : "?")
+                .append('\n');
+        }
+        return out.toString().trim();
+    }
+
+    private JSONObject mcpServer(String name) throws Exception {
+        JSONObject server = mcpServers().optJSONObject(name == null ? "" : name.trim());
+        if (server == null) throw new Exception("server MCP tidak ada di config: " + name);
+        return server;
+    }
+
+    private String mcpListTools(String serverName) throws Exception {
+        JSONObject result = mcpRequest(mcpServer(serverName), "tools/list", new JSONObject());
+        JSONArray tools = result.optJSONArray("tools");
+        if (tools == null || tools.length() == 0) return "(server tidak punya tool)";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject tool = tools.optJSONObject(i);
+            if (tool == null) continue;
+            out.append("- ").append(tool.optString("name")).append(": ")
+                .append(tool.optString("description")).append('\n');
+            JSONObject schema = tool.optJSONObject("inputSchema");
+            if (schema != null) out.append("  schema: ").append(schema).append('\n');
+        }
+        return cap(out.toString());
+    }
+
+    private String mcpCall(String serverName, String tool, JSONObject arguments) throws Exception {
+        if (tool == null || tool.trim().isEmpty()) return "error: nama tool MCP kosong";
+        JSONObject params = new JSONObject();
+        params.put("name", tool.trim());
+        params.put("arguments", arguments != null ? arguments : new JSONObject());
+        JSONObject result = mcpRequest(mcpServer(serverName), "tools/call", params);
+        JSONArray content = result.optJSONArray("content");
+        if (content == null) return cap(result.toString());
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < content.length(); i++) {
+            JSONObject item = content.optJSONObject(i);
+            if (item == null) continue;
+            if ("text".equals(item.optString("type"))) out.append(item.optString("text")).append('\n');
+            else out.append(item).append('\n');
+        }
+        return cap(out.toString().trim());
+    }
+
+    private JSONObject mcpRequest(JSONObject server, String method, JSONObject params)
+            throws Exception {
+        if (server.has("url")) return mcpHttp(server, method, params);
+        return mcpStdio(server, method, params);
+    }
+
+    private JSONObject jsonRpc(int id, String method, JSONObject params) throws Exception {
+        JSONObject request = new JSONObject();
+        request.put("jsonrpc", "2.0");
+        request.put("id", id);
+        request.put("method", method);
+        request.put("params", params);
+        return request;
+    }
+
+    private JSONObject initializeParams() throws Exception {
+        JSONObject params = new JSONObject();
+        params.put("protocolVersion", "2025-03-26");
+        params.put("capabilities", new JSONObject());
+        JSONObject client = new JSONObject();
+        client.put("name", "kaimux-agnes");
+        client.put("version", "1.0");
+        params.put("clientInfo", client);
+        return params;
+    }
+
+    private JSONObject unwrapResult(JSONObject response) throws Exception {
+        if (response.has("error")) {
+            throw new Exception("MCP error: " + response.optJSONObject("error"));
+        }
+        JSONObject result = response.optJSONObject("result");
+        return result != null ? result : new JSONObject();
+    }
+
+    /** Streamable HTTP transport: POST JSON-RPC, plain JSON or SSE reply. */
+    private JSONObject mcpHttp(JSONObject server, String method, JSONObject params)
+            throws Exception {
+        String url = server.optString("url");
+        JSONObject headers = server.optJSONObject("headers");
+        // initialize first; stateless servers tolerate the extra call.
+        postJsonRpc(url, headers, jsonRpc(1, "initialize", initializeParams()));
+        JSONObject response = postJsonRpc(url, headers, jsonRpc(2, method, params));
+        return unwrapResult(response);
+    }
+
+    private JSONObject postJsonRpc(String url, JSONObject headers, JSONObject body)
+            throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(60000);
+        connection.setRequestMethod("POST");
+        connection.setRequestProperty("Content-Type", "application/json");
+        connection.setRequestProperty("Accept", "application/json, text/event-stream");
+        if (headers != null) {
+            Iterator<String> keys = headers.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                connection.setRequestProperty(key, headers.optString(key));
+            }
+        }
+        connection.setDoOutput(true);
+        try {
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = connection.getResponseCode();
+            InputStream stream = code >= 200 && code < 300
+                ? connection.getInputStream() : connection.getErrorStream();
+            String text = readStream(stream);
+            if (code < 200 || code >= 300) throw new Exception("HTTP " + code + ": " + cap(text));
+            // SSE frames carry the JSON on data: lines.
+            String json = text.trim();
+            if (json.startsWith("event:") || json.contains("\ndata:")) {
+                StringBuilder data = new StringBuilder();
+                for (String line : json.split("\n")) {
+                    if (line.startsWith("data:")) data.append(line.substring(5).trim());
+                }
+                json = data.toString();
+            }
+            return json.isEmpty() ? new JSONObject() : new JSONObject(json);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    /** Stdio transport: spawn the server in the Termux environment. */
+    private JSONObject mcpStdio(JSONObject server, String method, JSONObject params)
+            throws Exception {
+        String command = server.optString("command");
+        if (command.isEmpty()) throw new Exception("config MCP tanpa command/url");
+        List<String> argv = new ArrayList<>();
+        argv.add(command);
+        JSONArray args = server.optJSONArray("args");
+        if (args != null) {
+            for (int i = 0; i < args.length(); i++) argv.add(args.optString(i));
+        }
+        ProcessBuilder builder = new ProcessBuilder(argv);
+        builder.directory(new File(TermuxConstants.TERMUX_HOME_DIR_PATH));
+        builder.environment().put("HOME", TermuxConstants.TERMUX_HOME_DIR_PATH);
+        builder.environment().put("PREFIX", TermuxConstants.TERMUX_PREFIX_DIR_PATH);
+        builder.environment().put("PATH",
+            TermuxConstants.TERMUX_BIN_PREFIX_DIR_PATH + ":/system/bin:/system/xbin");
+        JSONObject env = server.optJSONObject("env");
+        if (env != null) {
+            Iterator<String> keys = env.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                builder.environment().put(key, env.optString(key));
+            }
+        }
+        Process process = builder.start();
+        try {
+            BufferedReader in = new BufferedReader(new InputStreamReader(
+                process.getInputStream(), StandardCharsets.UTF_8));
+            OutputStream out = process.getOutputStream();
+            sendLine(out, jsonRpc(1, "initialize", initializeParams()).toString());
+            readRpc(in, 1);
+            JSONObject initialized = new JSONObject();
+            initialized.put("jsonrpc", "2.0");
+            initialized.put("method", "notifications/initialized");
+            sendLine(out, initialized.toString());
+            sendLine(out, jsonRpc(2, method, params).toString());
+            return unwrapResult(readRpc(in, 2));
+        } finally {
+            process.destroy();
+            if (!process.waitFor(3, TimeUnit.SECONDS)) process.destroyForcibly();
+        }
+    }
+
+    private void sendLine(OutputStream out, String line) throws Exception {
+        out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+        out.flush();
+    }
+
+    private JSONObject readRpc(BufferedReader in, int id) throws Exception {
+        long deadline = System.currentTimeMillis() + 60000;
+        String line;
+        while (System.currentTimeMillis() < deadline && (line = in.readLine()) != null) {
+            line = line.trim();
+            if (!line.startsWith("{")) continue;
+            JSONObject response = new JSONObject(line);
+            if (response.optInt("id", -1) == id) return response;
+        }
+        throw new Exception("MCP tidak menjawab (timeout/tertutup)");
+    }
+
+    private String readStream(InputStream in) throws Exception {
+        if (in == null) return "";
+        StringBuilder out = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            char[] buffer = new char[8192];
+            int read;
+            while ((read = reader.read(buffer)) != -1) {
+                out.append(buffer, 0, read);
+                if (out.length() > 1024 * 1024) throw new Exception("respons MCP terlalu besar");
+            }
+        }
+        return out.toString();
+    }
+}

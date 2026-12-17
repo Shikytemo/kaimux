@@ -790,6 +790,7 @@
     <string name="kaimux_ai_error_retry">Kirim lagi</string>
     <string name="kaimux_ai_error_update_key">Perbarui key</string>
     <string name="kaimux_ai_error_detail">Detail</string>
+    <string name="kaimux_ai_mode_agent_id">Agent</string>
     <string name="kaimux_ai_mode_chat_id">Ngobrol</string>
     <string name="kaimux_ai_mode_terminal_id">Perintah</string>
     <string name="kaimux_ai_mode_error_id">Jelaskan error</string>
