@@ -42,7 +42,11 @@ Monochrome + SoundCloud catalog, Agnes AI assistance, and GitHub access.
 - **Agnes AI**: chat, exact terminal commands, error explanations, summaries, and
   translation, answering in Indonesian, using your own Agnes API key kept on the device.
   The first screen leads with tappable example prompts; connecting a key is the second
-  step, and music keeps working without one.
+  step, and music keeps working without one. Agnes is a dark stage like Music.
+- **Accessibility and loading**: primary touch targets are at least 48dp, selected state
+  is never colour alone, and every loading screen (catalog, AI, GitHub, Files, editor,
+  bootstrap) has an honest Indonesian label plus a watchdog timeout into a retryable
+  error state instead of an endless spinner.
 - **GitHub**: connect a personal access token, browse repositories, and reuse the same token
   from the terminal through `~/.config/kaimux/github_token` and `kaimux-github`.
 

@@ -288,13 +288,20 @@ launcher icons are viewed at 48dp on a busy home screen.
   the connect screen and nothing is stored.
 - **Music permission / empty / search / error**: each has a dedicated state screen with the
   source chip; live streams show LIVE and no seek bar; local-only lyrics show the `.lrc` hint.
+- **Loading, every screen**: catalog/search, AI thinking, GitHub lists, Files, editor open,
+  and onboarding bootstrap show an honest Indonesian loading label with a watchdog timeout
+  that lands on a retryable error state. No spinner runs forever.
+- **Stale saved state**: loved/history/downloads/search-history/taste/profile-name/theme/
+  wallpaper/lyrics/artwork/seed caches are pruned or sanitised on read when they no longer
+  resolve, with an Indonesian hint explaining the cleanup instead of a broken row.
 
 ## Accessibility
 
 - Every icon-only control has a content description.
-- Extra keys keep at least a 44dp touch height and use text contrast from the theme, not
-  from the terminal palette.
-- Music provider pill, source chip, Play all, and status refresh controls are 44dp tall.
+- Primary touch targets are at least 48dp: extra keys, chips, Play all, overflow, dialog
+  and list actions. Text contrast comes from the theme, not the terminal palette.
+- Selected state is never colour alone: chips and toggles expose selected semantics and a
+  filled container plus outline. Headings carry heading semantics for TalkBack.
 - Session chips expose their full title through `contentDescription` and use the activated
   state for selection, not color alone: the selected chip also gains a filled container and
   an outline.
@@ -325,8 +332,14 @@ launcher icons are viewed at 48dp on a busy home screen.
   The scrim keeps text contrast independent of the chosen image.
 - **One merged catalog instead of a source switcher**: Monochrome and SoundCloud answer
   the same search box; provider names never appear in the UI.
-- **Music always dark**: matching a listening stage keeps artwork color and controls stable;
-  the rest of the app follows the system light/dark theme with the locked palette.
+- **Music and Agnes AI always dark**: both are listening/thinking stages, so artwork,
+  controls, and example prompts stay stable; the rest of the app follows the system
+  light/dark theme with the locked palette. (AI dark stage recorded 2026-12-17.)
+- **No dynamic island**: removed by owner decision 2026-12-17. Every screen, terminal
+  included, uses the same floating pill bottom navbar with always-visible labels;
+  extra keys sit above the navbar.
+- **Indonesian-first UI**: all user-facing copy is Indonesian; the README stays English.
+  Provider names and raw provider errors never reach the UI.
 - **Home is an operate screen**: since 2026-12-16 the home shows real running sessions
   (tap to resume) and recent files instead of a marketing hero with a decorative
   terminal preview. The bottom nav is the only duplicate-free route to each tool.
