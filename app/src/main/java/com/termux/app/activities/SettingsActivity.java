@@ -65,18 +65,121 @@ public class SettingsActivity extends AppCompatActivity {
             com.termux.app.home.Kaimux2026.INSTANCE.setGlassTheme(this, true);
             recreate();
         });
+        // Wallpaper: same picker + pref as Home, right here in Settings.
+        androidx.activity.result.ActivityResultLauncher<String[]> wallpaperPicker =
+            registerForActivityResult(
+                new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+                uri -> {
+                    if (uri == null) return;
+                    try {
+                        getContentResolver().takePersistableUriPermission(uri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (Exception ignored) {
+                    }
+                    getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
+                        .putString("wallpaper_uri", uri.toString()).apply();
+                    android.widget.Toast.makeText(this,
+                        "Wallpaper Home diganti", android.widget.Toast.LENGTH_SHORT).show();
+                });
         findViewById(R.id.set_wallpaper).setOnClickListener(v ->
-            startActivity(new android.content.Intent(this,
-                com.termux.app.home.KaimuxHomeActivity.class)));
-        android.view.View.OnClickListener terminalPrefs = v -> {
-            findViewById(R.id.set_scroll).setVisibility(android.view.View.GONE);
-            findViewById(R.id.settings).setVisibility(android.view.View.VISIBLE);
-            getSupportFragmentManager().beginTransaction()
-                .replace(R.id.settings, new RootPreferencesFragment()).commit();
-        };
-        findViewById(R.id.set_font).setOnClickListener(terminalPrefs);
-        findViewById(R.id.set_ukuran).setOnClickListener(terminalPrefs);
-        findViewById(R.id.set_warna).setOnClickListener(terminalPrefs);
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Wallpaper")
+                .setItems(new CharSequence[]{"Pilih gambar", "Reset wallpaper"}, (d, w) -> {
+                    if (w == 0) {
+                        wallpaperPicker.launch(new String[]{"image/*"});
+                    } else {
+                        getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
+                            .remove("wallpaper_uri").apply();
+                        android.widget.Toast.makeText(this,
+                            "Wallpaper direset", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                }).show());
+        // Font terminal: real list, applies the bundled font file.
+        String[] fontEntries = getResources().getStringArray(R.array.kaimux_font_entries);
+        String[] fontValues = getResources().getStringArray(R.array.kaimux_font_values);
+        String storedFont = getSharedPreferences("kaimux_music", MODE_PRIVATE)
+            .getString("terminal_font", "system");
+        for (int i = 0; i < fontValues.length; i++) {
+            if (fontValues[i].equals(storedFont)) {
+                ((android.widget.TextView) findViewById(R.id.set_font_sub))
+                    .setText(fontEntries[i]);
+            }
+        }
+        findViewById(R.id.set_font).setOnClickListener(v ->
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Font terminal")
+                .setItems(fontEntries, (d, w) -> {
+                    getSharedPreferences("kaimux_music", MODE_PRIVATE).edit()
+                        .putString("terminal_font", fontValues[w]).apply();
+                    ((android.widget.TextView) findViewById(R.id.set_font_sub))
+                        .setText(fontEntries[w]);
+                    new Thread(() -> {
+                        try {
+                            java.io.File target = TermuxConstants.TERMUX_FONT_FILE;
+                            if ("system".equals(fontValues[w])) {
+                                if (target.exists()) target.delete();
+                                return;
+                            }
+                            java.io.File parent = target.getParentFile();
+                            if (parent != null) parent.mkdirs();
+                            try (java.io.InputStream in = getAssets()
+                                    .open("fonts/" + fontValues[w] + ".ttf");
+                                 java.io.OutputStream out =
+                                    new java.io.FileOutputStream(target)) {
+                                byte[] buffer = new byte[65536];
+                                int read;
+                                while ((read = in.read(buffer)) != -1) {
+                                    out.write(buffer, 0, read);
+                                }
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }).start();
+                }).show());
+        // Ukuran teks: writes the real Termux font-size property.
+        findViewById(R.id.set_ukuran).setOnClickListener(v -> {
+            String[] sizes = {"10", "12", "14", "16", "18", "20", "24"};
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Ukuran teks terminal")
+                .setItems(sizes, (d, w) -> {
+                    try {
+                        java.io.File file = new java.io.File(
+                            TermuxConstants.TERMUX_PROPERTIES_PRIMARY_FILE_PATH);
+                        java.util.List<String> lines = new java.util.ArrayList<>();
+                        if (file.exists()) {
+                            lines.addAll(java.nio.file.Files.readAllLines(file.toPath()));
+                        }
+                        lines.removeIf(l -> l.trim().startsWith("terminal-font-size"));
+                        lines.add("terminal-font-size = " + sizes[w]);
+                        java.io.File parent = file.getParentFile();
+                        if (parent != null) parent.mkdirs();
+                        java.nio.file.Files.write(file.toPath(), lines);
+                        ((android.widget.TextView) findViewById(R.id.set_ukuran_sub))
+                            .setText(sizes[w] + " px");
+                        android.widget.Toast.makeText(this,
+                            "Ukuran teks " + sizes[w] + " px, buka ulang terminal",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    } catch (Exception e) {
+                        android.widget.Toast.makeText(this,
+                            "Gagal: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+        });
+        // Warna: real night-mode choice, same property the old settings wrote.
+        String[] themeEntries = getResources().getStringArray(R.array.kaimux_theme_entries);
+        String[] themeValues = getResources().getStringArray(R.array.kaimux_theme_values);
+        findViewById(R.id.set_warna).setOnClickListener(v ->
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Warna")
+                .setItems(themeEntries, (d, w) -> {
+                    String mode = themeValues[w];
+                    NightMode.setAppNightMode(mode);
+                    androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                        NightMode.modeOf(mode, NightMode.SYSTEM).getMode());
+                    ((android.widget.TextView) findViewById(R.id.set_warna_sub))
+                        .setText(themeEntries[w]);
+                    recreate();
+                }).show());
         android.view.View.OnClickListener openAi = v ->
             startActivity(new android.content.Intent(this,
                 com.termux.app.home.AiActivity.class));

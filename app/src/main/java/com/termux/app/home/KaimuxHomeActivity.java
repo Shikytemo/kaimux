@@ -154,14 +154,6 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         findViewById(R.id.home_settings).setOnClickListener(v ->
             startActivity(new Intent(this, SettingsActivity.class)));
         findViewById(R.id.home_status_refresh).setOnClickListener(v -> refreshStatus());
-        android.widget.Button themeButton = findViewById(R.id.home_theme_glass);
-        themeButton.setText(Kaimux2026.INSTANCE.getGlassTheme()
-            ? "Tema: Glass" : "Tema: Default");
-        themeButton.setOnClickListener(v -> {
-            boolean glass = !Kaimux2026.INSTANCE.getGlassTheme();
-            Kaimux2026.INSTANCE.setGlassTheme(this, glass);
-            recreate();
-        });
         findViewById(R.id.home_wallpaper_pick).setOnClickListener(v ->
             mWallpaperPicker.launch(new String[]{"image/*"}));
         mWallpaperReset.setOnClickListener(v -> {
