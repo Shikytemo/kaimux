@@ -123,6 +123,10 @@ interface HomeUiCallbacks {
     fun onOpenAi()
     fun onRunPkgUpdate()
     fun onCheckUpdate()
+    fun onOpenSftp()
+    fun onOpenSsh()
+    fun onOpenVault()
+    fun onOpenLog()
     fun onOpenSettings()
 }
 
@@ -225,7 +229,7 @@ fun KaimuxHomeScreen(state: HomeUiState, callbacks: HomeUiCallbacks) {
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
-                modifier = Modifier
+                modifier = Modifier.blurFocusBackground(state.isMoreOpen)
                     .widthIn(max = 448.dp)
                     .fillMaxSize()
                     .verticalScroll(scrollState)
@@ -823,8 +827,25 @@ private fun MoreNavSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MoreGridTile(R.drawable.ic_kaimux_sparkles, stringResource(R.string.kaimux_tile_ai_short), Modifier.weight(1f)) {
+                MoreGridTile(R.drawable.ic_kaimux_smart_toy, AgentSettings.agentName(androidx.compose.ui.platform.LocalContext.current), Modifier.weight(1f)) {
                     onClose(); callbacks.onOpenAi()
+                }
+                MoreGridTile(R.drawable.ic_kaimux_dns, "SFTP", Modifier.weight(1f)) {
+                    onClose(); callbacks.onOpenSftp()
+                }
+                MoreGridTile(R.drawable.ic_kaimux_terminal, "SSH", Modifier.weight(1f)) {
+                    onClose(); callbacks.onOpenSsh()
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MoreGridTile(R.drawable.ic_kaimux_key, "Brankas", Modifier.weight(1f)) {
+                    onClose(); callbacks.onOpenVault()
+                }
+                MoreGridTile(R.drawable.ic_kaimux_article, "Log", Modifier.weight(1f)) {
+                    onClose(); callbacks.onOpenLog()
                 }
                 MoreGridTile(R.drawable.ic_settings, "Setelan", Modifier.weight(1f)) {
                     onClose(); callbacks.onOpenSettings()

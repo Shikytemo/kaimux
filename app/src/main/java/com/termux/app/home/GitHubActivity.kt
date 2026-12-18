@@ -177,6 +177,7 @@ class GitHubActivity : AppCompatActivity() {
                 GitHubScreen()
             }
         }
+        BlurFocus.enter(this)
         if (mConnected) loadAll()
     }
 
@@ -606,8 +607,10 @@ class GitHubActivity : AppCompatActivity() {
 
     private fun navigateInstant(intent: Intent) {
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        startActivity(intent)
-        overridePendingTransition(0, 0)
+        BlurFocus.exitThen(this) {
+            startActivity(intent)
+            overridePendingTransition(0, 0)
+        }
     }
 
     // ---------- UI ----------
@@ -627,7 +630,7 @@ class GitHubActivity : AppCompatActivity() {
                 )))
 
             Column(
-                Modifier.fillMaxSize().systemBarsPadding()
+                Modifier.fillMaxSize().blurFocusBackground(mMoreOpen || mDetail != null || mPrompt != null).systemBarsPadding()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -1136,7 +1139,7 @@ class GitHubActivity : AppCompatActivity() {
         val cloneUrl = "https://github.com/$fullName.git"
         val options = listOf(
             "Pull / Clone di Terminal",
-            "Review Agnes",
+            "Review " + AgentSettings.agentName(this@GitHubActivity),
             "Buka di browser",
             "Salin URL clone",
             "Salin nama repo"
@@ -1272,7 +1275,7 @@ class GitHubActivity : AppCompatActivity() {
                             contentDescription = null, tint = Color.White,
                             modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Review Agnes", color = onSurface, fontSize = 12.sp,
+                        Text("Review " + AgentSettings.agentName(this@GitHubActivity), color = onSurface, fontSize = 12.sp,
                             fontFamily = Kaimux2026.Mono)
                     }
                 }
@@ -1376,10 +1379,14 @@ class GitHubActivity : AppCompatActivity() {
                     Triple(R.drawable.ic_kaimux_folder, "File", false),
                     Triple(R.drawable.ic_kaimux_music_note, "Musik", false),
                     Triple(R.drawable.ic_kaimux_github, "GitHub", true),
-                    Triple(R.drawable.ic_kaimux_sparkles, "Agnes", false),
+                    Triple(R.drawable.ic_kaimux_smart_toy, AgentSettings.agentName(this@GitHubActivity), false),
+                    Triple(R.drawable.ic_kaimux_dns, "SFTP", false),
+                    Triple(R.drawable.ic_kaimux_terminal, "SSH", false),
+                    Triple(R.drawable.ic_kaimux_key, "Brankas", false),
+                    Triple(R.drawable.ic_kaimux_article, "Log", false),
                     Triple(R.drawable.ic_settings, "Setelan", false)
                 )
-                listOf(tiles.take(3), tiles.drop(3)).forEach { rowTiles ->
+                tiles.chunked(3).forEach { rowTiles ->
                     Row(Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowTiles.forEach { (icon, label, active) ->
@@ -1396,8 +1403,12 @@ class GitHubActivity : AppCompatActivity() {
                                                 FileBrowserActivity::class.java))
                                             "Musik" -> navigateInstant(Intent(
                                                 this@GitHubActivity, MusicActivity::class.java))
-                                            "Agnes" -> navigateInstant(Intent(
+                                            AgentSettings.agentName(this@GitHubActivity) -> navigateInstant(Intent(
                                                 this@GitHubActivity, AiActivity::class.java))
+                                            "SFTP" -> startActivity(Intent(this@GitHubActivity, SftpActivity::class.java))
+                                            "SSH" -> startActivity(Intent(this@GitHubActivity, SshManagerActivity::class.java))
+                                            "Brankas" -> startActivity(Intent(this@GitHubActivity, VaultActivity::class.java))
+                                            "Log" -> startActivity(Intent(this@GitHubActivity, LogActivity::class.java))
                                             "Setelan" -> navigateInstant(Intent(
                                                 this@GitHubActivity,
                                                 com.termux.app.activities.SettingsActivity::class.java))

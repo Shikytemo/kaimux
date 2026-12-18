@@ -43,6 +43,17 @@ public class TermuxTerminalExtraKeys extends TerminalExtraKeys {
         setExtraKeys();
     }
 
+    @Override
+    public void onExtraKeyButtonClick(android.view.View view,
+            com.termux.shared.termux.extrakeys.ExtraKeyButton buttonInfo,
+            com.google.android.material.button.MaterialButton button) {
+        if (com.termux.app.home.SettingsExtras.hapticEnabled(mActivity)) {
+            view.performHapticFeedback(
+                android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+        }
+        super.onExtraKeyButtonClick(view, buttonInfo, button);
+    }
+
 
     /**
      * Set the terminal extra keys and style.

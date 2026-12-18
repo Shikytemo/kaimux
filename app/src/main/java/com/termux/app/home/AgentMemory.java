@@ -71,6 +71,11 @@ public final class AgentMemory {
 
     // ---- Long-term facts -------------------------------------------------
 
+    /** Deletes every long-term fact (Pengaturan Agent: Hapus semua ingatan). */
+    public static synchronized void clearFacts(Context context) {
+        writeJson(new File(dir(context), FACTS_FILE), new JSONObject());
+    }
+
     public static synchronized String saveFact(Context context, String key, String value) {
         key = key == null ? "" : key.trim();
         value = value == null ? "" : value.trim();

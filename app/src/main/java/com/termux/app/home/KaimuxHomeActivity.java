@@ -109,7 +109,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
         androidx.compose.ui.platform.ComposeView composeView = new androidx.compose.ui.platform.ComposeView(this);
         setContentView(composeView);
+        com.termux.app.home.BlurFocus.enter(this);
         KaimuxSystemBars.apply(this);
+        biometricGate();
 
         KaimuxHomeCompose.bind(composeView, mUiState, new HomeUiCallbacks() {
             @Override public void onOpenTerminal() { openTerminal(); }
@@ -121,16 +123,33 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 startActivity(new Intent(KaimuxHomeActivity.this, SettingsActivity.class));
             }
             @Override public void onOpenFiles() { openFiles(); }
+            @Override public void onOpenVault() {
+                startActivity(new android.content.Intent(
+                    KaimuxHomeActivity.this, VaultActivity.class));
+            }
+            @Override public void onOpenLog() {
+                startActivity(new android.content.Intent(
+                    KaimuxHomeActivity.this, LogActivity.class));
+            }
+            @Override public void onOpenSftp() {
+                startActivity(new android.content.Intent(
+                    KaimuxHomeActivity.this, SftpActivity.class));
+            }
+            @Override public void onOpenSsh() {
+                startActivity(new android.content.Intent(
+                    KaimuxHomeActivity.this, SshManagerActivity.class));
+            }
             @Override public void onOpenMusic() { openMusic(); }
             @Override public void onOpenGitHub() { openGitHub(); }
             @Override public void onOpenAi() {
-                startActivity(new Intent(KaimuxHomeActivity.this, AiActivity.class));
+                com.termux.app.home.BlurFocus.exitThen(KaimuxHomeActivity.this,
+                    () -> startActivity(new Intent(KaimuxHomeActivity.this, AiActivity.class)));
             }
             @Override public void onRunPkgUpdate() {
                 confirmAndRunCommand("pkg update && pkg upgrade");
             }
             @Override public void onCheckUpdate() {
-                if (mPendingUpdate != null) showUpdateDialog(mPendingUpdate);
+                if (mPendingUpdate != null) UpdateFlow.showUpdateDialog(KaimuxHomeActivity.this, mPendingUpdate);
                 else checkUpdates(false);
             }
             @Override public void onOpenSettings() {
@@ -149,6 +168,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        com.termux.app.home.BlurFocus.enter(this);
         setIntent(intent);
         handleOpenExtra(intent);
     }
@@ -291,7 +311,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     }
 
     private void openTerminal() {
-        startActivity(new Intent(this, TermuxActivity.class));
+        com.termux.app.home.BlurFocus.exitThen(this,
+            () -> startActivity(new Intent(this, TermuxActivity.class)));
     }
 
     private void confirmAndRunCommand(String command) {
@@ -310,7 +331,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     }
 
     private void openMusic() {
-        startActivity(new Intent(this, MusicActivity.class));
+        com.termux.app.home.BlurFocus.exitThen(this,
+            () -> startActivity(new Intent(this, MusicActivity.class)));
     }
 
     /**
@@ -345,15 +367,14 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         Intent intent = new Intent(this, FileBrowserActivity.class);
         intent.putExtra(FileBrowserActivity.EXTRA_START_PATH,
             TermuxConstants.TERMUX_HOME_DIR_PATH);
-        startActivity(intent);
+        com.termux.app.home.BlurFocus.exitThen(this, () -> startActivity(intent));
     }
 
     private void openGitHub() {
-        if (GitHubAuth.isConnected(this)) {
-            startActivity(new Intent(this, GitHubActivity.class));
-        } else {
-            startActivity(new Intent(this, GitHubConnectActivity.class));
-        }
+        Class<?> target = GitHubAuth.isConnected(this)
+            ? GitHubActivity.class : GitHubConnectActivity.class;
+        com.termux.app.home.BlurFocus.exitThen(this,
+            () -> startActivity(new Intent(this, target)));
     }
 
 
@@ -543,139 +564,10 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     }
 
     private void checkUpdates(boolean silent) {
-        if (!silent) {
-            Toast.makeText(this, R.string.kaimux_checking, Toast.LENGTH_SHORT).show();
-        }
-        UpdateChecker.check(this, new UpdateChecker.Callback() {
-            @Override
-            public void onResult(UpdateChecker.UpdateInfo info) {
-                if (isFinishing() || isDestroyed()) return;
-                if (info.newer) {
-                    mPendingUpdate = info;
-                    mUiState.setUpdateAvailableTag(info.tag);
-                    if (!silent) {
-                        showUpdateDialog(info);
-                    }
-                } else {
-                    mPendingUpdate = null;
-                    mUiState.setUpdateAvailableTag(null);
-                    if (!silent) {
-                        Toast.makeText(KaimuxHomeActivity.this, R.string.kaimux_update_none, Toast.LENGTH_SHORT).show();
-                    }
-                }
-            }
-
-            @Override
-            public void onError(String message) {
-                if (isFinishing() || isDestroyed()) return;
-                if (!silent) {
-                    Toast.makeText(KaimuxHomeActivity.this,
-                        getString(R.string.kaimux_update_error, message), Toast.LENGTH_SHORT).show();
-                }
-            }
+        UpdateFlow.checkAndShow(this, silent, info -> {
+            mPendingUpdate = info.newer ? info : null;
+            mUiState.setUpdateAvailableTag(info.newer ? info.tag : null);
         });
-    }
-
-    private void showUpdateDialog(UpdateChecker.UpdateInfo info) {
-        String sizeMb = info.apkSize > 0
-            ? String.format(java.util.Locale.US, " (%.1f MB)", info.apkSize / (1024f * 1024f))
-            : "";
-        StringBuilder msg = new StringBuilder();
-        msg.append("Versi terbaru: ").append(info.tag).append(sizeMb).append("\n");
-        msg.append("Terpasang: ").append(UpdateChecker.installedVersion(this));
-        if (info.notes != null && !info.notes.trim().isEmpty()) {
-            msg.append("\n\n").append(info.notes.trim());
-        }
-        MaterialAlertDialogBuilder builder = KaimuxDialogs.materialBuilder(this)
-            .setTitle("Pembaruan Kaimux")
-            .setMessage(msg.toString())
-            .setNegativeButton(R.string.kaimux_cancel, null);
-        if (info.apkUrl != null && !info.apkUrl.isEmpty()) {
-            builder.setPositiveButton("Unduh & Pasang", (d, w) -> startInAppUpdate(info));
-        }
-        if (info.htmlUrl != null && !info.htmlUrl.isEmpty()) {
-            builder.setNeutralButton("GitHub", (d, w) -> openUrl(info.htmlUrl));
-        }
-        builder.show();
-    }
-
-    private void startInAppUpdate(UpdateChecker.UpdateInfo info) {
-        if (!UpdateChecker.canInstallPackages(this)) {
-            KaimuxDialogs.materialBuilder(this)
-                .setTitle("Izin Pasang Aplikasi")
-                .setMessage("Izinkan Kaimux memasang pembaruan APK dari sumber ini, lalu ketuk Unduh & Pasang lagi.")
-                .setPositiveButton("Buka Setelan", (d, w) -> UpdateChecker.requestInstallPermission(this))
-                .setNegativeButton(R.string.kaimux_cancel, null)
-                .show();
-            return;
-        }
-        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
-        box.setPadding(pad, pad, pad, pad);
-
-        android.widget.ProgressBar bar = new android.widget.ProgressBar(
-            this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(100);
-        bar.setIndeterminate(true);
-        box.addView(bar);
-
-        android.widget.TextView status = new android.widget.TextView(this);
-        status.setPadding(0, Math.round(12 * getResources().getDisplayMetrics().density), 0, 0);
-        status.setText("Menghubungkan ke rilis...");
-        box.addView(status);
-
-        androidx.appcompat.app.AlertDialog progressDialog = KaimuxDialogs.materialBuilder(this)
-            .setTitle("Mengunduh " + info.tag)
-            .setView(box)
-            .setCancelable(false)
-            .setNegativeButton("Batalkan", (d, w) -> UpdateChecker.cancelDownload())
-            .show();
-
-        UpdateChecker.downloadApk(this, info.apkUrl, new UpdateChecker.DownloadCallback() {
-            @Override
-            public void onProgress(int percent, long downloadedBytes, long totalBytes) {
-                if (isFinishing() || isDestroyed()) return;
-                if (percent >= 0) {
-                    bar.setIndeterminate(false);
-                    bar.setProgress(percent);
-                    status.setText(String.format(java.util.Locale.US,
-                        "%d%% (%.1f / %.1f MB)", percent,
-                        downloadedBytes / (1024f * 1024f), totalBytes / (1024f * 1024f)));
-                } else {
-                    status.setText(String.format(java.util.Locale.US,
-                        "%.1f MB diunduh...", downloadedBytes / (1024f * 1024f)));
-                }
-            }
-
-            @Override
-            public void onComplete(java.io.File apkFile) {
-                if (progressDialog.isShowing()) progressDialog.dismiss();
-                if (isFinishing() || isDestroyed()) return;
-                try {
-                    UpdateChecker.installApk(KaimuxHomeActivity.this, apkFile);
-                } catch (Exception e) {
-                    Toast.makeText(KaimuxHomeActivity.this,
-                        "Gagal membuka installer: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                }
-            }
-
-            @Override
-            public void onError(String message) {
-                if (progressDialog.isShowing()) progressDialog.dismiss();
-                if (isFinishing() || isDestroyed()) return;
-                Toast.makeText(KaimuxHomeActivity.this,
-                    "Gagal mengunduh update: " + message, Toast.LENGTH_LONG).show();
-            }
-        });
-    }
-
-    private void openUrl(String url) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (Exception e) {
-            Toast.makeText(this, url, Toast.LENGTH_LONG).show();
-        }
     }
 
     private void loadWallpaper() {
@@ -767,4 +659,28 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         return Math.max(min, Math.min(max, v));
     }
 
+
+    // Kunci biometrik Setelan: prompt on app open when enabled + supported.
+    private void biometricGate() {
+        android.content.SharedPreferences settings = SettingsExtras.prefs(this);
+        if (!settings.getBoolean(SettingsExtras.KEY_BIOMETRIC, false)) return;
+        int canAuth = androidx.biometric.BiometricManager.from(this).canAuthenticate(
+            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+                | androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+        if (canAuth != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) return;
+        androidx.biometric.BiometricPrompt prompt = new androidx.biometric.BiometricPrompt(
+            this, androidx.core.content.ContextCompat.getMainExecutor(this),
+            new androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                @Override
+                public void onAuthenticationError(int errorCode, CharSequence errString) {
+                    finish();
+                }
+            });
+        prompt.authenticate(new androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Buka Kaimux")
+            .setAllowedAuthenticators(
+                androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    | androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            .build());
+    }
 }

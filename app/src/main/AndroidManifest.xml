@@ -118,6 +118,12 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".app.home.AgentSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false"
+            android:label="Pengaturan Agent"
+            android:theme="@style/Theme.Kaimux.Music" />
         <service
             android:name=".app.home.AgentForegroundService"
             android:exported="false" />
@@ -125,6 +131,12 @@
             android:name=".app.home.AgentAlarmReceiver"
             android:exported="false" />
 
+        <activity
+            android:name=".app.home.ArtistProfileActivity"
+            android:exported="false"
+            android:label="Profil Artis"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Kaimux.Music" />
         <activity
             android:name=".app.home.MusicActivity"
             android:windowSoftInputMode="adjustResize"
@@ -354,6 +366,11 @@
             android:name="com.sec.android.support.multiwindow"
             android:value="true" />
 
+            <activity android:name="com.termux.app.home.SftpActivity" android:exported="false" android:theme="@style/Theme.Kaimux.Music" />
+            <activity android:name="com.termux.app.home.SshManagerActivity" android:exported="false" android:theme="@style/Theme.Kaimux.Music" />
+            <activity android:name="com.termux.app.home.LogActivity" android:exported="false" android:theme="@style/Theme.Kaimux.Music" />
+            <activity android:name="com.termux.app.home.VaultActivity" android:exported="false" android:theme="@style/Theme.Kaimux.Music" />
+            <activity android:name="com.termux.app.home.ServicesActivity" android:exported="false" android:theme="@style/Theme.Kaimux.Music" />
     </application>
 
 </manifest>

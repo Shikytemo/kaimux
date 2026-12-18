@@ -59,7 +59,7 @@ public final class AgnesAgent {
     private AgnesAgent() {}
 
     private static String systemPrompt(Context context, AiProfile profile) {
-        String name = profile == null ? "Agnes" : profile.displayAssistantName();
+        String name = AgentSettings.agentName(context);
         String persona = profile != null && profile.systemPersona != null
             && !profile.systemPersona.trim().isEmpty()
             ? "\n\nINSTRUKSI TAMBAHAN PENGGUNA:\n" + profile.systemPersona.trim() : "";
@@ -125,7 +125,8 @@ public final class AgnesAgent {
             + "tentang pengguna/proyek ke memory_save. Jawaban akhir Bahasa Indonesia "
             + "santai, singkat, sebut bukti hasil (output/exit code/file yang berubah). "
             + "Jangan pernah menampilkan API key/token pengguna.\n\n"
-            + "INGATAN JANGKA PANJANG:\n" + AgentMemory.listFacts(context)
+            + "INGATAN JANGKA PANJANG:\n" + (AgentSettings.memoryEnabled(context)
+                ? AgentMemory.listFacts(context) : "(ingatan lintas sesi dimatikan pengguna)")
             + "\n\nSKILL TERSEDIA:\n"
             + new AgentTools(context, null).skillList()
             + persona
@@ -189,6 +190,19 @@ public final class AgnesAgent {
             process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS);
         } catch (Exception ignored) {
         }
+    }
+
+    /**
+     * Approval mode from Pengaturan Agent: "auto" never asks (deny rules
+     * still apply), "safe" asks for every non-read-only tool, "ask" (the
+     * default) asks for risky tools or permissions.json "ask" rules.
+     */
+    private static boolean needsApproval(Context context, String tool, JSONObject args) {
+        String mode = AgentSettings.approvalMode(context);
+        if (AgentSettings.APPROVAL_AUTO.equals(mode)) return false;
+        if ("ask".equals(permissionFor(context, tool))) return true;
+        if (AgentSettings.APPROVAL_SAFE.equals(mode)) return !READ_ONLY.contains(tool);
+        return isRisky(tool, args);
     }
 
     /** Permission rules ~/.kaimux-agent/permissions.json
@@ -401,7 +415,7 @@ public final class AgnesAgent {
                 observation = "error: tool " + tool + " ditolak aturan permissions.json";
             } else if (depth == 0 && approvalHandler != null
                     && !"allow".equals(permissionFor(context, tool))
-                    && ("ask".equals(permissionFor(context, tool)) || isRisky(tool, args))
+                    && needsApproval(context, tool, args)
                     && !approvalHandler.approve(tool, summarizeArgs(args))) {
                 observation = "error: pengguna menolak " + tool;
             } else {
@@ -448,8 +462,10 @@ public final class AgnesAgent {
     /** Compact older turns into one summary turn when over budget. */
     static void maybeCompact(Context context, List<AgentMemory.Turn> history,
                              Listener listener) {
-        if (history.size() <= KEEP_RECENT_TURNS
-                || AgentMemory.estimateTokens(history) <= COMPACT_TOKEN_BUDGET) return;
+        int budget = (int) (AgentSettings.contextLimit(context) * 0.85);
+        if (!AgentSettings.autoCompact(context)
+                || history.size() <= KEEP_RECENT_TURNS
+                || AgentMemory.estimateTokens(history) <= budget) return;
         int cut = history.size() - KEEP_RECENT_TURNS;
         StringBuilder old = new StringBuilder();
         for (int i = 0; i < cut; i++) {

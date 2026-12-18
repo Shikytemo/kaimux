@@ -469,6 +469,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        com.termux.app.home.BlurFocus.enter(this);
         if (intent != null) {
             final String quickCmd = intent.getStringExtra(EXTRA_QUICK_COMMAND);
             if (quickCmd != null && !quickCmd.isEmpty() && mTerminalView != null) {
@@ -1040,33 +1041,48 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     /** Floating pill nav + Menu Lainnya sheet, same handlers as Home. */
     private void setFloatingNav() {
+        com.termux.app.home.BlurFocus.enter(this);
         View sheet = findViewById(R.id.terminal_more_sheet);
         View more = findViewById(R.id.term_nav_more);
         if (sheet == null || more == null) return;
-        more.setOnClickListener(v ->
-            sheet.setVisibility(sheet.getVisibility() == View.VISIBLE
-                ? View.GONE : View.VISIBLE));
-        findViewById(R.id.terminal_more_close).setOnClickListener(v ->
-            sheet.setVisibility(View.GONE));
+        more.setOnClickListener(v -> {
+            boolean show = sheet.getVisibility() != View.VISIBLE;
+            sheet.setVisibility(show ? View.VISIBLE : View.GONE);
+            com.termux.app.home.BlurFocus.setBackgroundBlurred(this, show, sheet);
+        });
+        findViewById(R.id.terminal_more_close).setOnClickListener(v -> {
+            sheet.setVisibility(View.GONE);
+            com.termux.app.home.BlurFocus.setBackgroundBlurred(this, false, sheet);
+        });
         findViewById(R.id.term_nav_terminal).setOnClickListener(v -> {
             sheet.setVisibility(View.GONE);
             if (mTerminalView != null) mTerminalView.requestFocus();
         });
         findViewById(R.id.term_nav_home).setOnClickListener(v ->
-            startActivity(new Intent(this,
-                com.termux.app.home.KaimuxHomeActivity.class)));
+            com.termux.app.home.BlurFocus.exitThen(this, () ->
+                startActivity(new Intent(this,
+                    com.termux.app.home.KaimuxHomeActivity.class))));
+        android.widget.TextView aiLabel = findViewById(R.id.term_tile_ai_label);
+        if (aiLabel != null) aiLabel.setText(
+            com.termux.app.home.AgentSettings.agentName(this));
         java.util.Map<Integer, Class<?>> tiles = new java.util.HashMap<>();
         tiles.put(R.id.term_tile_files, com.termux.app.home.FileBrowserActivity.class);
         tiles.put(R.id.term_tile_music, com.termux.app.home.MusicActivity.class);
         tiles.put(R.id.term_tile_github, com.termux.app.home.GitHubActivity.class);
         tiles.put(R.id.term_tile_ai, com.termux.app.home.AiActivity.class);
+        tiles.put(R.id.term_tile_sftp, com.termux.app.home.SftpActivity.class);
+        tiles.put(R.id.term_tile_ssh, com.termux.app.home.SshManagerActivity.class);
+        tiles.put(R.id.term_tile_vault, com.termux.app.home.VaultActivity.class);
+        tiles.put(R.id.term_tile_log, com.termux.app.home.LogActivity.class);
         tiles.put(R.id.term_tile_settings,
             com.termux.app.activities.SettingsActivity.class);
         for (java.util.Map.Entry<Integer, Class<?>> e : tiles.entrySet()) {
             View tile = findViewById(e.getKey());
             if (tile != null) tile.setOnClickListener(v -> {
                 sheet.setVisibility(View.GONE);
-                startActivity(new Intent(this, e.getValue()));
+                com.termux.app.home.BlurFocus.setBackgroundBlurred(this, false, sheet);
+                com.termux.app.home.BlurFocus.exitThen(this, () ->
+                    startActivity(new Intent(this, e.getValue())));
             });
         }
     }

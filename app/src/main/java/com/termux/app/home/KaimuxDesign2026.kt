@@ -2,6 +2,12 @@ package com.termux.app.home
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.blur
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -253,5 +259,24 @@ fun Modifier.springPress(): Modifier = composed {
     this.graphicsLayer {
         scaleX = scale
         scaleY = scale
+    }
+}
+
+/** Background blur-focus: content blurs while a sheet/dialog is open. */
+@Composable
+fun Modifier.blurFocusBackground(active: Boolean): Modifier {
+    val radius by animateDpAsState(
+        targetValue = if (active) 14.dp else 0.dp,
+        animationSpec = tween(220), label = "blurFocusBackground"
+    )
+    return if (radius > 0.dp) this.blur(radius) else this
+}
+
+/** Inside a Dialog/ModalBottomSheet: blur the window behind it (API 31+). */
+@Composable
+fun BlurBehindWindow() {
+    val view = LocalView.current
+    SideEffect {
+        (view.parent as? DialogWindowProvider)?.window?.let { BlurFocus.blurBehind(it) }
     }
 }

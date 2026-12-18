@@ -546,7 +546,7 @@
     <string name="kaimux_music_loading_remote">Memuat…</string>
     <string name="kaimux_music_loading_slow">Masih memuat… koneksi lagi lambat, tunggu sebentar.</string>
     <string name="kaimux_music_loading_timeout">Katalog tidak merespons. Cek internet, lalu coba lagi.</string>
-    <string name="kaimux_ai_thinking_slow">Agnes masih mikir… jawaban panjang memang butuh waktu.</string>
+    <string name="kaimux_ai_thinking_slow">%1 masih mikir… jawaban panjang memang butuh waktu.</string>
     <string name="kaimux_github_loading">Memuat repo…</string>
     <string name="kaimux_github_loading_slow">Masih memuat repo… koneksi lagi lambat.</string>
     <string name="kaimux_github_loading_timeout">GitHub tidak merespons. Cek internet, lalu buka lagi layar ini.</string>
@@ -663,7 +663,7 @@
     <string name="kaimux_ai_mode_error">Jelaskan error</string>
     <string name="kaimux_ai_mode_terminal">Terminal</string>
     <string name="kaimux_ai_mode_chat">Obrolan</string>
-    <string name="kaimux_ai_title">Agnes AI</string>
+    <string name="kaimux_ai_title">Agent</string>
     <string name="kaimux_music_unified_error">Musik tidak bisa dimuat. Cek internetmu, lalu ketuk Coba lagi.</string>
     <string name="kaimux_music_catalog_error_title">Katalog tidak terjangkau</string>
     <string name="kaimux_music_soundcloud_error">Katalog streaming tidak terjangkau. Cek internetmu, lalu coba lagi.</string>
@@ -814,9 +814,9 @@
     <string name="kaimux_ai_voice">Input suara</string>
     <string name="kaimux_ai_menu">Menu</string>
     <string name="kaimux_ai_agent_greeting">Halo, mau ngerjain apa?</string>
-    <string name="kaimux_ai_agent_subtitle">Agnes bisa buka sesi terminal, jalanin perintah, baca dan tulis file, ingat hal penting, pakai skill, MCP, dan sub-agent.</string>
+    <string name="kaimux_ai_agent_subtitle">%1 bisa buka sesi terminal, jalanin perintah, baca dan tulis file, ingat hal penting, pakai skill, MCP, dan sub-agent.</string>
     <string name="kaimux_ai_agent_hint">Suruh Agnes ngerjain sesuatu…</string>
-    <string name="kaimux_ai_agent_working">Agnes lagi kerja…</string>
+    <string name="kaimux_ai_agent_working">Agent lagi kerja…</string>
     <string name="kaimux_ai_agent_stop">Berhenti</string>
     <string name="kaimux_ai_agent_new">Obrolan baru</string>
     <string name="kaimux_ai_agent_example_1">Buka sesi baru, jalanin neofetch, bacain hasilnya</string>

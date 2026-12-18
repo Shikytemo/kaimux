@@ -204,6 +204,7 @@ class FileBrowserActivity : AppCompatActivity() {
                 FilesScreen()
             }
         }
+        BlurFocus.enter(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1124,8 +1125,10 @@ class FileBrowserActivity : AppCompatActivity() {
 
     private fun navigateInstant(intent: Intent) {
         intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        startActivity(intent)
-        overridePendingTransition(0, 0)
+        BlurFocus.exitThen(this) {
+            startActivity(intent)
+            overridePendingTransition(0, 0)
+        }
     }
 
     // ---------- UI ----------
@@ -1146,12 +1149,37 @@ class FileBrowserActivity : AppCompatActivity() {
                 )))
 
             Column(
-                Modifier.fillMaxSize().systemBarsPadding()
+                Modifier.fillMaxSize().blurFocusBackground(mMoreOpen || mPreview != null || mPrompt != null).systemBarsPadding()
                     .verticalScroll(androidx.compose.runtime.remember(mCurrentDir?.absolutePath) { androidx.compose.foundation.ScrollState(0) })
                     .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Header()
+                Row(
+                    Modifier.clip(RoundedCornerShape(999.dp))
+                        .glassSurface(RoundedCornerShape(999.dp), cornerRadius = 999.dp)
+                        .padding(4.dp)
+                ) {
+                    Box(
+                        Modifier.clip(RoundedCornerShape(999.dp))
+                            .background(Color.White)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text("Lokal", color = Color(0xFF141313), fontSize = 12.sp,
+                            fontFamily = Kaimux2026.Mono)
+                    }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(999.dp))
+                            .clickable(role = Role.Button) {
+                                startActivity(Intent(this@FileBrowserActivity,
+                                    SftpActivity::class.java))
+                            }
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text("SFTP", color = onVariant, fontSize = 12.sp,
+                            fontFamily = Kaimux2026.Mono)
+                    }
+                }
                 Breadcrumb()
                 SearchAndFilters()
                 PinnedSection()
@@ -1619,7 +1647,7 @@ class FileBrowserActivity : AppCompatActivity() {
                             contentDescription = null, tint = Color.White,
                             modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Tanya Agnes", color = onSurface, fontSize = 12.sp,
+                        Text("Tanya " + AgentSettings.agentName(this@FileBrowserActivity), color = onSurface, fontSize = 12.sp,
                             fontFamily = Kaimux2026.Mono)
                     }
                 }
@@ -1697,10 +1725,14 @@ class FileBrowserActivity : AppCompatActivity() {
                     Triple(R.drawable.ic_kaimux_folder, "File", true),
                     Triple(R.drawable.ic_kaimux_music_note, "Musik", false),
                     Triple(R.drawable.ic_kaimux_github, "GitHub", false),
-                    Triple(R.drawable.ic_kaimux_sparkles, "Agnes", false),
+                    Triple(R.drawable.ic_kaimux_smart_toy, AgentSettings.agentName(this@FileBrowserActivity), false),
+                    Triple(R.drawable.ic_kaimux_dns, "SFTP", false),
+                    Triple(R.drawable.ic_kaimux_terminal, "SSH", false),
+                    Triple(R.drawable.ic_kaimux_key, "Brankas", false),
+                    Triple(R.drawable.ic_kaimux_article, "Log", false),
                     Triple(R.drawable.ic_settings, "Setelan", false)
                 )
-                listOf(tiles.take(3), tiles.drop(3)).forEach { rowTiles ->
+                tiles.chunked(3).forEach { rowTiles ->
                     Row(Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowTiles.forEach { (icon, label, active) ->
@@ -1719,8 +1751,12 @@ class FileBrowserActivity : AppCompatActivity() {
                                                 if (GitHubAuth.isConnected(this@FileBrowserActivity))
                                                     GitHubActivity::class.java
                                                 else GitHubConnectActivity::class.java))
-                                            "Agnes" -> navigateInstant(Intent(
+                                            AgentSettings.agentName(this@FileBrowserActivity) -> navigateInstant(Intent(
                                                 this@FileBrowserActivity, AiActivity::class.java))
+                                            "SFTP" -> startActivity(Intent(this@FileBrowserActivity, SftpActivity::class.java))
+                                            "SSH" -> startActivity(Intent(this@FileBrowserActivity, SshManagerActivity::class.java))
+                                            "Brankas" -> startActivity(Intent(this@FileBrowserActivity, VaultActivity::class.java))
+                                            "Log" -> startActivity(Intent(this@FileBrowserActivity, LogActivity::class.java))
                                             "Setelan" -> navigateInstant(Intent(
                                                 this@FileBrowserActivity,
                                                 com.termux.app.activities.SettingsActivity::class.java))

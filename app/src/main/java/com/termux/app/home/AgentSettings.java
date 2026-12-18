@@ -1,0 +1,232 @@
+package com.termux.app.home;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import com.termux.shared.termux.TermuxConstants;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * User-facing agent settings (Kaii 2026-12-18): the agent is no longer
+ * hard-coded "Agnes AI Agent". Its default name is "<user name> Agent"
+ * from the Setup profile name and can be overridden in Settings;
+ * clearing the override returns to the default, which keeps following
+ * the profile name. Provider/model names (e.g. Agnes) are untouched.
+ */
+public final class AgentSettings {
+
+    private static final String PREFS = "kaimux_agent_settings";
+    private static final String KEY_NAME = "agent_name";
+    private static final String KEY_CONTEXT_LIMIT = "context_limit";
+    private static final String KEY_AUTO_COMPACT = "auto_compact";
+    private static final String KEY_MEMORY = "memory_enabled";
+    private static final String KEY_APPROVAL = "approval_mode";
+    private static final String KEY_DISABLED_SKILLS = "disabled_skills";
+
+    public static final String APPROVAL_ASK = "ask";     // Tanya Dulu (tool berisiko)
+    public static final String APPROVAL_SAFE = "safe";   // Aman Saja (semua non-readonly)
+    public static final String APPROVAL_AUTO = "auto";   // Otomatis
+
+    public static final int DEFAULT_CONTEXT_LIMIT = 9000;
+    public static final int[] CONTEXT_CHOICES = {4000, 9000, 16000, 32000, 64000};
+
+    private AgentSettings() {}
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getApplicationContext()
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Effective agent name shown everywhere in the UI. */
+    public static String agentName(Context context) {
+        String manual = prefs(context).getString(KEY_NAME, "");
+        if (manual != null && !manual.trim().isEmpty()) return manual.trim();
+        String user = MusicProviders.profileName(context);
+        if (user == null || user.trim().isEmpty()) return "Kaimux Agent";
+        return user.trim() + " Agent";
+    }
+
+    public static boolean hasManualName(Context context) {
+        String manual = prefs(context).getString(KEY_NAME, "");
+        return manual != null && !manual.trim().isEmpty();
+    }
+
+    /** Empty name clears the override back to "<user> Agent". */
+    public static void setAgentName(Context context, String name) {
+        if (name == null || name.trim().isEmpty()) {
+            prefs(context).edit().remove(KEY_NAME).apply();
+        } else {
+            prefs(context).edit().putString(KEY_NAME, name.trim()).apply();
+        }
+    }
+
+    public static int contextLimit(Context context) {
+        int v = prefs(context).getInt(KEY_CONTEXT_LIMIT, DEFAULT_CONTEXT_LIMIT);
+        return v >= 1000 ? v : DEFAULT_CONTEXT_LIMIT;
+    }
+
+    public static void setContextLimit(Context context, int limit) {
+        prefs(context).edit().putInt(KEY_CONTEXT_LIMIT, limit).apply();
+    }
+
+    public static boolean autoCompact(Context context) {
+        return prefs(context).getBoolean(KEY_AUTO_COMPACT, true);
+    }
+
+    public static void setAutoCompact(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_AUTO_COMPACT, on).apply();
+    }
+
+    public static boolean memoryEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_MEMORY, true);
+    }
+
+    public static void setMemoryEnabled(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_MEMORY, on).apply();
+    }
+
+    public static String approvalMode(Context context) {
+        String v = prefs(context).getString(KEY_APPROVAL, APPROVAL_ASK);
+        if (APPROVAL_SAFE.equals(v) || APPROVAL_AUTO.equals(v)) return v;
+        return APPROVAL_ASK;
+    }
+
+    public static void setApprovalMode(Context context, String mode) {
+        prefs(context).edit().putString(KEY_APPROVAL, mode).apply();
+    }
+
+    public static String approvalModeLabel(String mode) {
+        if (APPROVAL_SAFE.equals(mode)) return "Aman Saja";
+        if (APPROVAL_AUTO.equals(mode)) return "Otomatis";
+        return "Tanya Dulu";
+    }
+
+    // ---- Skills on/off -----------------------------------------------------
+
+    public static Set<String> disabledSkills(Context context) {
+        Set<String> stored = prefs(context).getStringSet(KEY_DISABLED_SKILLS, null);
+        return stored == null ? new HashSet<>() : new HashSet<>(stored);
+    }
+
+    public static boolean isSkillEnabled(Context context, String name) {
+        return !disabledSkills(context).contains(name);
+    }
+
+    public static void setSkillEnabled(Context context, String name, boolean on) {
+        Set<String> set = disabledSkills(context);
+        if (on) set.remove(name); else set.add(name);
+        prefs(context).edit().putStringSet(KEY_DISABLED_SKILLS, set).apply();
+    }
+
+    /** Skill directory names under ~/.kaimux-agent/skills, sorted. */
+    public static List<String> skillNames() {
+        List<String> out = new ArrayList<>();
+        File dir = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent/skills");
+        File[] dirs = dir.listFiles(File::isDirectory);
+        if (dirs != null) {
+            java.util.Arrays.sort(dirs, (a, b) -> a.getName().compareTo(b.getName()));
+            for (File d : dirs) out.add(d.getName());
+        }
+        return out;
+    }
+
+    // ---- MCP servers on/off (real ~/.kaimux-agent/mcp.json) ----------------
+
+    public static File mcpConfigFile() {
+        return new File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent/mcp.json");
+    }
+
+    public static final class McpServer {
+        public final String name;
+        public final String transport; // "stdio · npx" or "HTTP · host"
+        public final boolean enabled;
+        McpServer(String name, String transport, boolean enabled) {
+            this.name = name;
+            this.transport = transport;
+            this.enabled = enabled;
+        }
+    }
+
+    private static JSONObject readMcpRoot() {
+        try {
+            File file = mcpConfigFile();
+            if (!file.isFile()) return null;
+            return new JSONObject(new String(
+                Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static JSONObject mcpServersObject(JSONObject root) {
+        if (root == null) return null;
+        JSONObject servers = root.optJSONObject("servers");
+        return servers != null ? servers : root;
+    }
+
+    public static List<McpServer> mcpServers() {
+        List<McpServer> out = new ArrayList<>();
+        JSONObject servers = mcpServersObject(readMcpRoot());
+        if (servers == null) return out;
+        Iterator<String> keys = servers.keys();
+        while (keys.hasNext()) {
+            String name = keys.next();
+            JSONObject server = servers.optJSONObject(name);
+            if (server == null) continue;
+            String transport;
+            if (server.has("url")) {
+                String url = server.optString("url", "");
+                String host = url.replaceFirst("^https?://", "").split("/")[0];
+                transport = "HTTP · " + host;
+            } else {
+                transport = "stdio · " + server.optString("command", "?");
+            }
+            out.add(new McpServer(name, transport, !server.optBoolean("disabled", false)));
+        }
+        out.sort((a, b) -> a.name.compareTo(b.name));
+        return out;
+    }
+
+    public static int mcpEnabledCount() {
+        int n = 0;
+        for (McpServer s : mcpServers()) if (s.enabled) n++;
+        return n;
+    }
+
+    /** Writes "disabled" into the real mcp.json, preserving everything else. */
+    public static boolean setMcpEnabled(String name, boolean on) {
+        try {
+            JSONObject root = readMcpRoot();
+            JSONObject servers = mcpServersObject(root);
+            if (root == null || servers == null) return false;
+            JSONObject server = servers.optJSONObject(name);
+            if (server == null) return false;
+            if (on) server.remove("disabled");
+            else server.put("disabled", true);
+            File file = mcpConfigFile();
+            Files.write(file.toPath(), root.toString(2).getBytes(StandardCharsets.UTF_8));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Real instruction file the agent loads, or null when none exists yet. */
+    public static File instructionsFile() {
+        for (String name : new String[]{"AGENTS.md", "CLAUDE.md", "GEMINI.md"}) {
+            File file = new File(TermuxConstants.TERMUX_HOME_DIR_PATH, name);
+            if (file.isFile()) return file;
+        }
+        return null;
+    }
+}

@@ -20,6 +20,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -185,6 +186,7 @@ class MusicPlayerActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { PlayerScreen() }
+        BlurFocus.enter(this)
     }
 
     override fun onStart() {
@@ -542,6 +544,12 @@ class MusicPlayerActivity : AppCompatActivity() {
                                 lineHeight = 20.sp, fontFamily = Kaimux2026.Sans,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 4.dp)
+                                    .clickable(role = Role.Button) {
+                                        val artist = mService?.currentTrack
+                                            ?.displayArtist().orEmpty()
+                                        ArtistProfileActivity.open(
+                                            this@MusicPlayerActivity, artist)
+                                    }
                             )
                         }
                         mLoveTick
@@ -743,6 +751,7 @@ class MusicPlayerActivity : AppCompatActivity() {
             sheetState = sheetState,
             containerColor = Color(0xFF141313)
         ) {
+            BlurBehindWindow()
             Column(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -823,6 +832,7 @@ class MusicPlayerActivity : AppCompatActivity() {
             sheetState = sheetState,
             containerColor = Kaimux2026.Surface
         ) {
+            BlurBehindWindow()
             Column(
                 Modifier.fillMaxWidth()
                     .verticalScroll(rememberScrollState())
@@ -1079,6 +1089,7 @@ class MusicPlayerActivity : AppCompatActivity() {
             sheetState = sheetState,
             containerColor = Kaimux2026.Surface
         ) {
+            BlurBehindWindow()
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
                 Text(
                     text = "Sleep Timer",
@@ -1324,6 +1335,7 @@ class MusicPlayerActivity : AppCompatActivity() {
             sheetState = sheetState,
             containerColor = Kaimux2026.Surface
         ) {
+            BlurBehindWindow()
             Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 10.dp),

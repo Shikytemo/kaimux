@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <!-- tune: agent settings -->
+    <path android:fillColor="@android:color/white"
+        android:pathData="M3,5 L9,5 L9,7 L3,7 Z M13,5 L21,5 L21,7 L13,7 Z M11,4 a2,2 0 1,0 0.01,0 M3,11 L5,11 L5,13 L3,13 Z M9,11 L21,11 L21,13 L9,13 Z M7,10 a2,2 0 1,0 0.01,0 M3,17 L13,17 L13,19 L3,19 Z M17,17 L21,17 L21,19 L17,19 Z M15,16 a2,2 0 1,0 0.01,0"
+        android:fillType="evenOdd"/>
+</vector>

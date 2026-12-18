@@ -273,6 +273,7 @@ class MusicActivity : AppCompatActivity() {
         loadAvatar()
         mGreeting = greetingForHour()
         setContent { MusicScreen() }
+        BlurFocus.enter(this)
         showState(getString(R.string.kaimux_music_loading), "", false)
         loadLibrary()
     }
@@ -1125,7 +1126,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             )
                         )
                 )
-                Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 20.dp)) {
+                Column(Modifier.fillMaxSize().blurFocusBackground(mMoreOpen || mShowSources || mOptionTrack != null).padding(start = 20.dp, end = 20.dp, top = 20.dp)) {
                     TopBar()
                     Spacer(Modifier.height(12.dp))
                     SearchBar()
@@ -1276,10 +1277,14 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             .background(if (active) Color.White else Color.Transparent)
                             .clickable(role = Role.Button) {
                                 when (i) {
-                                    0 -> startActivity(Intent(this@MusicActivity,
-                                        com.termux.app.TermuxActivity::class.java))
-                                    1 -> startActivity(Intent(this@MusicActivity,
-                                        KaimuxHomeActivity::class.java))
+                                    0 -> BlurFocus.exitThen(this@MusicActivity) {
+                                        startActivity(Intent(this@MusicActivity,
+                                            com.termux.app.TermuxActivity::class.java))
+                                    }
+                                    1 -> BlurFocus.exitThen(this@MusicActivity) {
+                                        startActivity(Intent(this@MusicActivity,
+                                            KaimuxHomeActivity::class.java))
+                                    }
                                     else -> mMoreOpen = !mMoreOpen
                                 }
                             },
@@ -1331,10 +1336,14 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     Triple(R.drawable.ic_kaimux_folder, "File", false),
                     Triple(R.drawable.ic_kaimux_music_note, "Musik", true),
                     Triple(R.drawable.ic_kaimux_github, "GitHub", false),
-                    Triple(R.drawable.ic_kaimux_sparkles, "Agnes", false),
+                    Triple(R.drawable.ic_kaimux_smart_toy, AgentSettings.agentName(this@MusicActivity), false),
+                    Triple(R.drawable.ic_kaimux_dns, "SFTP", false),
+                    Triple(R.drawable.ic_kaimux_terminal, "SSH", false),
+                    Triple(R.drawable.ic_kaimux_key, "Brankas", false),
+                    Triple(R.drawable.ic_kaimux_article, "Log", false),
                     Triple(R.drawable.ic_settings, "Setelan", false)
                 )
-                listOf(tiles.take(3), tiles.drop(3)).forEach { rowTiles ->
+                tiles.chunked(3).forEach { rowTiles ->
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1355,8 +1364,12 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                                                 if (GitHubAuth.isConnected(this@MusicActivity))
                                                     GitHubActivity::class.java
                                                 else GitHubConnectActivity::class.java))
-                                            "Agnes" -> startActivity(Intent(
+                                            AgentSettings.agentName(this@MusicActivity) -> startActivity(Intent(
                                                 this@MusicActivity, AiActivity::class.java))
+                                            "SFTP" -> startActivity(Intent(this@MusicActivity, SftpActivity::class.java))
+                                            "SSH" -> startActivity(Intent(this@MusicActivity, SshManagerActivity::class.java))
+                                            "Brankas" -> startActivity(Intent(this@MusicActivity, VaultActivity::class.java))
+                                            "Log" -> startActivity(Intent(this@MusicActivity, LogActivity::class.java))
                                             "Setelan" -> startActivity(Intent(
                                                 this@MusicActivity,
                                                 com.termux.app.activities.SettingsActivity::class.java))
@@ -1891,6 +1904,9 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp)
+                        .clickable(role = Role.Button) {
+                            ArtistProfileActivity.open(this@MusicActivity, artist)
+                        }
                 )
             }
             if (current) {
@@ -2430,6 +2446,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             sheetState = sheetState,
             containerColor = Color(0xF216181A)
         ) {
+            BlurBehindWindow()
             Column(
                 Modifier.fillMaxWidth().selectableGroup().verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, bottom = 28.dp, top = 6.dp)

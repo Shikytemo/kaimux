@@ -814,6 +814,7 @@ public final class AgentTools {
         StringBuilder out = new StringBuilder();
         java.util.Arrays.sort(dirs, (a, b) -> a.getName().compareTo(b.getName()));
         for (File dir : dirs) {
+            if (mContext != null && !AgentSettings.isSkillEnabled(mContext, dir.getName())) continue;
             File skill = new File(dir, "SKILL.md");
             String desc = "";
             try {
@@ -935,6 +936,8 @@ public final class AgentTools {
             out.append("- ").append(name).append(": ")
                 .append(server != null && server.has("url")
                     ? server.optString("url") : server != null ? server.optString("command") : "?")
+                .append(server != null && server.optBoolean("disabled", false)
+                    ? " (nonaktif)" : "")
                 .append('\n');
         }
         return out.toString().trim();
@@ -943,6 +946,9 @@ public final class AgentTools {
     private JSONObject mcpServer(String name) throws Exception {
         JSONObject server = mcpServers().optJSONObject(name == null ? "" : name.trim());
         if (server == null) throw new Exception("server MCP tidak ada di config: " + name);
+        if (server.optBoolean("disabled", false)) {
+            throw new Exception("server MCP nonaktif di Pengaturan Agent: " + name);
+        }
         return server;
     }
 

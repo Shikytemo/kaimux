@@ -168,14 +168,54 @@ public final class UpdateChecker {
                 }
 
                 boolean versionNewer = compareVersions(tag, installedVersion(context)) > 0;
-                boolean shaNewer = !remoteSha.isEmpty()
-                    && ("dev".equalsIgnoreCase(BuildConfig.KAIMUX_GIT_SHA)
-                        || !remoteSha.regionMatches(true, 0, BuildConfig.KAIMUX_GIT_SHA, 0,
-                        Math.min(remoteSha.length(), BuildConfig.KAIMUX_GIT_SHA.length())));
-                boolean newer = !bestApkUrl.isEmpty() && (versionNewer || shaNewer);
+                boolean hasApk = !bestApkUrl.isEmpty();
+                String installedSha = BuildConfig.KAIMUX_GIT_SHA == null
+                    ? "" : BuildConfig.KAIMUX_GIT_SHA.trim().toLowerCase(java.util.Locale.US);
 
-                callback.onResult(new UpdateInfo(
-                    tag, title, notes, htmlUrl, bestApkUrl, bestApkName, bestApkSize, remoteSha, newer));
+                // A different tag SHA is NOT proof of a newer build: CI
+                // publishes a release per pushed commit and an intermediate
+                // commit's release can finish publishing after the head
+                // commit's, so the newest published_at can point at an
+                // older commit (Kaii 2026-12-18: e975264 offered over the
+                // installed 991e135). Only offer when GitHub's compare API
+                // proves the release commit is ahead of the installed one.
+                if (!hasApk || remoteSha.isEmpty() || !isSha(installedSha)) {
+                    // No SHA pair to compare: fall back to the numeric
+                    // version only, never to "different tag = newer".
+                    boolean newer = hasApk && versionNewer;
+                    callback.onResult(new UpdateInfo(
+                        tag, title, notes, htmlUrl, bestApkUrl, bestApkName, bestApkSize, remoteSha, newer));
+                    return;
+                }
+                if (sameSha(installedSha, remoteSha)) {
+                    callback.onResult(new UpdateInfo(
+                        tag, title, notes, htmlUrl, bestApkUrl, bestApkName, bestApkSize, remoteSha, false));
+                    return;
+                }
+                final String fTag = tag;
+                final String fTitle = title;
+                final String fNotes = notes;
+                final String fHtmlUrl = htmlUrl;
+                final String fApkUrl = bestApkUrl;
+                final String fApkName = bestApkName;
+                final long fApkSize = bestApkSize;
+                final String fRemoteSha = remoteSha;
+                IO.execute(() -> {
+                    String status = fetchCompareStatus(installedSha, fRemoteSha);
+                    MAIN.post(() -> {
+                        if (status == null) {
+                            // Cannot prove the release is newer (offline,
+                            // rate limit, unknown hash): do not offer an
+                            // update that might be a downgrade.
+                            callback.onError("gagal memastikan rilis lebih baru, "
+                                + "update tidak ditawarkan");
+                        } else {
+                            callback.onResult(new UpdateInfo(
+                                fTag, fTitle, fNotes, fHtmlUrl, fApkUrl, fApkName,
+                                fApkSize, fRemoteSha, isNewerStatus(status)));
+                        }
+                    });
+                });
             }
 
             @Override
@@ -316,6 +356,60 @@ public final class UpdateChecker {
         intent.setDataAndType(uri, "application/vnd.android.package-archive");
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         activity.startActivity(intent);
+    }
+
+    /** True for a 7-40 char hex commit hash (not "dev" or empty). */
+    static boolean isSha(String sha) {
+        return sha != null && sha.matches("[0-9a-fA-F]{7,40}");
+    }
+
+    /** True when two hashes name the same commit (prefix match). */
+    static boolean sameSha(String a, String b) {
+        if (!isSha(a) || !isSha(b)) return false;
+        int len = Math.min(a.length(), b.length());
+        return a.regionMatches(true, 0, b, 0, len);
+    }
+
+    /**
+     * Only GitHub compare status "ahead" (release commit in front of the
+     * installed commit) proves an update. "behind", "diverged" and
+     * "identical" must never be offered.
+     */
+    static boolean isNewerStatus(String status) {
+        return "ahead".equals(status);
+    }
+
+    /**
+     * Public compare API, no token: GET /repos/{repo}/compare/{installed}...{release}.
+     * Returns the status string, or null when it cannot be proven.
+     */
+    private static String fetchCompareStatus(String installedSha, String remoteSha) {
+        HttpURLConnection conn = null;
+        try {
+            String url = "https://api.github.com/repos/" + REPO
+                + "/compare/" + installedSha + "..." + remoteSha + "?per_page=1";
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            conn.setRequestProperty("Accept", "application/vnd.github+json");
+            conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+            conn.setRequestProperty("User-Agent", "Kaimux-Updater");
+            if (conn.getResponseCode() != 200) return null;
+            StringBuilder body = new StringBuilder();
+            try (InputStream in = new BufferedInputStream(conn.getInputStream())) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    body.append(new String(buf, 0, n, java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            String status = new JSONObject(body.toString()).optString("status", "");
+            return status.isEmpty() ? null : status;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
     }
 
     private static String extractSha(String text) {

@@ -34,8 +34,10 @@ public class SettingsActivity extends AppCompatActivity {
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
 
         setContentView(R.layout.activity_settings);
+        com.termux.app.home.BlurFocus.enter(this);
         com.termux.app.home.KaimuxSystemBars.apply(this);
         wireStitchSettings();
+        wireSetelanExtras();
     }
 
     private void wireStitchSettings() {
@@ -222,10 +224,36 @@ public class SettingsActivity extends AppCompatActivity {
                 }).show());
         android.view.View.OnClickListener openAi = v ->
             startActivity(new android.content.Intent(this,
-                com.termux.app.home.AiActivity.class));
+                com.termux.app.home.AiActivity.class)
+                .putExtra(com.termux.app.home.AiActivity.EXTRA_OPEN_PANEL, "profiles"));
         findViewById(R.id.set_provider).setOnClickListener(openAi);
         findViewById(R.id.set_model).setOnClickListener(openAi);
         findViewById(R.id.set_apikey).setOnClickListener(openAi);
+        updateAgentRows();
+        findViewById(R.id.set_agent_settings).setOnClickListener(v ->
+            startActivity(new android.content.Intent(this,
+                com.termux.app.home.AgentSettingsActivity.class)));
+        findViewById(R.id.set_agent_name).setOnClickListener(v -> {
+            android.widget.EditText input = new android.widget.EditText(this);
+            input.setSingleLine(true);
+            input.setHint(com.termux.app.home.AgentSettings.agentName(this));
+            if (com.termux.app.home.AgentSettings.hasManualName(this)) {
+                input.setText(com.termux.app.home.AgentSettings.agentName(this));
+            }
+            com.termux.app.home.KaimuxDialogs.builder(this)
+                .setTitle("Nama Agent")
+                .setMessage("Kosongkan untuk balik ke default <namamu> Agent.")
+                .setView(input)
+                .setPositiveButton("Simpan", (d, w) -> {
+                    com.termux.app.home.AgentSettings.setAgentName(
+                        this, input.getText().toString());
+                    updateAgentRows();
+                    android.widget.Toast.makeText(this, "Tersimpan",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+        });
         String login = com.termux.app.home.GitHubAuth.getLogin(this);
         ((android.widget.TextView) findViewById(R.id.set_github_sub)).setText(
             login == null || login.isEmpty() ? "Belum terhubung" : "@" + login + " · Tersinkronisasi");
@@ -235,29 +263,40 @@ public class SettingsActivity extends AppCompatActivity {
         ((android.widget.TextView) findViewById(R.id.set_versi_sub)).setText(
             com.termux.app.home.UpdateChecker.installedVersion(this));
         findViewById(R.id.set_cek).setOnClickListener(v ->
-            com.termux.app.home.UpdateChecker.check(this,
-                new com.termux.app.home.UpdateChecker.Callback() {
-                    @Override public void onResult(
-                            com.termux.app.home.UpdateChecker.UpdateInfo info) {
-                        android.widget.Toast.makeText(SettingsActivity.this,
-                            info.newer ? "Update tersedia: " + info.tag + ", buka Home untuk pasang"
-                                       : "Sudah versi terbaru",
-                            android.widget.Toast.LENGTH_LONG).show();
-                    }
-                    @Override public void onError(String message) {
-                        android.widget.Toast.makeText(SettingsActivity.this,
-                            "Gagal cek update: " + message,
-                            android.widget.Toast.LENGTH_LONG).show();
-                    }
-                }));
+            com.termux.app.home.UpdateFlow.checkAndShow(this, false, null));
         findViewById(R.id.set_tentang).setOnClickListener(v ->
             com.termux.app.home.KaimuxDialogs.builder(this)
                 .setTitle("Tentang Kaimux")
-                .setMessage("Kaimux, fork Termux dengan glass dashboard, musik, GitHub, dan AI Agnes.\n\nVersi "
+                .setMessage("Kaimux, fork Termux dengan glass dashboard, musik, GitHub, dan "
+                    + com.termux.app.home.AgentSettings.agentName(this) + ".\n\nVersi "
                     + com.termux.app.home.UpdateChecker.installedVersion(this))
                 .setPositiveButton("Tutup", null).show());
     }
 
+
+    private void updateAgentRows() {
+        String agentName = com.termux.app.home.AgentSettings.agentName(this);
+        ((android.widget.TextView) findViewById(R.id.set_ai_group))
+            .setText(agentName.toUpperCase(java.util.Locale.US));
+        ((android.widget.TextView) findViewById(R.id.set_agent_name_sub))
+            .setText(agentName);
+        com.termux.app.home.AiProfile profile =
+            com.termux.app.home.AiProviderStore.active(this);
+        ((android.widget.TextView) findViewById(R.id.set_provider_sub))
+            .setText(profile.name);
+        ((android.widget.TextView) findViewById(R.id.set_model_sub))
+            .setText(profile.model);
+        String key = profile.apiKey == null ? "" : profile.apiKey.trim();
+        ((android.widget.TextView) findViewById(R.id.set_apikey_sub)).setText(
+            key.isEmpty() ? "belum ada API key"
+                : "••••" + key.substring(Math.max(0, key.length() - 4)));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (findViewById(R.id.set_agent_name_sub) != null) updateAgentRows();
+    }
 
     private void updateFotoSub() {
         android.content.SharedPreferences prefs =
@@ -634,4 +673,157 @@ public class SettingsActivity extends AppCompatActivity {
 
     }
 
+
+    // Setelan design extras (Kaii 2026-12-18): profile, glass/haptic switches,
+    // biometric lock, background session, backup/restore/reset.
+    private void wireSetelanExtras() {
+        android.content.SharedPreferences settings =
+            com.termux.app.home.SettingsExtras.prefs(this);
+        // Header version label, real app version.
+        String version = "-";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) {}
+        android.widget.TextView osLabel = findViewById(R.id.set_os_label);
+        if (osLabel != null) osLabel.setText("KAIMUX OS \u00b7 V" + version);
+        // Profile row: real name, GitHub username or home path, Ubah -> Setup.
+        android.widget.TextView profileSub = findViewById(R.id.set_profile_sub);
+        String profileName = com.termux.app.home.MusicProviders.profileName(this);
+        String sub = profileName == null || profileName.isEmpty()
+            ? "Belum diatur \u00b7 ketuk Ubah"
+            : profileName + " \u00b7 " + com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR_PATH;
+        if (profileSub != null) profileSub.setText(sub);
+        android.view.View profileRow = findViewById(R.id.set_profile);
+        if (profileRow != null) profileRow.setOnClickListener(v ->
+            startActivity(new android.content.Intent(this,
+                com.termux.app.home.OnboardingActivity.class)));
+        // Glass switch mirrors Tema Default/Glass.
+        android.widget.Switch glassSwitch = findViewById(R.id.set_glass_switch);
+        if (glassSwitch != null) {
+            glassSwitch.setChecked(
+                com.termux.app.home.Kaimux2026.INSTANCE.getGlassTheme());
+            glassSwitch.setOnCheckedChangeListener((button, checked) -> {
+                com.termux.app.home.Kaimux2026.INSTANCE.setGlassTheme(this, checked);
+                recreate();
+            });
+        }
+        // Haptic switch.
+        android.widget.Switch hapticSwitch = findViewById(R.id.set_haptic_switch);
+        if (hapticSwitch != null) {
+            hapticSwitch.setChecked(settings.getBoolean(
+                com.termux.app.home.SettingsExtras.KEY_HAPTIC, true));
+            hapticSwitch.setOnCheckedChangeListener((button, checked) -> {
+                settings.edit().putBoolean(
+                    com.termux.app.home.SettingsExtras.KEY_HAPTIC, checked).apply();
+                if (checked) button.performHapticFeedback(
+                    android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+            });
+        }
+        // Biometric lock: honest capability check.
+        android.widget.Switch biometricSwitch = findViewById(R.id.set_biometric_switch);
+        android.widget.TextView biometricSub = findViewById(R.id.set_biometric_sub);
+        int canAuth = androidx.biometric.BiometricManager.from(this).canAuthenticate(
+            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+                | androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+        boolean biometricAvailable =
+            canAuth == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS;
+        if (biometricSwitch != null) {
+            biometricSwitch.setChecked(biometricAvailable && settings.getBoolean(
+                com.termux.app.home.SettingsExtras.KEY_BIOMETRIC, false));
+            biometricSwitch.setEnabled(biometricAvailable);
+            if (!biometricAvailable && biometricSub != null) {
+                biometricSub.setText("Perangkat tidak mendukung / belum ada PIN");
+            }
+            biometricSwitch.setOnCheckedChangeListener((button, checked) ->
+                settings.edit().putBoolean(
+                    com.termux.app.home.SettingsExtras.KEY_BIOMETRIC, checked).apply());
+        }
+        // Background session: foreground service keeps SSH/tunnels alive.
+        android.widget.Switch backgroundSwitch = findViewById(R.id.set_background_switch);
+        if (backgroundSwitch != null) {
+            backgroundSwitch.setChecked(settings.getBoolean(
+                com.termux.app.home.SettingsExtras.KEY_BACKGROUND, false));
+            backgroundSwitch.setOnCheckedChangeListener((button, checked) -> {
+                settings.edit().putBoolean(
+                    com.termux.app.home.SettingsExtras.KEY_BACKGROUND, checked).apply();
+                try {
+                    if (checked) com.termux.app.home.AgentForegroundService.start(this);
+                    else com.termux.app.home.AgentForegroundService.stop(this);
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(this,
+                        "Sesi latar gagal: " + e.getMessage(),
+                        android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        // Backup export (no secrets) via CreateDocument.
+        androidx.activity.result.ActivityResultLauncher<String> backupLauncher =
+            registerForActivityResult(
+                new androidx.activity.result.contract.ActivityResultContracts.CreateDocument(
+                    "application/json"),
+                uri -> {
+                    if (uri == null) return;
+                    try {
+                        String json = com.termux.app.home.SettingsExtras.exportBackup(this);
+                        try (java.io.OutputStream out =
+                                 getContentResolver().openOutputStream(uri)) {
+                            out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        }
+                        android.widget.Toast.makeText(this,
+                            "Cadangan tersimpan (tanpa secret)",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    } catch (Exception e) {
+                        android.widget.Toast.makeText(this,
+                            "Cadangan gagal: " + e.getMessage(),
+                            android.widget.Toast.LENGTH_LONG).show();
+                    }
+                });
+        android.view.View backupRow = findViewById(R.id.set_backup);
+        if (backupRow != null) backupRow.setOnClickListener(v ->
+            backupLauncher.launch("kaimux-backup.json"));
+        // Restore via OpenDocument.
+        androidx.activity.result.ActivityResultLauncher<String[]> restoreLauncher =
+            registerForActivityResult(
+                new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+                uri -> {
+                    if (uri == null) return;
+                    try {
+                        String json;
+                        try (java.io.InputStream in =
+                                 getContentResolver().openInputStream(uri)) {
+                            json = new String(in.readAllBytes(),
+                                java.nio.charset.StandardCharsets.UTF_8);
+                        }
+                        int applied = com.termux.app.home.SettingsExtras
+                            .importBackup(this, json);
+                        android.widget.Toast.makeText(this,
+                            "Cadangan dipulihkan: " + applied + " nilai",
+                            android.widget.Toast.LENGTH_LONG).show();
+                        recreate();
+                    } catch (Exception e) {
+                        android.widget.Toast.makeText(this,
+                            "Pulihkan gagal: " + e.getMessage(),
+                            android.widget.Toast.LENGTH_LONG).show();
+                    }
+                });
+        android.view.View restoreRow = findViewById(R.id.set_restore);
+        if (restoreRow != null) restoreRow.setOnClickListener(v ->
+            restoreLauncher.launch(new String[]{"application/json", "*/*"}));
+        // Reset with glass confirmation.
+        android.view.View resetRow = findViewById(R.id.set_reset);
+        if (resetRow != null) resetRow.setOnClickListener(v ->
+            com.termux.app.home.KaimuxDialogs.builder(this)
+                .setTitle("Reset pengaturan awal?")
+                .setMessage("Preferensi (tema, nama agent, profil Home) kembali ke awal. "
+                    + "File, sesi terminal, host SSH/SFTP, dan kunci tidak dihapus.")
+                .setPositiveButton("Reset", (d, w) -> {
+                    com.termux.app.home.SettingsExtras.resetSettings(this);
+                    android.widget.Toast.makeText(this,
+                        "Pengaturan direset ke awal",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                    recreate();
+                })
+                .setNegativeButton("Batal", null)
+                .show());
+    }
 }

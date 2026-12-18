@@ -63,8 +63,8 @@ public final class KaimuxDialogs {
         if (window != null) {
             window.setBackgroundDrawableResource(R.drawable.bg_kaimux_dialog);
             WindowManager.LayoutParams params = window.getAttributes();
-            params.dimAmount = 0.55f;
             window.setAttributes(params);
+            BlurFocus.blurBehind(window);
             View decor = window.getDecorView();
             if (decor != null) {
                 styleTree(decor);
