@@ -126,12 +126,6 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
         mWallpaper = findViewById(R.id.home_wallpaper);
         mScrim = findViewById(R.id.home_scrim);
-        mStatusChip = findViewById(R.id.home_status_chip);
-        mGitHubChip = findViewById(R.id.home_github_chip);
-        mGitHubBody = findViewById(R.id.home_github_body);
-        mGitHubHint = findViewById(R.id.home_github_hint);
-        mUpdateSummary = findViewById(R.id.home_update_summary);
-        mStatusRows = findViewById(R.id.home_status_rows);
         mSessionsTitle = findViewById(R.id.home_sessions_title);
         mSessionTitle = findViewById(R.id.home_session_title);
         mSessionMeta = findViewById(R.id.home_session_meta);
@@ -145,31 +139,26 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mOrbLabel = findViewById(R.id.home_orb_label);
         mOrbCount = findViewById(R.id.home_orb_count);
         mMoreSheet = findViewById(R.id.home_more_sheet);
-        mRecentRows = findViewById(R.id.home_recent_rows);
-        mRecentEmpty = findViewById(R.id.home_recent_empty);
-        mTileMusicBody = findViewById(R.id.home_tile_music_body);
-        mTileAiBody = findViewById(R.id.home_tile_ai_body);
         mOpenTerminal = findViewById(R.id.home_open_terminal);
         mUpdateCheck = findViewById(R.id.home_update_check);
         mUpdateLabel = findViewById(R.id.home_update_label);
-        mWallpaperReset = findViewById(R.id.home_wallpaper_reset);
 
         if (mStatusChip != null) mStatusChip.setText(getString(R.string.kaimux_status_ready));
         refreshGreeting();
 
         mOpenTerminal.setOnClickListener(v -> openTerminal());
         View cmdPkg = findViewById(R.id.home_cmd_pkg);
+        View cmdGit = null;
+        View cmdLs = null;
+        View cmdDf = null;
         if (cmdPkg != null) cmdPkg.setOnClickListener(v -> confirmAndRunCommand("pkg update && pkg upgrade"));
-        View cmdGit = findViewById(R.id.home_cmd_git);
         if (cmdGit != null) cmdGit.setOnClickListener(v -> openTerminalWithCommand("git status"));
-        View cmdLs = findViewById(R.id.home_cmd_ls);
         if (cmdLs != null) cmdLs.setOnClickListener(v -> openTerminalWithCommand("ls -la"));
-        View cmdDf = findViewById(R.id.home_cmd_df);
         if (cmdDf != null) cmdDf.setOnClickListener(v -> openTerminalWithCommand("df -h"));
         findViewById(R.id.home_tile_music).setOnClickListener(v -> openMusic());
         findViewById(R.id.home_tile_ai).setOnClickListener(v ->
             startActivity(new Intent(this, AiActivity.class)));
-        View filesOpen = findViewById(R.id.home_files_open);
+        View filesOpen = null;
         if (filesOpen != null) filesOpen.setOnClickListener(v -> openFiles());
         findViewById(R.id.home_more_files).setOnClickListener(v -> openFiles());
         findViewById(R.id.home_tile_github).setOnClickListener(v -> openGitHub());
@@ -189,7 +178,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         findViewById(R.id.home_more_close).setOnClickListener(v -> setMoreOpen(false));
         findViewById(R.id.home_settings).setOnClickListener(v ->
             startActivity(new Intent(this, SettingsActivity.class)));
-        View statusRefresh = findViewById(R.id.home_status_refresh);
+        View statusRefresh = null;
         if (statusRefresh != null) statusRefresh.setOnClickListener(v -> refreshStatus());
         findViewById(R.id.home_wallpaper_pick).setOnClickListener(v ->
             mWallpaperPicker.launch(new String[]{"image/*"}));
@@ -600,7 +589,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             mStatusRows.addView(row);
         }
 
-        View dot = findViewById(R.id.home_live_dot);
+        View dot = null;
         if (dot != null) {
             Drawable background = dot.getBackground();
             if (background != null) {
