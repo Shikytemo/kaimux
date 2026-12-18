@@ -293,7 +293,7 @@
     <string name="kaimux_tile_ai_body">Perintah terminal &amp; error, dijawab Indonesia</string>
     <string name="kaimux_recent_title">File terakhir</string>
     <string name="kaimux_recent_empty">Belum ada yang diubah. File yang kamu ubah di ~/ muncul di sini.</string>
-    <string name="kaimux_open_terminal">Buka terminal</string>
+    <string name="kaimux_open_terminal">Buka Terminal</string>
     <string name="kaimux_open_terminal_desc">Buka ruang kerja terminal dengan semua sesi</string>
     <string name="kaimux_quick_terminal">Terminal</string>
     <string name="kaimux_quick_files">File</string>
@@ -853,4 +853,6 @@
     <string name="kaimux_shortcut_failsafe_long">Sesi aman tanpa berkas awal</string>
     <string name="kaimux_widget_label">Kaimux</string>
     <string name="kaimux_widget_description">Jalan pintas Terminal, Musik, dan Agnes AI</string>
+    <string name="kaimux_sessions_cmd_empty">$ Belum ada perintah</string>
+    <string name="kaimux_sessions_none_footer">Mulai shell dari orb</string>
 </resources>

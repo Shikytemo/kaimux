@@ -29,7 +29,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:paddingBottom="120dp">
+        android:paddingBottom="112dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -68,8 +68,10 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/kaimux_sans"
-                        android:letterSpacing="-0.02"
+                        android:letterSpacing="-0.023"
                         android:textColor="?attr/colorOnSurface"
+                        android:lineSpacingExtra="4dp"
+                        android:maxLines="2"
                         android:textSize="32sp"
                         android:textStyle="bold" />
 
@@ -82,20 +84,6 @@
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="14sp" />
 
-                    <TextView
-                        android:id="@+id/home_status_chip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:background="@drawable/bg_kaimux_chip"
-                        android:fontFamily="@font/kaimux_mono"
-                        android:paddingStart="10dp"
-                        android:paddingTop="5dp"
-                        android:paddingEnd="10dp"
-                        android:paddingBottom="5dp"
-                        android:text="@string/kaimux_status_ready"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <ImageView
@@ -106,17 +94,23 @@
                     android:contentDescription="@string/kaimux_home_portrait_cd"
                     android:focusable="true"
                     android:foreground="?attr/selectableItemBackgroundBorderless"
-                    android:scaleType="fitCenter"
+                    android:scaleType="centerCrop"
                     android:src="@drawable/ic_kaimux_home" />
             </LinearLayout>
 
             <!-- Glass orb: open terminal, real session count -->
+            <FrameLayout
+                android:layout_width="194dp"
+                android:layout_height="194dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="24dp"
+                android:background="@drawable/bg_kaimux_orb_ring">
+
             <LinearLayout
                 android:id="@+id/home_open_terminal"
                 android:layout_width="176dp"
                 android:layout_height="176dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="24dp"
+                android:layout_gravity="center"
                 android:background="@drawable/bg_kaimux_orb"
                 android:clickable="true"
                 android:contentDescription="@string/kaimux_open_terminal_desc"
@@ -152,12 +146,13 @@
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="12sp" />
             </LinearLayout>
+            </FrameLayout>
 
             <!-- Sesi aktif: stacked sheets, front card = real session -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="28dp"
+                android:layout_marginTop="24dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -193,35 +188,34 @@
             <View
                 android:id="@+id/home_sheet_back2"
                 android:layout_width="match_parent"
-                android:layout_height="14dp"
-                android:layout_marginStart="28dp"
-                android:layout_marginEnd="28dp"
+                android:layout_height="20dp"
+                android:layout_marginStart="24dp"
+                android:layout_marginEnd="24dp"
                 android:background="@drawable/bg_kaimux_sheet_back"
-                android:importantForAccessibility="no"
-                android:visibility="gone" />
+                android:importantForAccessibility="no" />
 
             <View
                 android:id="@+id/home_sheet_back1"
                 android:layout_width="match_parent"
-                android:layout_height="14dp"
-                android:layout_marginStart="14dp"
-                android:layout_marginEnd="14dp"
-                android:layout_marginTop="-6dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="12dp"
+                android:layout_marginTop="-8dp"
                 android:background="@drawable/bg_kaimux_sheet_back"
-                android:importantForAccessibility="no"
-                android:visibility="gone" />
+                android:importantForAccessibility="no" />
 
-            <com.termux.app.home.KaimuxGlassCard
+            <LinearLayout
                 android:id="@+id/home_session_front"
-                style="@style/Widget.Kaimux.GlassCard"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="-4dp"
+                android:layout_marginTop="-8dp"
+                android:background="@drawable/bg_kaimux_glass_card"
                 android:clickable="true"
+                android:elevation="8dp"
                 android:focusable="true"
                 android:foreground="?attr/selectableItemBackground"
-                app:cardCornerRadius="24dp"
-                app:contentPadding="20dp">
+                android:orientation="vertical"
+                android:padding="16dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -264,205 +258,68 @@
                     </LinearLayout>
 
                     <TextView
-                        android:id="@+id/home_session_meta"
+                        android:id="@+id/home_session_cmd"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
+                        android:layout_marginTop="12dp"
                         android:background="@drawable/bg_glass_input"
+                        android:ellipsize="end"
                         android:fontFamily="@font/kaimux_mono"
+                        android:maxLines="1"
                         android:paddingStart="12dp"
                         android:paddingTop="8dp"
                         android:paddingEnd="12dp"
                         android:paddingBottom="8dp"
-                        android:text="@string/kaimux_sessions_none_body"
+                        android:text="@string/kaimux_sessions_cmd_empty"
                         android:textColor="?attr/colorOnSurfaceVariant"
                         android:textSize="12sp" />
 
-                    <TextView
-                        android:id="@+id/home_session_enter"
-                        android:layout_width="wrap_content"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="end"
                         android:layout_marginTop="12dp"
-                        android:fontFamily="@font/kaimux_mono"
-                        android:text="@string/kaimux_sessions_enter"
-                        android:textColor="?attr/colorOnSurface"
-                        android:textSize="12sp" />
-                </LinearLayout>
-            </com.termux.app.home.KaimuxGlassCard>
-
-            <!-- Recent files (existing function, compact) -->
-            <com.termux.app.home.KaimuxGlassCard
-                style="@style/Widget.Kaimux.GlassCard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                app:cardCornerRadius="24dp"
-                app:contentPadding="16dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
 
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_kaimux_folder"
-                            android:tint="?attr/colorPrimary" />
-
                         <TextView
+                            android:id="@+id/home_session_meta"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
                             android:layout_weight="1"
-                            android:fontFamily="@font/kaimux_sans"
-                            android:text="@string/kaimux_recent_title"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/home_files_open"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:foreground="?attr/selectableItemBackgroundBorderless"
+                            android:ellipsize="end"
                             android:fontFamily="@font/kaimux_mono"
-                            android:minHeight="48dp"
-                            android:gravity="center_vertical"
-                            android:paddingStart="12dp"
-                            android:text="@string/kaimux_files_open"
-                            android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/home_recent_rows"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical" />
-
-                    <TextView
-                        android:id="@+id/home_recent_empty"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/kaimux_recent_empty"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="13sp" />
-                </LinearLayout>
-            </com.termux.app.home.KaimuxGlassCard>
-
-            <!-- Device status (existing function) -->
-            <com.termux.app.home.KaimuxGlassCard
-                style="@style/Widget.Kaimux.GlassCard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                app:cardCornerRadius="24dp"
-                app:contentPadding="16dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_kaimux_device"
-                            android:tint="?attr/colorPrimary" />
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:layout_weight="1"
-                            android:fontFamily="@font/kaimux_sans"
-                            android:text="@string/kaimux_status_title"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
-                        <View
-                            android:id="@+id/home_live_dot"
-                            android:layout_width="7dp"
-                            android:layout_height="7dp"
-                            android:background="@drawable/bg_kaimux_status_dot" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:fontFamily="@font/kaimux_mono"
-                            android:text="@string/kaimux_status_live"
+                            android:maxLines="1"
+                            android:text="@string/kaimux_sessions_none_footer"
                             android:textColor="?attr/colorOnSurfaceVariant"
                             android:textSize="11sp" />
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/home_status_refresh"
-                            style="@style/Widget.Material3.Button.IconButton"
-                            android:layout_width="48dp"
-                            android:layout_height="48dp"
-                            android:layout_marginStart="4dp"
-                            android:contentDescription="@string/kaimux_status_refresh"
-                            app:icon="@drawable/ic_kaimux_refresh"
-                            app:iconSize="18dp" />
+                        <TextView
+                            android:id="@+id/home_session_enter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/kaimux_mono"
+                            android:text="@string/kaimux_sessions_enter"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="12sp" />
                     </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/home_status_rows"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:orientation="vertical" />
                 </LinearLayout>
-            </com.termux.app.home.KaimuxGlassCard>
+            </LinearLayout>
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/bg_glass_input"
-                android:fontFamily="@font/kaimux_mono"
-                android:gravity="center"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp"
-                android:text="@string/kaimux_footer"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="11sp" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
     <!-- Overflow sheet: Menu Lainnya, real functions only -->
-    <LinearLayout
+    <androidx.core.widget.NestedScrollView
         android:id="@+id/home_more_sheet"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="640dp"
         android:layout_gravity="bottom"
         android:layout_marginStart="12dp"
         android:layout_marginEnd="12dp"
         android:layout_marginBottom="96dp"
         android:background="@drawable/bg_kaimux_sheet"
         android:elevation="12dp"
-        android:orientation="vertical"
+        android:fillViewport="true"
         android:padding="16dp"
         android:visibility="gone">
 
@@ -506,6 +363,8 @@
 
                 <LinearLayout
                     android:id="@+id/home_more_files"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_kaimux_tile"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -515,8 +374,8 @@
                     android:gravity="center_horizontal"
                     android:minHeight="72dp"
                     android:orientation="vertical"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
 
                     <ImageView
                         android:layout_width="22dp"
@@ -537,6 +396,8 @@
 
                 <LinearLayout
                     android:id="@+id/home_tile_music"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_kaimux_tile"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -546,8 +407,8 @@
                     android:gravity="center_horizontal"
                     android:minHeight="72dp"
                     android:orientation="vertical"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
 
                     <ImageView
                         android:layout_width="22dp"
@@ -568,6 +429,8 @@
 
                 <LinearLayout
                     android:id="@+id/home_tile_github"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_kaimux_tile"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -577,8 +440,8 @@
                     android:gravity="center_horizontal"
                     android:minHeight="72dp"
                     android:orientation="vertical"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
 
                     <ImageView
                         android:layout_width="22dp"
@@ -599,6 +462,8 @@
 
                 <LinearLayout
                     android:id="@+id/home_tile_ai"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_kaimux_tile"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -608,8 +473,8 @@
                     android:gravity="center_horizontal"
                     android:minHeight="72dp"
                     android:orientation="vertical"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
 
                     <ImageView
                         android:layout_width="22dp"
@@ -637,6 +502,8 @@
 
                 <LinearLayout
                     android:id="@+id/home_wallpaper_pick"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_kaimux_tile"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -646,8 +513,8 @@
                     android:gravity="center_horizontal"
                     android:minHeight="72dp"
                     android:orientation="vertical"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
 
                     <ImageView
                         android:layout_width="22dp"
@@ -668,6 +535,8 @@
 
                 <LinearLayout
                     android:id="@+id/home_settings"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_kaimux_tile"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -677,8 +546,8 @@
                     android:gravity="center_horizontal"
                     android:minHeight="72dp"
                     android:orientation="vertical"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
 
                     <ImageView
                         android:layout_width="22dp"
@@ -699,6 +568,8 @@
 
                 <LinearLayout
                     android:id="@+id/home_update_check"
+                    android:layout_margin="4dp"
+                    android:background="@drawable/bg_kaimux_tile"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -708,8 +579,8 @@
                     android:gravity="center_horizontal"
                     android:minHeight="72dp"
                     android:orientation="vertical"
-                    android:paddingTop="10dp"
-                    android:paddingBottom="10dp">
+                    android:paddingTop="8dp"
+                    android:paddingBottom="8dp">
 
                     <ImageView
                         android:layout_width="22dp"
@@ -850,6 +721,180 @@
                 <TextView android:id="@+id/home_cmd_df" android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1" android:background="@drawable/bg_kaimux_chip" android:clickable="true" android:focusable="true" android:fontFamily="@font/kaimux_mono" android:gravity="center" android:text="df -h" android:textColor="?attr/colorOnSurface" android:textSize="13sp" />
             </LinearLayout>
 
+
+            <TextView
+                android:id="@+id/home_status_chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_kaimux_chip"
+                android:fontFamily="@font/kaimux_mono"
+                android:paddingStart="10dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="5dp"
+                android:text="@string/kaimux_status_ready"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="11sp" />
+
+        <!-- Recent files (existing function, compact) -->
+        <com.termux.app.home.KaimuxGlassCard
+            style="@style/Widget.Kaimux.GlassCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            app:cardCornerRadius="24dp"
+            app:contentPadding="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_kaimux_folder"
+                        android:tint="?attr/colorPrimary" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/kaimux_sans"
+                        android:text="@string/kaimux_recent_title"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/home_files_open"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackgroundBorderless"
+                        android:fontFamily="@font/kaimux_mono"
+                        android:minHeight="48dp"
+                        android:gravity="center_vertical"
+                        android:paddingStart="12dp"
+                        android:text="@string/kaimux_files_open"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/home_recent_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/home_recent_empty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/kaimux_recent_empty"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.termux.app.home.KaimuxGlassCard>
+
+        <!-- Device status (existing function) -->
+        <com.termux.app.home.KaimuxGlassCard
+            style="@style/Widget.Kaimux.GlassCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            app:cardCornerRadius="24dp"
+            app:contentPadding="16dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_kaimux_device"
+                        android:tint="?attr/colorPrimary" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/kaimux_sans"
+                        android:text="@string/kaimux_status_title"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <View
+                        android:id="@+id/home_live_dot"
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
+                        android:background="@drawable/bg_kaimux_status_dot" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:fontFamily="@font/kaimux_mono"
+                        android:text="@string/kaimux_status_live"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="11sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/home_status_refresh"
+                        style="@style/Widget.Material3.Button.IconButton"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="4dp"
+                        android:contentDescription="@string/kaimux_status_refresh"
+                        app:icon="@drawable/ic_kaimux_refresh"
+                        app:iconSize="18dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/home_status_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </com.termux.app.home.KaimuxGlassCard>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_glass_input"
+            android:fontFamily="@font/kaimux_mono"
+            android:gravity="center"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:text="@string/kaimux_footer"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="11sp" />
+
             <TextView
                 android:id="@+id/home_wallpaper_reset"
                 android:layout_width="wrap_content"
@@ -865,12 +910,12 @@
                 android:textSize="12sp"
                 android:visibility="gone" />
         </LinearLayout>
-    </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 
     <!-- Floating glass pill nav: Terminal | Home (active) | Lainnya -->
     <LinearLayout
         android:layout_width="240dp"
-        android:layout_height="64dp"
+        android:layout_height="60dp"
         android:layout_gravity="bottom|center_horizontal"
         android:layout_marginBottom="16dp"
         android:background="@drawable/bg_kaimux_pill"
@@ -891,8 +936,9 @@
 
         <ImageButton
             android:id="@+id/home_nav_home"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
             android:background="@drawable/bg_kaimux_nav_active"
             android:contentDescription="@string/kaimux_nav_home"
             android:padding="14dp"

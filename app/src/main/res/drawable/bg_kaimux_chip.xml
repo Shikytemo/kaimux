@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/termux_glass_surface_strong" />
-    <corners android:radius="999dp" />
-    <stroke android:width="1dp" android:color="@color/termux_glass_border" />
-</shape>
+<!-- Real glass: diagonal white gradient, specular stroke, top highlight. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <gradient android:angle="315" android:startColor="@color/kaimux_tile_grad_start"
+                android:centerColor="@color/kaimux_glass_grad_center" android:endColor="@color/kaimux_tile_grad_end"
+                android:type="linear" />
+            <stroke android:width="1dp" android:color="@color/kaimux_glass_stroke" />
+        </shape>
+    </item>
+</layer-list>

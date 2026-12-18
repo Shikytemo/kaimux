@@ -64,6 +64,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private TextView mSessionsTitle;
     private TextView mSessionTitle;
     private TextView mSessionMeta;
+    private TextView mSessionCmd;
     private TextView mSessionIndex;
     private TextView mCycleSession;
     private View mSheetBack1;
@@ -132,6 +133,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mSessionsTitle = findViewById(R.id.home_sessions_title);
         mSessionTitle = findViewById(R.id.home_session_title);
         mSessionMeta = findViewById(R.id.home_session_meta);
+        mSessionCmd = findViewById(R.id.home_session_cmd);
         mSessionIndex = findViewById(R.id.home_session_index);
         mCycleSession = findViewById(R.id.home_cycle_session);
         mSheetBack1 = findViewById(R.id.home_sheet_back1);
@@ -320,12 +322,14 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private void renderSessionSheet() {
         if (mSessionTitles.isEmpty()) {
             mSessionTitle.setText(R.string.kaimux_sessions_none_title);
-            mSessionMeta.setText(R.string.kaimux_sessions_none_body);
+            if (mSessionCmd != null) mSessionCmd.setText(R.string.kaimux_sessions_cmd_empty);
+            mSessionMeta.setText(R.string.kaimux_sessions_none_footer);
             mSessionIndex.setText("");
             return;
         }
         if (mSessionIndexShown >= mSessionTitles.size()) mSessionIndexShown = 0;
         mSessionTitle.setText(mSessionTitles.get(mSessionIndexShown));
+        if (mSessionCmd != null) mSessionCmd.setText("$ " + mSessionTitles.get(mSessionIndexShown));
         mSessionMeta.setText(getResources().getQuantityString(
             R.plurals.kaimux_sessions_running, mSessionTitles.size(),
             IdFormat.number(mSessionTitles.size())));
@@ -422,16 +426,16 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
         boolean none = mSessionTitles.isEmpty();
         mSessionsTitle.setText(R.string.kaimux_sessions_active_label);
-        mOrbLabel.setText(none ? R.string.kaimux_open_terminal
-            : R.string.kaimux_sessions_resume);
+        mOrbLabel.setText(R.string.kaimux_open_terminal);
         mOrbCount.setText(none ? getString(R.string.kaimux_sessions_none_count)
             : getResources().getQuantityString(R.plurals.kaimux_sessions_running,
                 mSessionTitles.size(), IdFormat.number(mSessionTitles.size())));
         mCycleSession.setVisibility(mSessionTitles.size() > 1 ? View.VISIBLE : View.GONE);
-        mSheetBack1.setVisibility(mSessionTitles.size() > 1 ? View.VISIBLE : View.GONE);
-        mSheetBack2.setVisibility(mSessionTitles.size() > 2 ? View.VISIBLE : View.GONE);
+        // Stacked-sheet visual from design: back sheets always peek.
+        mSheetBack1.setVisibility(View.VISIBLE);
+        mSheetBack2.setVisibility(View.VISIBLE);
         View enter = findViewById(R.id.home_session_enter);
-        if (enter != null) enter.setVisibility(none ? View.GONE : View.VISIBLE);
+        if (enter != null) enter.setVisibility(View.VISIBLE);
         renderSessionSheet();
     }
 

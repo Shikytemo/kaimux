@@ -82,4 +82,22 @@
     <color name="termux_glass_highlight">#80FFFFFF</color>
     <color name="termux_glass_scrim">#66000000</color>
     <color name="termux_glass_sheet">#F2F4F4F5</color>
+    <color name="kaimux_glass_grad_start">#CCFFFFFF</color>
+    <color name="kaimux_glass_grad_center">#8CFFFFFF</color>
+    <color name="kaimux_glass_grad_end">#B3FFFFFF</color>
+    <color name="kaimux_glass_stroke">#40000000</color>
+    <color name="kaimux_glass_highlight_line">#E6FFFFFF</color>
+    <color name="kaimux_orb_grad_center">#E6FFFFFF</color>
+    <color name="kaimux_orb_grad_mid">#99FFFFFF</color>
+    <color name="kaimux_orb_grad_end">#C2FFFFFF</color>
+    <color name="kaimux_sheet_grad_start">#F7FFFFFF</color>
+    <color name="kaimux_sheet_grad_end">#F2F0F0F2</color>
+    <color name="kaimux_tile_grad_start">#B3FFFFFF</color>
+    <color name="kaimux_tile_grad_end">#80FFFFFF</color>
+    <color name="kaimux_cmd_bg">#14000000</color>
+    <color name="kaimux_orb_stroke">#40000000</color>
+    <color name="kaimux_tile_bg">#BFFFFFFF</color>
+    <color name="kaimux_outline_variant">#FFD8D8D8</color>
+    <color name="kaimux_ring_border">#1A000000</color>
+    <color name="kaimux_ring_bg">#33FFFFFF</color>
 </resources>
