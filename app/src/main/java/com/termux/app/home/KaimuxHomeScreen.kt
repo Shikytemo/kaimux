@@ -724,6 +724,7 @@ private fun MoreNavSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(Color(0xF21C1B1B), RoundedCornerShape(24.dp))
             .stitchGlassSurface(RoundedCornerShape(24.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -797,7 +798,7 @@ private fun MoreNavSheet(
                 ) {
                     onClose(); callbacks.onCheckUpdate()
                 }
-                MoreGridTile(R.drawable.ic_settings, stringResource(R.string.kaimux_settings), Modifier.weight(1f)) {
+                MoreGridTile(R.drawable.ic_settings, "Setelan", Modifier.weight(1f)) {
                     onClose(); callbacks.onOpenSettings()
                 }
             }
@@ -835,7 +836,7 @@ private fun MoreGridTile(
             style = TextStyle(
                 fontFamily = Kaimux2026.Mono,
                 fontWeight = FontWeight.Medium,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 lineHeight = 14.sp,
                 color = HomePalette.OnSurface
             )

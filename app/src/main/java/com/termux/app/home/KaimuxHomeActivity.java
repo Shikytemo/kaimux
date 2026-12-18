@@ -107,74 +107,29 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         setContentView(composeView);
         KaimuxSystemBars.apply(this);
 
-        mWallpaper = findViewById(R.id.home_wallpaper);
-        mScrim = findViewById(R.id.home_scrim);
-        mSessionsTitle = findViewById(R.id.home_sessions_title);
-        mSessionTitle = findViewById(R.id.home_session_title);
-        mSessionMeta = findViewById(R.id.home_session_meta);
-        mSessionCmd = findViewById(R.id.home_session_cmd);
-        mSessionIndex = findViewById(R.id.home_session_index);
-        mCycleSession = findViewById(R.id.home_cycle_session);
-        mSheetBack1 = findViewById(R.id.home_sheet_back1);
-        mSheetBack1Title = findViewById(R.id.home_sheet_back1_title);
-        mSheetBack1Meta = findViewById(R.id.home_sheet_back1_meta);
-        mSheetBack2 = findViewById(R.id.home_sheet_back2);
-        mOrbLabel = findViewById(R.id.home_orb_label);
-        mOrbCount = findViewById(R.id.home_orb_count);
-        mMoreSheet = findViewById(R.id.home_more_sheet);
-        mOpenTerminal = findViewById(R.id.home_open_terminal);
-        mUpdateCheck = findViewById(R.id.home_update_check);
-        mUpdateLabel = findViewById(R.id.home_update_label);
-
-        if (mStatusChip != null) mStatusChip.setText(getString(R.string.kaimux_status_ready));
-        refreshGreeting();
-
-        mOpenTerminal.setOnClickListener(v -> openTerminal());
-        View cmdPkg = findViewById(R.id.home_cmd_pkg);
-        View cmdGit = null;
-        View cmdLs = null;
-        View cmdDf = null;
-        if (cmdPkg != null) cmdPkg.setOnClickListener(v -> confirmAndRunCommand("pkg update && pkg upgrade"));
-        if (cmdGit != null) cmdGit.setOnClickListener(v -> openTerminalWithCommand("git status"));
-        if (cmdLs != null) cmdLs.setOnClickListener(v -> openTerminalWithCommand("ls -la"));
-        if (cmdDf != null) cmdDf.setOnClickListener(v -> openTerminalWithCommand("df -h"));
-        findViewById(R.id.home_tile_music).setOnClickListener(v -> openMusic());
-        findViewById(R.id.home_tile_ai).setOnClickListener(v ->
-            startActivity(new Intent(this, AiActivity.class)));
-        View filesOpen = null;
-        if (filesOpen != null) filesOpen.setOnClickListener(v -> openFiles());
-        findViewById(R.id.home_more_files).setOnClickListener(v -> openFiles());
-        findViewById(R.id.home_tile_github).setOnClickListener(v -> openGitHub());
-        loadHomePortrait();
-        findViewById(R.id.home_portrait).setOnClickListener(v ->
-            mWallpaperPicker.launch(new String[]{"image/*"}));
-        findViewById(R.id.home_session_front).setOnClickListener(v -> openTerminal());
-        mCycleSession.setOnClickListener(v -> cycleSession());
-        findViewById(R.id.home_nav_terminal).setOnClickListener(v -> openTerminal());
-        findViewById(R.id.home_nav_home).setOnClickListener(v -> {
-            setMoreOpen(false);
-            View scroll = findViewById(R.id.home_scroll);
-            if (scroll != null) scroll.scrollTo(0, 0);
+        KaimuxHomeCompose.bind(composeView, mUiState, new HomeUiCallbacks() {
+            @Override public void onOpenTerminal() { openTerminal(); }
+            @Override public void onCycleSession() { cycleSession(); }
+            @Override public void onPickWallpaper() {
+                mWallpaperPicker.launch(new String[]{"image/*"});
+            }
+            @Override public void onOpenFiles() { openFiles(); }
+            @Override public void onOpenMusic() { openMusic(); }
+            @Override public void onOpenGitHub() { openGitHub(); }
+            @Override public void onOpenAi() {
+                startActivity(new Intent(KaimuxHomeActivity.this, AiActivity.class));
+            }
+            @Override public void onRunPkgUpdate() {
+                confirmAndRunCommand("pkg update && pkg upgrade");
+            }
+            @Override public void onCheckUpdate() {
+                if (mPendingUpdate != null) showUpdateDialog(mPendingUpdate);
+                else checkUpdates(false);
+            }
+            @Override public void onOpenSettings() {
+                startActivity(new Intent(KaimuxHomeActivity.this, SettingsActivity.class));
+            }
         });
-        findViewById(R.id.home_nav_more).setOnClickListener(v ->
-            setMoreOpen(mMoreSheet.getVisibility() != View.VISIBLE));
-        findViewById(R.id.home_more_close).setOnClickListener(v -> setMoreOpen(false));
-        findViewById(R.id.home_settings).setOnClickListener(v ->
-            startActivity(new Intent(this, SettingsActivity.class)));
-        View statusRefresh = null;
-        if (statusRefresh != null) statusRefresh.setOnClickListener(v -> refreshStatus());
-        findViewById(R.id.home_wallpaper_pick).setOnClickListener(v ->
-            mWallpaperPicker.launch(new String[]{"image/*"}));
-        if (mWallpaperReset != null) {
-            mWallpaperReset.setOnClickListener(v -> {
-                String previous = homePrefs().getString(PREF_WALLPAPER, null);
-                homePrefs().edit().remove(PREF_WALLPAPER).apply();
-                if (previous != null) releaseWallpaperPermission(previous);
-                loadWallpaper();
-            });
-        }
-        if (mGitHubHint != null) mGitHubHint.setOnClickListener(v -> copyGitHubTokenPath());
-        mUpdateCheck.setOnClickListener(v -> checkUpdates(false));
 
         refreshGreeting();
         loadHomePortrait();
