@@ -41,6 +41,10 @@ public final class AgentTools {
     private final int mDepth;
     private JSONArray mTurnBackups;
 
+    /** Live progress for parallel tasks, wired to the agent ThoughtLine. */
+    public static volatile java.util.function.Consumer<String> progressListener;
+    static final int MAX_PARALLEL = 4;
+
     public AgentTools(Context context, TermuxService service) {
         this(context, service, 0);
     }
@@ -166,6 +170,8 @@ public final class AgentTools {
                     args.optString("name"), args.optString("content"));
                 case "spawn_subagent": return spawnSubagent(args.optString("task"));
                 case "spawn_subagents": return spawnSubagents(args.optJSONArray("tasks"));
+                case "run_parallel": return runParallel(args.optJSONArray("tasks"),
+                    args.optInt("timeout_seconds", 120));
                 case "todo_write": return todoWrite(args.optJSONArray("items"));
                 case "todo_list": return todoList();
                 case "edit_file": return editFile(args.optString("path"),
@@ -864,6 +870,171 @@ public final class AgentTools {
 
     // ---- Sub-agents -----------------------------------------------------------
 
+    /**
+     * Run up to MAX_PARALLEL shell tasks at once, each in its own visible
+     * terminal session named "Agent: <task>" (drawer shows them), extra
+     * tasks queue. Stop (AgnesAgent.cancelRequested) Ctrl-Cs every session.
+     * Approval for risky commands happens in AgnesAgent before this runs;
+     * catastrophic commands stay blocked per task here too.
+     */
+    private String runParallel(JSONArray tasks, int timeoutSeconds) throws Exception {
+        if (mService == null) return noService();
+        if (tasks == null || tasks.length() == 0) return "error: daftar tugas paralel kosong";
+        int count = tasks.length();
+        int timeout = Math.max(5, Math.min(timeoutSeconds, MAX_TIMEOUT_SEC));
+        String[] names = new String[count];
+        String[] commands = new String[count];
+        for (int i = 0; i < count; i++) {
+            JSONObject item = tasks.optJSONObject(i);
+            if (item != null) {
+                names[i] = item.optString("name");
+                commands[i] = item.optString("command");
+            } else {
+                commands[i] = tasks.optString(i);
+            }
+            if (names[i] == null || names[i].trim().isEmpty())
+                names[i] = "tugas " + (i + 1);
+            if (commands[i] == null || commands[i].trim().isEmpty())
+                return "error: perintah tugas " + (i + 1) + " kosong";
+            String blocked = blockedReason(commands[i]);
+            if (blocked != null) return blocked + " (tugas: " + names[i] + ")";
+        }
+        String[] results = new String[count];
+        long[] durations = new long[count];
+        java.util.concurrent.ExecutorService pool =
+            java.util.concurrent.Executors.newFixedThreadPool(MAX_PARALLEL);
+        java.util.List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+        long startedAll = System.currentTimeMillis();
+        for (int i = 0; i < count; i++) {
+            final int index = i;
+            futures.add(pool.submit(() -> {
+                long started = System.currentTimeMillis();
+                try {
+                    results[index] = runParallelTask(names[index], commands[index], timeout);
+                } catch (Exception e) {
+                    results[index] = "error: " + e.getMessage();
+                }
+                durations[index] = System.currentTimeMillis() - started;
+                return null;
+            }));
+        }
+        pool.shutdown();
+        pool.awaitTermination(timeout + 30L, TimeUnit.SECONDS);
+        StringBuilder out = new StringBuilder();
+        out.append(count).append(" tugas paralel selesai dalam ")
+            .append((System.currentTimeMillis() - startedAll) / 1000).append(" dtk")
+            .append(AgnesAgent.cancelRequested ? " (dihentikan pengguna)" : "")
+            .append("\n");
+        for (int i = 0; i < count; i++) {
+            out.append("\n## ").append(names[i]).append(" (")
+                .append(durations[i] / 1000).append(" dtk)\n")
+                .append(results[i] == null ? "(timeout)" : results[i]).append("\n");
+        }
+        return cap(out.toString().trim());
+    }
+
+    private String runParallelTask(String name, String command, int timeoutSeconds)
+            throws Exception {
+        String sessionName = "Agent: " + name.trim();
+        // Session creation builds a Handler: must run on the main thread.
+        final TermuxSession[] createdBox = new TermuxSession[1];
+        final Exception[] createError = new Exception[1];
+        java.util.concurrent.CountDownLatch latch =
+            new java.util.concurrent.CountDownLatch(1);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try {
+                createdBox[0] = mService.createTermuxSession(
+                    null, null, null, TermuxConstants.TERMUX_HOME_DIR_PATH,
+                    false, sessionName);
+            } catch (Exception e) {
+                createError[0] = e;
+            }
+            latch.countDown();
+        });
+        latch.await(15, TimeUnit.SECONDS);
+        if (createError[0] != null) throw createError[0];
+        TermuxSession created = createdBox[0];
+        if (created == null) return "error: gagal membuka sesi terminal";
+        TerminalSession session = created.getTerminalSession();
+        // Background sessions have no TerminalView to size the emulator;
+        // without this the shell never starts and transcript stays empty.
+        if (session.getEmulator() == null) {
+            final java.util.concurrent.CountDownLatch sizeLatch =
+                new java.util.concurrent.CountDownLatch(1);
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                try { session.updateSize(100, 40, 10, 20); }
+                catch (Exception ignored) { }
+                sizeLatch.countDown();
+            });
+            sizeLatch.await(10, TimeUnit.SECONDS);
+        }
+        String marker = "__KAIMUX_PAR_DONE_" + System.nanoTime() + "__";
+        if (progressListener != null)
+            progressListener.accept("\u2699 paralel mulai: " + name);
+        // Wait for the shell prompt, then send command + done marker.
+        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
+        long promptDeadline = System.currentTimeMillis() + 15000;
+        while (System.currentTimeMillis() < promptDeadline
+                && !AgnesAgent.cancelRequested) {
+            if (session.getEmulator() != null) {
+                String screen = session.getEmulator().getScreen().getTranscriptText();
+                if (screen.contains("$") || screen.contains("#")) break;
+            }
+            Thread.sleep(150);
+        }
+        Thread.sleep(300);
+        // Split marker in the echoed command so transcript parsing can
+        // tell the command line apart from the real done line.
+        String nano = marker.substring("__KAIMUX_PAR_DONE_".length(),
+            marker.length() - 2);
+        String line = command.trim()
+            + "; echo '__KAIMUX_PAR_''DONE_" + nano + "__':$?\n";
+        byte[] bytes = line.getBytes(StandardCharsets.UTF_8);
+        session.write(bytes, 0, bytes.length);
+        String transcript = "";
+        boolean done = false;
+        boolean stopped = false;
+        while (System.currentTimeMillis() < deadline) {
+            if (AgnesAgent.cancelRequested) {
+                session.write(new byte[]{3}, 0, 1); // Ctrl-C
+                stopped = true;
+                Thread.sleep(300);
+                break;
+            }
+            if (session.getEmulator() != null) {
+                transcript = session.getEmulator().getScreen().getTranscriptText();
+                if (java.util.regex.Pattern.compile(
+                        java.util.regex.Pattern.quote(marker) + ":\\d+")
+                        .matcher(transcript).find()) { done = true; break; }
+            }
+            Thread.sleep(200);
+        }
+        if (session.getEmulator() != null)
+            transcript = session.getEmulator().getScreen().getTranscriptText();
+        if (progressListener != null)
+            progressListener.accept((done ? "\u2713" : "\u2717") + " paralel "
+                + (stopped ? "dihentikan: " : "selesai: ") + name);
+        // Keep only this task's output: after the echoed command line,
+        // before the done marker.
+        String output = transcript;
+        int markerAt = output.indexOf(marker);
+        if (markerAt >= 0) output = output.substring(0, markerAt);
+        String[] lines = output.split("\n", -1);
+        StringBuilder clean = new StringBuilder();
+        boolean pastCommand = false;
+        for (String l : lines) {
+            if (!pastCommand) {
+                if (l.contains("DONE_" + nano)) pastCommand = true;
+                continue;
+            }
+            clean.append(l).append("\n");
+        }
+        String body = clean.toString().trim();
+        if (stopped) return "(dihentikan pengguna)\n" + body;
+        if (!done) return "(timeout " + timeoutSeconds + " dtk, sesi tetap terbuka)\n" + body;
+        return body.isEmpty() ? "(tanpa output)" : body;
+    }
+
     private String spawnSubagent(String task) throws Exception {
         if (mDepth >= 1) return "error: sub-agent tidak bisa spawn sub-agent lagi";
         if (task == null || task.trim().isEmpty()) return "error: tugas sub-agent kosong";
@@ -1202,6 +1373,9 @@ public final class AgentTools {
             new String[]{"index", "lines"}, new String[]{});
         addToolSchema(tools, "send_command", "Kirim perintah ke sesi terminal yang sedang berjalan",
             new String[]{"index", "command", "wait_seconds"}, new String[]{"index", "command"});
+        addToolSchema(tools, "run_parallel",
+            "Jalankan beberapa perintah shell BERSAMAAN, tiap tugas di sesi terminalnya sendiri (maks 4 sekaligus, sisanya antre). tasks: array objek {name, command}. Pakai untuk tugas independen yang bisa paralel.",
+            new String[]{"tasks", "timeout_seconds"}, new String[]{"tasks"});
         addToolSchema(tools, "git_status", "Cek git status & branch",
             new String[]{"cwd"}, new String[]{});
         addToolSchema(tools, "git_diff", "Lihat git diff",
@@ -1240,7 +1414,7 @@ public final class AgentTools {
                     spec.put("type", "integer");
                 } else if ("append".equals(p) || "replace_all".equals(p)) {
                     spec.put("type", "boolean");
-                } else if ("items".equals(p)) {
+                } else if ("items".equals(p) || "tasks".equals(p)) {
                     spec.put("type", "array");
                 } else if ("arguments".equals(p)) {
                     spec.put("type", "object");

@@ -1087,7 +1087,7 @@ class GitHubActivity : AppCompatActivity() {
                         buildString {
                             append("⎇ $branch · $updated")
                             if (language.isNotEmpty()) append(" · $language")
-                            if (stars > 0) append(" · ★ $stars")
+                            if (stars > 0) append(" · Bintang $stars")
                         },
                         color = onVariant, fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1506,7 +1506,7 @@ class GitHubActivity : AppCompatActivity() {
                                 .padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(if (priv) "☑" else "☐", color = onSurface, fontSize = 16.sp)
+                            Icon(painterResource(if (priv) R.drawable.ic_kaimux_check_circle else R.drawable.ic_kaimux_add_circle), contentDescription = null, tint = onSurface, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Private repository", color = onSurface, fontSize = 14.sp,
                                 fontFamily = Kaimux2026.Sans)

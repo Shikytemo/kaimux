@@ -19,6 +19,8 @@ public final class AiProfile {
     public String baseUrl;
     public String apiKey;
     public String model;
+    /** Known model ids for this provider (preset picker), may be empty. */
+    public java.util.List<String> models = new java.util.ArrayList<>();
     public String systemPersona;
     public int maxTokens;
     public double temperature;
@@ -49,6 +51,7 @@ public final class AiProfile {
         p.baseUrl = baseUrl;
         p.apiKey = apiKey;
         p.model = model;
+        p.models = models == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(models);
         p.systemPersona = systemPersona;
         p.maxTokens = maxTokens;
         p.temperature = temperature;
@@ -88,6 +91,9 @@ public final class AiProfile {
             obj.put("baseUrl", baseUrl);
             obj.put("apiKey", apiKey);
             obj.put("model", model);
+            org.json.JSONArray modelArray = new org.json.JSONArray();
+            if (models != null) for (String m : models) modelArray.put(m);
+            obj.put("models", modelArray);
             obj.put("systemPersona", systemPersona);
             obj.put("maxTokens", maxTokens);
             obj.put("temperature", temperature);
@@ -113,6 +119,13 @@ public final class AiProfile {
         p.baseUrl = obj.optString("baseUrl", AgnesAi.DEFAULT_BASE_URL);
         p.apiKey = obj.optString("apiKey", "");
         p.model = obj.optString("model", AgnesAi.DEFAULT_MODEL);
+        org.json.JSONArray modelArray = obj.optJSONArray("models");
+        if (modelArray != null) {
+            for (int i = 0; i < modelArray.length(); i++) {
+                String m = modelArray.optString(i);
+                if (m != null && !m.trim().isEmpty()) p.models.add(m.trim());
+            }
+        }
         p.systemPersona = obj.optString("systemPersona", "");
         p.maxTokens = Math.max(256, Math.min(32768, obj.optInt("maxTokens", 4096)));
         p.temperature = Math.max(0.0, Math.min(2.0, obj.optDouble("temperature", 0.4)));

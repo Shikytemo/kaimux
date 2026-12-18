@@ -48,7 +48,7 @@ public final class BlurFocus {
             anim.setInterpolator(new DecelerateInterpolator());
             anim.addUpdateListener(x -> {
                 float t = (Float) x.getAnimatedValue();
-                apply(v, 22f * density * t, 0.55f + 0.45f * (1f - t));
+                apply(v, 12f * density * t, 0.7f + 0.3f * (1f - t));
             });
             anim.addListener(new AnimatorListenerAdapter() {
                 @Override public void onAnimationEnd(Animator x) { apply(v, 0f, 1f); }
@@ -67,7 +67,7 @@ public final class BlurFocus {
         anim.setDuration(110);
         anim.addUpdateListener(x -> {
             float t = (Float) x.getAnimatedValue();
-            apply(v, 18f * density * t, 1f - 0.4f * t);
+            apply(v, 10f * density * t, 1f - 0.3f * t);
         });
         anim.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator x) {
@@ -83,26 +83,49 @@ public final class BlurFocus {
     public static void blurBehind(Window window) {
         if (window == null) return;
         WindowManager.LayoutParams p = window.getAttributes();
-        p.dimAmount = 0.35f;
+        p.dimAmount = 0.3f;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
-            window.setBackgroundBlurRadius(64);
+            window.setBackgroundBlurRadius(32);
         }
         window.setAttributes(p);
     }
 
-    /** View sheet (Terminal): blur siblings behind the sheet, sheet sharp. */
+    private static ValueAnimator backgroundAnim;
+
+    /**
+     * View sheet (Terminal): blur the whole background evenly, sheet sharp.
+     * Walks up from the sheet to the content root and blurs every sibling
+     * at each level, so header, terminal buffer, toolbar and nav all blur
+     * together instead of only the sheet's own container (which left a
+     * sharp terminal behind a blurred strip and a visible ambient oval).
+     */
     public static void setBackgroundBlurred(Activity a, boolean blurred, View sheet) {
-        if (sheet == null || !(sheet.getParent() instanceof android.view.ViewGroup)) return;
-        android.view.ViewGroup parent = (android.view.ViewGroup) sheet.getParent();
+        if (sheet == null) return;
+        java.util.List<View> targets = new java.util.ArrayList<>();
+        View node = sheet;
+        while (node.getParent() instanceof android.view.ViewGroup) {
+            android.view.ViewGroup parent = (android.view.ViewGroup) node.getParent();
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View child = parent.getChildAt(i);
+                if (child != node && child.getVisibility() == View.VISIBLE)
+                    targets.add(child);
+            }
+            if (parent.getId() == android.R.id.content) break;
+            node = parent;
+        }
         float density = sheet.getResources().getDisplayMetrics().density;
+        if (backgroundAnim != null) backgroundAnim.cancel();
         ValueAnimator anim = ValueAnimator.ofFloat(blurred ? 0f : 1f, blurred ? 1f : 0f);
+        backgroundAnim = anim;
         anim.setDuration(200);
         anim.addUpdateListener(x -> {
             float t = (Float) x.getAnimatedValue();
-            for (int i = 0; i < parent.getChildCount(); i++) {
-                View child = parent.getChildAt(i);
-                if (child != sheet) apply(child, 14f * density * t, 1f);
+            for (View target : targets) apply(target, 10f * density * t, 1f);
+        });
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator x) {
+                if (!blurred) for (View target : targets) apply(target, 0f, 1f);
             }
         });
         anim.start();

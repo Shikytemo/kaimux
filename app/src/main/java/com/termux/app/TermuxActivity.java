@@ -151,13 +151,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     /**
      * The horizontal session rail shown above the terminal.
      */
-    private HorizontalScrollView mSessionRailScroll;
-    private LinearLayout mSessionRailList;
-    private LinearLayout mSessionRailMessage;
-    private TextView mSessionRailStatus;
-    private View mSessionRailProgress;
+    private LinearLayout mDrawerSessionList;
     private TextView mSessionCountView;
     private boolean mHasSeenTermuxSession;
+    private String mQuickSolveCommand;
 
     /**
      * The {@link TermuxActivity} broadcast receiver for various things like terminal style configuration changes.
@@ -272,11 +269,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         setSessionRailView();
 
 
-        setSettingsButtonView();
 
         setNewSessionButtonView();
 
-        setToggleKeyboardView();
 
         registerForContextMenu(mTerminalView);
 
@@ -550,12 +545,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     private void setTermuxSessionsListView() {
-        ListView termuxSessionsListView = findViewById(R.id.terminal_sessions_list);
-        mTermuxSessionListViewController = new TermuxSessionsListViewController(this, mTermuxService.getTermuxSessions());
-        termuxSessionsListView.setAdapter(mTermuxSessionListViewController);
-        termuxSessionsListView.setOnItemClickListener(mTermuxSessionListViewController);
-        termuxSessionsListView.setOnItemLongClickListener(mTermuxSessionListViewController);
-        termuxSessionsListView.setEmptyView(findViewById(R.id.terminal_sessions_list_empty));
+        // Sessions live in the glass drawer now (design 2026-12-18);
+        // refreshSessionRail() rebuilds its rows from real sessions.
         refreshSessionRail();
     }
 
@@ -565,10 +556,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         mTermuxTerminalExtraKeys = new TermuxTerminalExtraKeys(this, mTerminalView,
             mTermuxTerminalViewClient, mTermuxTerminalSessionActivityClient);
 
+        // Extra-keys strip + prompt row are part of the Terminal design and
+        // always shown above the nav pill (Kaii 2026-12-18: the old
+        // show/hide pref left the strip missing on his phone).
         View toolbarContainer = findViewById(R.id.terminal_toolbar_container);
-        if (toolbarContainer != null) {
-            toolbarContainer.setVisibility(mPreferences.shouldShowTerminalToolbar() ? View.VISIBLE : View.GONE);
-        }
+        if (toolbarContainer != null) toolbarContainer.setVisibility(View.VISIBLE);
 
         mTerminalToolbarDefaultHeight = 38 * getResources().getDisplayMetrics().density;
 
@@ -655,11 +647,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     public void toggleTerminalToolbar() {
-        final boolean showNow = mPreferences.toogleShowTerminalToolbar();
-        Logger.showToast(this, (showNow ? getString(R.string.msg_enabling_terminal_toolbar) : getString(R.string.msg_disabling_terminal_toolbar)), true);
-
+        // Strip stays visible by design; the old toggle hid the extra keys.
         View toolbarView = findViewById(R.id.terminal_toolbar_container);
-        if (toolbarView != null) toolbarView.setVisibility(showNow ? View.VISIBLE : View.GONE);
+        if (toolbarView != null) toolbarView.setVisibility(View.VISIBLE);
+        Logger.showToast(this, getString(R.string.msg_enabling_terminal_toolbar), true);
     }
 
     private void saveTerminalToolbarTextInput(Bundle savedInstanceState) {
@@ -672,15 +663,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         }
     }
 
-
-    private void setSettingsButtonView() {
-        View homeButton = findViewById(R.id.home_button);
-        if (homeButton != null) homeButton.setOnClickListener(v -> goHome());
-        View settingsButton = findViewById(R.id.settings_button);
-        settingsButton.setOnClickListener(v -> {
-            ActivityUtils.startActivity(this, new Intent(this, SettingsActivity.class));
-        });
-    }
 
     private void setNewSessionButtonView() {
         View newSessionButton = findViewById(R.id.new_session_button);
@@ -699,20 +681,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             -1, null, null);
     }
 
-    private void setToggleKeyboardView() {
-        findViewById(R.id.toggle_keyboard_button).setOnClickListener(v -> {
-            mTermuxTerminalViewClient.onToggleSoftKeyboardRequest();
-            getDrawer().closeDrawers();
-        });
-
-        findViewById(R.id.toggle_keyboard_button).setOnLongClickListener(v -> {
-            toggleTerminalToolbar();
-            return true;
-        });
-    }
-
-
-
     private void hideKeyboardForDrawer() {
         // with the IME up the window shrinks and the drawer is squeezed under the terminal toolbar
         View focused = getCurrentFocus();
@@ -724,30 +692,206 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     private void setSessionRailView() {
         getDrawer().addDrawerListener(new DrawerLayout.DrawerListener() {
             @Override public void onDrawerSlide(View drawerView, float slideOffset) {}
-            @Override public void onDrawerOpened(View drawerView) { hideKeyboardForDrawer(); }
+            @Override public void onDrawerOpened(View drawerView) {
+                hideKeyboardForDrawer();
+                refreshSessionRail();
+            }
             @Override public void onDrawerClosed(View drawerView) {}
             @Override public void onDrawerStateChanged(int newState) {}
         });
-        mSessionRailScroll = findViewById(R.id.session_rail_scroll);
-        mSessionRailList = findViewById(R.id.session_rail_list);
-        mSessionRailMessage = findViewById(R.id.session_rail_message);
-        mSessionRailStatus = findViewById(R.id.session_rail_status);
-        mSessionRailProgress = findViewById(R.id.session_rail_progress);
+        mDrawerSessionList = findViewById(R.id.drawer_session_list);
         mSessionCountView = findViewById(R.id.session_count);
 
-        // Design rail is pills + "+"; the sessions drawer opens from the
-        // title (and the usual left-edge swipe).
-        View terminalTitle = findViewById(R.id.terminal_title);
-        if (terminalTitle != null)
-            terminalTitle.setOnClickListener(v -> getDrawer().openDrawer(Gravity.LEFT));
-
-        View newSessionButton = findViewById(R.id.session_rail_new_button);
-        newSessionButton.setOnClickListener(v -> mTermuxTerminalSessionActivityClient.addNewSession(false, null));
-        newSessionButton.setOnLongClickListener(v -> {
-            showNewNamedSessionDialog();
-            return true;
-        });
+        // Hamburger opens the glass session drawer (design 2026-12-18);
+        // the old header session pills are gone, no duplication.
+        View menuButton = findViewById(R.id.terminal_session_menu_button);
+        if (menuButton != null)
+            menuButton.setOnClickListener(v -> getDrawer().openDrawer(Gravity.LEFT));
+        View drawerClose = findViewById(R.id.terminal_drawer_close);
+        if (drawerClose != null)
+            drawerClose.setOnClickListener(v -> getDrawer().closeDrawers());
+        setSelectionBarView();
         setFloatingNav();
+    }
+
+    /** Floating Salin + Tanya <agent> bar over a real text selection. */
+    private void setSelectionBarView() {
+        TextView askLabel = findViewById(R.id.terminal_selection_ask_label);
+        if (askLabel != null) askLabel.setText("Tanya "
+            + com.termux.app.home.AgentSettings.agentName(this));
+        View copy = findViewById(R.id.terminal_selection_copy);
+        if (copy != null) copy.setOnClickListener(v -> {
+            String text = selectedTerminalText();
+            if (text == null || text.trim().isEmpty()) return;
+            android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard != null) clipboard.setPrimaryClip(
+                android.content.ClipData.newPlainText("terminal", text));
+            TextView label = findViewById(R.id.terminal_selection_copy_label);
+            if (label != null) {
+                label.setText("Tersalin");
+                label.postDelayed(() -> label.setText("Salin"), 1200);
+            }
+        });
+        View ask = findViewById(R.id.terminal_selection_ask);
+        if (ask != null) ask.setOnClickListener(v -> showQuickSolve());
+        View close = findViewById(R.id.quicksolve_close);
+        if (close != null) close.setOnClickListener(v -> hideQuickSolve());
+        View run = findViewById(R.id.quicksolve_run);
+        if (run != null) run.setOnClickListener(v -> {
+            // Suggested command only ever runs on this explicit tap.
+            if (mQuickSolveCommand == null || mQuickSolveCommand.trim().isEmpty()) return;
+            TerminalSession session = getCurrentSession();
+            if (session != null && session.isRunning()) {
+                byte[] bytes = (mQuickSolveCommand.trim() + "\n")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                session.write(bytes, 0, bytes.length);
+            }
+            hideQuickSolve();
+            if (mTerminalView != null) mTerminalView.requestFocus();
+        });
+        View copyFix = findViewById(R.id.quicksolve_copy);
+        if (copyFix != null) copyFix.setOnClickListener(v -> {
+            if (mQuickSolveCommand == null) return;
+            android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard != null) clipboard.setPrimaryClip(
+                android.content.ClipData.newPlainText("command", mQuickSolveCommand));
+            TextView label = findViewById(R.id.quicksolve_copy_label);
+            if (label != null) {
+                label.setText("Tersalin");
+                label.postDelayed(() -> label.setText("Salin"), 1200);
+            }
+        });
+    }
+
+    private String selectedTerminalText() {
+        if (mTerminalView == null) return null;
+        try {
+            return mTerminalView.getSelectedText();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Called by the terminal view client when text selection starts/ends. */
+    public void onTerminalCopyModeChanged(boolean selecting) {
+        View bar = findViewById(R.id.terminal_selection_bar);
+        if (bar != null) bar.setVisibility(selecting ? View.VISIBLE : View.GONE);
+    }
+
+    private void hideQuickSolve() {
+        View sheet = findViewById(R.id.terminal_quicksolve_sheet);
+        if (sheet != null) {
+            sheet.setVisibility(View.GONE);
+            com.termux.app.home.BlurFocus.setBackgroundBlurred(this, false, sheet);
+        }
+        mQuickSolveCommand = null;
+    }
+
+    /** Redact secrets before selected text leaves the device to the agent. */
+    static String redactSecrets(String text) {
+        if (text == null) return "";
+        String out = text;
+        out = out.replaceAll("(?i)(password|passwd|token|api[_-]?key|secret|authorization)(\\s*[:=]\\s*)\\S+",
+            "$1$2\u2022\u2022\u2022");
+        out = out.replaceAll("(?i)bearer\\s+[A-Za-z0-9._\\-]+", "Bearer \u2022\u2022\u2022");
+        out = out.replaceAll("ghp_[A-Za-z0-9]{20,}", "ghp_\u2022\u2022\u2022");
+        out = out.replaceAll("sk-[A-Za-z0-9]{16,}", "sk-\u2022\u2022\u2022");
+        return out;
+    }
+
+    private void showQuickSolve() {
+        String selected = selectedTerminalText();
+        if (selected == null || selected.trim().isEmpty()) {
+            // No selection (e.g. opened from elsewhere): use last screen lines.
+            TerminalSession session = getCurrentSession();
+            if (session != null && session.getEmulator() != null) {
+                String transcript = session.getEmulator().getScreen().getTranscriptText();
+                String[] lines = transcript.split("\n", -1);
+                StringBuilder tail = new StringBuilder();
+                for (int i = Math.max(0, lines.length - 12); i < lines.length; i++)
+                    tail.append(lines[i]).append('\n');
+                selected = tail.toString();
+            }
+        }
+        if (selected == null) selected = "";
+        final String contextText = redactSecrets(selected.trim());
+        if (mTerminalView != null) mTerminalView.stopTextSelectionMode();
+        hideKeyboardForDrawer();
+        String agentName = com.termux.app.home.AgentSettings.agentName(this);
+        TextView title = findViewById(R.id.quicksolve_title);
+        if (title != null) title.setText(agentName + " Quick-Solve");
+        TextView context = findViewById(R.id.quicksolve_context);
+        if (context != null) {
+            String[] lines = contextText.split("\n");
+            String last = "";
+            for (int i = lines.length - 1; i >= 0; i--) {
+                if (!lines[i].trim().isEmpty()) { last = lines[i].trim(); break; }
+            }
+            context.setText(last);
+        }
+        TextView diagnosis = findViewById(R.id.quicksolve_diagnosis);
+        TextView commandView = findViewById(R.id.quicksolve_command);
+        View run = findViewById(R.id.quicksolve_run);
+        View copyFix = findViewById(R.id.quicksolve_copy);
+        mQuickSolveCommand = null;
+        if (commandView != null) commandView.setVisibility(View.GONE);
+        if (run != null) run.setVisibility(View.GONE);
+        if (copyFix != null) copyFix.setVisibility(View.GONE);
+        View sheet = findViewById(R.id.terminal_quicksolve_sheet);
+        if (sheet != null) {
+            sheet.setVisibility(View.VISIBLE);
+            com.termux.app.home.BlurFocus.setBackgroundBlurred(this, true, sheet);
+        }
+        if (!com.termux.app.home.AgnesAi.isConfigured(this)) {
+            if (diagnosis != null) diagnosis.setText(
+                "Provider belum terhubung. Hubungkan provider di Pengaturan "
+                + agentName + " dulu, lalu Tanya lagi dari teks terpilih.");
+            return;
+        }
+        if (diagnosis != null) diagnosis.setText("Menganalisis\u2026");
+        new Thread(() -> {
+            String answer;
+            try {
+                answer = com.termux.app.home.AgnesAi.chat(this,
+                    "Kamu ahli shell Termux/Android. Balas Bahasa Indonesia. "
+                    + "Baris pertama: diagnosis singkat error berikut. "
+                    + "Baris terakhir diawali CMD: berisi tepat satu perintah "
+                    + "perbaikan yang aman, tanpa penjelasan setelahnya.",
+                    new java.util.ArrayList<>(),
+                    "Output terminal terpilih:\n" + contextText);
+            } catch (Exception e) {
+                answer = null;
+            }
+            final String result = answer;
+            runOnUiThread(() -> {
+                if (diagnosis == null) return;
+                if (result == null || result.trim().isEmpty()) {
+                    diagnosis.setText("Agent tidak menjawab. Cek provider/model di Pengaturan "
+                        + agentName + ", lalu coba lagi.");
+                    return;
+                }
+                String diag = result.trim();
+                String command = null;
+                java.util.regex.Matcher matcher = java.util.regex.Pattern
+                    .compile("(?m)^CMD:\\s*(.+)$").matcher(diag);
+                if (matcher.find()) {
+                    command = matcher.group(1).trim();
+                    diag = diag.substring(0, matcher.start()).trim();
+                }
+                diagnosis.setText(diag);
+                mQuickSolveCommand = command;
+                if (command != null && !command.isEmpty()) {
+                    if (commandView != null) {
+                        commandView.setText(command);
+                        commandView.setVisibility(View.VISIBLE);
+                    }
+                    if (run != null) run.setVisibility(View.VISIBLE);
+                    if (copyFix != null) copyFix.setVisibility(View.VISIBLE);
+                }
+            });
+        }).start();
     }
 
     /** AI command palette: describe it, Agnes writes the command. */
@@ -844,96 +988,145 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     /**
-     * Rebuild the session rail when the session set changes, and refresh labels and selection
-     * in place when only a title changed.
+     * Rebuild the glass drawer session rows from real sessions and keep
+     * the header in sync. Name kept for existing callers.
      */
     public void refreshSessionRail() {
-        if (mSessionRailList == null) return;
-
+        if (mDrawerSessionList == null)
+            mDrawerSessionList = findViewById(R.id.drawer_session_list);
+        if (mSessionCountView == null)
+            mSessionCountView = findViewById(R.id.session_count);
         TermuxService service = mTermuxService;
         if (service == null) {
-            showSessionRailMessage(getString(R.string.session_rail_starting), true);
             if (mSessionCountView != null) mSessionCountView.setText(null);
             return;
         }
-
         List<TermuxSession> sessions = service.getTermuxSessions();
         int sessionCount = sessions.size();
-
         if (mSessionCountView != null) {
-            if (sessionCount == 0) {
-                mSessionCountView.setText(getResources().getQuantityString(R.plurals.session_count, 0, com.termux.app.home.IdFormat.number(0)));
-            } else {
-                mSessionCountView.setText(getResources().getQuantityString(R.plurals.session_count, sessionCount, com.termux.app.home.IdFormat.number(sessionCount)));
-            }
+            mSessionCountView.setText(getResources().getQuantityString(
+                R.plurals.session_count, sessionCount,
+                com.termux.app.home.IdFormat.number(sessionCount)));
         }
-
-        if (sessionCount == 0) {
-            mSessionRailList.removeAllViews();
-            if (mHasSeenTermuxSession) {
-                showSessionRailMessage(getString(R.string.no_sessions), false);
-            } else {
-                showSessionRailMessage(getString(R.string.session_rail_starting), true);
-            }
-            return;
-        }
-
-        mHasSeenTermuxSession = true;
-        mSessionRailMessage.setVisibility(View.GONE);
-        mSessionRailScroll.setVisibility(View.VISIBLE);
-
-        boolean rebuild = mSessionRailList.getChildCount() != sessionCount;
-        if (!rebuild) {
-            for (int i = 0; i < sessionCount; i++) {
-                TerminalSession session = sessions.get(i).getTerminalSession();
-                if (mSessionRailList.getChildAt(i).getTag() != session) {
-                    rebuild = true;
-                    break;
-                }
-            }
-        }
-
-        if (rebuild) {
-            mSessionRailList.removeAllViews();
-            for (int i = 0; i < sessionCount; i++) {
-                TerminalSession session = sessions.get(i).getTerminalSession();
-                TextView chip = (TextView) getLayoutInflater().inflate(R.layout.item_session_chip, mSessionRailList, false);
-                chip.setTag(session);
-                chip.setOnClickListener(v -> {
-                    if (mTermuxTerminalSessionActivityClient != null)
-                        mTermuxTerminalSessionActivityClient.setCurrentSession(session);
-                });
-                chip.setOnLongClickListener(v -> {
-                    if (mTermuxTerminalSessionActivityClient != null) {
-                        mTermuxTerminalSessionActivityClient.renameSession(session);
-                        return true;
-                    }
-                    return false;
-                });
-                mSessionRailList.addView(chip);
-            }
-        }
-
+        View empty = findViewById(R.id.terminal_sessions_list_empty);
+        if (empty != null)
+            empty.setVisibility(sessionCount == 0 ? View.VISIBLE : View.GONE);
+        if (sessionCount > 0) mHasSeenTermuxSession = true;
+        if (mDrawerSessionList == null) return;
+        mDrawerSessionList.removeAllViews();
+        TerminalSession current = getCurrentSession();
+        float density = getResources().getDisplayMetrics().density;
         for (int i = 0; i < sessionCount; i++) {
-            TerminalSession session = sessions.get(i).getTerminalSession();
-            View child = mSessionRailList.getChildAt(i);
-            if (child instanceof TextView) {
-                String label = getSessionChipLabel(session, i);
-                TextView chip = (TextView) child;
-                chip.setText(label);
-                chip.setContentDescription(getString(R.string.session_chip_description, label, i + 1));
-            }
-        }
+            final int index = i;
+            TermuxSession termuxSession = sessions.get(i);
+            TerminalSession session = termuxSession.getTerminalSession();
+            boolean active = session == current;
 
-        refreshSessionRailSelection();
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, (int) (10 * density), 0, (int) (10 * density));
+            if (i > 0) {
+                View divider = new View(this);
+                divider.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, (int) density)));
+                divider.setBackgroundColor(0x66353434);
+                mDrawerSessionList.addView(divider);
+            }
+
+            View dot = new View(this);
+            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(
+                (int) (8 * density), (int) (8 * density));
+            dot.setLayoutParams(dotParams);
+            dot.setBackgroundResource(R.drawable.bg_kaimux_status_dot);
+            dot.setAlpha(active ? 1f : 0.25f);
+            row.addView(dot);
+
+            LinearLayout texts = new LinearLayout(this);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            textParams.setMarginStart((int) (12 * density));
+            texts.setLayoutParams(textParams);
+
+            TextView name = new TextView(this);
+            name.setText(getSessionChipLabel(session, i));
+            name.setTextColor(active ? 0xFFFFFFFF : 0xFFF4F0EF);
+            name.setTextSize(13);
+            name.setTypeface(android.graphics.Typeface.MONOSPACE);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(name);
+
+            TextView sub = new TextView(this);
+            sub.setText(sessionSubLabel(termuxSession, session));
+            sub.setTextColor(0xFFC4C7C7);
+            sub.setTextSize(11);
+            sub.setTypeface(android.graphics.Typeface.MONOSPACE);
+            sub.setSingleLine(true);
+            sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(sub);
+            row.addView(texts);
+
+            android.widget.ImageButton close = new android.widget.ImageButton(this);
+            LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(
+                (int) (32 * density), (int) (32 * density));
+            close.setLayoutParams(closeParams);
+            close.setBackgroundResource(R.drawable.bg_session_chip_normal);
+            close.setImageResource(R.drawable.ic_kaimux_close);
+            close.setColorFilter(0xFFC4C7C7);
+            close.setPadding((int) (8 * density), (int) (8 * density),
+                (int) (8 * density), (int) (8 * density));
+            close.setContentDescription("Tutup sesi " + (index + 1));
+            close.setOnClickListener(v -> {
+                // Handles last-session finish + switching to a neighbour.
+                if (mTermuxTerminalSessionActivityClient != null)
+                    mTermuxTerminalSessionActivityClient.removeFinishedSession(session);
+                refreshSessionRail();
+            });
+            row.addView(close);
+
+            row.setOnClickListener(v -> {
+                if (mTermuxTerminalSessionActivityClient != null)
+                    mTermuxTerminalSessionActivityClient.setCurrentSession(session);
+                getDrawer().closeDrawers();
+                refreshSessionRail();
+            });
+            row.setOnLongClickListener(v -> {
+                if (mTermuxTerminalSessionActivityClient != null) {
+                    mTermuxTerminalSessionActivityClient.renameSession(session);
+                    return true;
+                }
+                return false;
+            });
+            mDrawerSessionList.addView(row);
+        }
+        updateTerminalHeader(current);
     }
 
-    private void showSessionRailMessage(String message, boolean loading) {
-        if (mSessionRailMessage == null) return;
-        mSessionRailScroll.setVisibility(View.GONE);
-        mSessionRailMessage.setVisibility(View.VISIBLE);
-        mSessionRailStatus.setText(message);
-        mSessionRailProgress.setVisibility(loading ? View.VISIBLE : View.GONE);
+    /** Real cwd/host + PID for a drawer row, never dummy. */
+    private String sessionSubLabel(TermuxSession termuxSession, TerminalSession session) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            String cwd = termuxSession.getExecutionCommand().workingDirectory;
+            if (cwd != null && !cwd.trim().isEmpty()) {
+                String home = com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR_PATH;
+                if (cwd.equals(home)) sb.append("~");
+                else if (cwd.startsWith(home + "/")) sb.append("~" + cwd.substring(home.length()));
+                else if (cwd.contains("/files/home"))
+                    sb.append("~" + cwd.substring(cwd.indexOf("/files/home") + 11));
+                else sb.append(cwd);
+            }
+        } catch (Exception ignored) { }
+        if (session != null && session.getPid() > 0) {
+            if (sb.length() > 0) sb.append(" \u00b7 ");
+            sb.append("PID ").append(session.getPid());
+        }
+        if (session != null && !session.isRunning()) {
+            if (sb.length() > 0) sb.append(" \u00b7 ");
+            sb.append("berhenti");
+        }
+        return sb.toString();
     }
 
     private String getSessionChipLabel(TerminalSession session, int index) {
@@ -944,29 +1137,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         return (index + 1) + " \u00b7 " + label;
     }
 
-    /** Update selected-state styling without rebuilding the rail. */
+    /** Selection changed: drawer rows + header follow the active session. */
     public void refreshSessionRailSelection() {
-        if (mSessionRailList == null) return;
-
-        TerminalSession currentSession = getCurrentSession();
-        View activeChip = null;
-        for (int i = 0; i < mSessionRailList.getChildCount(); i++) {
-            View chip = mSessionRailList.getChildAt(i);
-            boolean selected = currentSession != null && chip.getTag() == currentSession;
-            chip.setActivated(selected);
-            if (selected) activeChip = chip;
-        }
-
-        updateTerminalHeader(currentSession);
-        if (activeChip != null && mSessionRailScroll.getVisibility() == View.VISIBLE) {
-            final View target = activeChip;
-            mSessionRailScroll.post(() -> {
-                int scrollX = target.getLeft() - (mSessionRailScroll.getWidth() - target.getWidth()) / 2;
-                mSessionRailScroll.smoothScrollTo(Math.max(scrollX, 0), 0);
-            });
-        }
+        refreshSessionRail();
     }
-
 
 
 
@@ -1027,7 +1201,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 }
             }
         }
-        title.setText(index >= 0 ? "Terminal " + (index + 1) : "Terminal");
+        String sessionName = current != null ? current.mSessionName : null;
+        title.setText(sessionName != null && !sessionName.trim().isEmpty()
+            ? sessionName.trim()
+            : (index >= 0 ? "Terminal " + (index + 1) : "Terminal"));
         StringBuilder sb = new StringBuilder();
         if (shell != null && !shell.trim().isEmpty()) sb.append(shell.trim());
         else if (current != null && !TextUtils.isEmpty(current.mSessionName))
@@ -1056,6 +1233,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         });
         findViewById(R.id.term_nav_terminal).setOnClickListener(v -> {
             sheet.setVisibility(View.GONE);
+            com.termux.app.home.BlurFocus.setBackgroundBlurred(this, false, sheet);
             if (mTerminalView != null) mTerminalView.requestFocus();
         });
         findViewById(R.id.term_nav_home).setOnClickListener(v ->
@@ -1090,9 +1268,15 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     @SuppressLint("RtlHardcoded")
     @Override
     public void onBackPressed() {
+        View quickSolve = findViewById(R.id.terminal_quicksolve_sheet);
+        if (quickSolve != null && quickSolve.getVisibility() == View.VISIBLE) {
+            hideQuickSolve();
+            return;
+        }
         View moreSheet = findViewById(R.id.terminal_more_sheet);
         if (moreSheet != null && moreSheet.getVisibility() == View.VISIBLE) {
             moreSheet.setVisibility(View.GONE);
+            com.termux.app.home.BlurFocus.setBackgroundBlurred(this, false, moreSheet);
             return;
         }
         if (getDrawer().isDrawerOpen(Gravity.LEFT)) {

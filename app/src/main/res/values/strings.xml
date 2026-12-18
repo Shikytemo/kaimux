@@ -400,7 +400,7 @@
     <string name="kaimux_github_copied">Disalin</string>
     <string name="kaimux_github_avatar">Avatar GitHub</string>
     <string name="kaimux_github_meta">%1$s · diperbarui %2$s</string>
-    <string name="kaimux_github_stars">★ %1$s</string>
+    <string name="kaimux_github_stars">Bintang %1$s</string>
     <string name="kaimux_github_repo_actions">%1$s</string>
     <string name="kaimux_github_connected_toast">Terhubung sebagai @%1$s</string>
     <string name="kaimux_github_disconnected">Terputus</string>

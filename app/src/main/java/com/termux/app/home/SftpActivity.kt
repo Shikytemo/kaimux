@@ -861,7 +861,7 @@ class SftpActivity : AppCompatActivity() {
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth())
                     Text(
-                        if (existing.hasKey()) "Key file: tersimpan privat ✓"
+                        if (existing.hasKey()) "Key file: tersimpan privat"
                         else "Pilih key file (opsional)",
                         color = Color.White, fontSize = 14.sp,
                         modifier = Modifier.clickable(role = Role.Button) {

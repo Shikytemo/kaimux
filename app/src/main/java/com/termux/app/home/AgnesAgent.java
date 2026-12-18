@@ -98,6 +98,10 @@ public final class AgnesAgent {
             + "dengan konteks sendiri\n"
             + "- spawn_subagents {tasks:[...]} sampai 3 sub-agent paralel untuk "
             + "tugas yang tidak saling tergantung\n"
+            + "- run_parallel {tasks:[{name,command}], timeout_seconds} jalankan "
+            + "beberapa perintah shell BERSAMAAN, tiap tugas di sesi terminalnya "
+            + "sendiri (maks 4 sekaligus). Pakai ini kalau tugas bisa dipecah jadi "
+            + "perintah independen, jangan jalankan berurutan satu-satu\n"
             + "- todo_write {items:[{text,status}]} / todo_list {} rencana kerja, "
             + "update status pending/doing/done\n"
             + "- edit_file {path, old_text, new_text, replace_all} edit presisi "
@@ -344,7 +348,11 @@ public final class AgnesAgent {
         final StreamListener sl = listener instanceof StreamListener ? (StreamListener) listener : null;
 
         final String targetChatId = depth == 0 ? AgentMemory.activeChatId(context) : null;
-        if (depth == 0) cancelRequested = false;
+        if (depth == 0) {
+            cancelRequested = false;
+            AgentTools.progressListener = listener == null ? null
+                : text -> listener.onStep(text);
+        }
         String finalAnswer = null;
         String lastCall = "";
         int repeatCount = 0;
@@ -406,7 +414,7 @@ public final class AgnesAgent {
                     + "tanpa kemajuan. Coba beri arahan lain.";
                 break;
             }
-            if (listener != null) listener.onStep("⚙ " + tool + " " + summarizeArgs(args));
+            if (listener != null) listener.onStep(tool + " " + summarizeArgs(args));
             String observation;
             if (planMode && depth == 0 && !READ_ONLY.contains(tool)) {
                 observation = "error: mode plan, tool " + tool
@@ -473,7 +481,7 @@ public final class AgnesAgent {
             old.append(turn.role).append(": ").append(turn.text).append("\n\n");
         }
         try {
-            if (listener != null) listener.onStep("⚙ compact context…");
+            if (listener != null) listener.onStep("compact context…");
             JSONArray messages = new JSONArray();
             messages.put(message("system",
                 "Ringkas percakapan berikut jadi catatan padat Bahasa Indonesia: "

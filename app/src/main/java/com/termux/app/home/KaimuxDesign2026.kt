@@ -175,7 +175,7 @@ object Kaimux2026 {
             drawRect(Bg)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(primaryGlow.copy(alpha = 0.34f), Color.Transparent),
+                    colors = listOf(primaryGlow.copy(alpha = 0.16f), Color.Transparent),
                     center = Offset(size.width * 0.85f, size.height * 0.08f),
                     radius = size.width * 0.85f
                 ),
@@ -184,7 +184,7 @@ object Kaimux2026 {
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(secondaryGlow.copy(alpha = 0.24f), Color.Transparent),
+                    colors = listOf(secondaryGlow.copy(alpha = 0.10f), Color.Transparent),
                     center = Offset(size.width * 0.15f, size.height * 0.72f),
                     radius = size.width * 0.75f
                 ),
@@ -262,11 +262,17 @@ fun Modifier.springPress(): Modifier = composed {
     }
 }
 
+/** Frameless soft fill (Stitch Agent): surface tint only, no border,
+ *  no specular rim, no shadow — pills/composer sit flat on the backdrop. */
+fun Modifier.softSurface(shape: Shape = RoundedCornerShape(999.dp)): Modifier = this
+    .clip(shape)
+    .background(Color.White.copy(alpha = 0.07f), shape)
+
 /** Background blur-focus: content blurs while a sheet/dialog is open. */
 @Composable
 fun Modifier.blurFocusBackground(active: Boolean): Modifier {
     val radius by animateDpAsState(
-        targetValue = if (active) 14.dp else 0.dp,
+        targetValue = if (active) 10.dp else 0.dp,
         animationSpec = tween(220), label = "blurFocusBackground"
     )
     return if (radius > 0.dp) this.blur(radius) else this

@@ -75,6 +75,43 @@ public final class AgentSettings {
         return v >= 1000 ? v : DEFAULT_CONTEXT_LIMIT;
     }
 
+    /**
+     * Known context window of the active model, 0 when unknown.
+     * The header percentage must follow the model Kaii actually picked
+     * (e.g. a deepseek-* profile), not the compaction budget below;
+     * unknown models show used tokens only, never a fake percent.
+     */
+    public static int modelContextLimit(String model) {
+        if (model == null) return 0;
+        String m = model.toLowerCase(java.util.Locale.US);
+        // Bansos free models: exact context windows from the public
+        // https://maikaverse.cv/v1/models list (checked 2026-12-18).
+        if (m.equals("brna/deepseek-4.1-flash-1m")) return 1048576;
+        if (m.equals("brna/deepseek-v4.1-flash")) return 1048576;
+        if (m.equals("brna/gpt-oss-120b")) return 128000;
+        if (m.equals("brna/qwen-3.8-27b")) return 128000;
+        if (m.equals("brna/subq-savant-1.4")) return 4000000;
+        if (m.equals("tknr/z-ai/glm-5.3-flash-free")) return 1000000;
+        if (m.equals("tknr/deepseek/deepseek-v4.1-flash-1214-free")) return 1000000;
+        if (m.equals("tknr/deepseek/deepseek-v4.1-flash-1017-free")) return 1000000;
+        if (m.equals("nd/qwen/qwen4-35b-a3b")) return 1048576;
+        if (m.endsWith("-1m")) return 1000000;
+        if (m.contains("deepseek")) return 128000;
+        if (m.contains("claude")) return 200000;
+        if (m.contains("gemini")) return 1048576;
+        if (m.contains("gpt-5")) return 400000;
+        if (m.contains("gpt-4") || m.contains("gpt-4o")) return 128000;
+        if (m.contains("o1") || m.contains("o3") || m.contains("o4")) return 200000;
+        if (m.contains("llama")) return 128000;
+        if (m.contains("qwen")) return 131072;
+        if (m.contains("kimi") || m.contains("moonshot")) return 131072;
+        if (m.contains("glm")) return 128000;
+        if (m.contains("mistral") || m.contains("mixtral")) return 128000;
+        if (m.contains("grok")) return 131072;
+        if (m.contains("command")) return 128000;
+        return 0;
+    }
+
     public static void setContextLimit(Context context, int limit) {
         prefs(context).edit().putInt(KEY_CONTEXT_LIMIT, limit).apply();
     }

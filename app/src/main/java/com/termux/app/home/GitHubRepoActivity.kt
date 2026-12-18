@@ -320,7 +320,7 @@ class GitHubRepoActivity : AppCompatActivity() {
                                 buildString {
                                     append(if (mIsPrivate) "Private" else "Public")
                                     if (mLanguage.isNotEmpty()) append(" · $mLanguage")
-                                    append(" · ★ $mStarsCount · ⑂ $mForksCount")
+                                    append(" · Bintang $mStarsCount · Fork $mForksCount")
                                 },
                                 color = textDim, fontSize = 11.sp, maxLines = 1
                             )
@@ -356,8 +356,8 @@ class GitHubRepoActivity : AppCompatActivity() {
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Pill("⎇ $mBranch ▾", surfaceHigh, accent) { mShowBranches = true }
-                        Pill("⬇ Clone ke Termux", accent, bg) { cloneToTerminal() }
-                        Pill("✦ Tanya Agent", surfaceHigh, textMain) {
+                        Pill("Clone ke Termux", accent, bg) { cloneToTerminal() }
+                        Pill("Tanya Agent", surfaceHigh, textMain) {
                             val i = Intent(this@GitHubRepoActivity, AiActivity::class.java)
                             i.action = Intent.ACTION_SEND
                             i.putExtra(Intent.EXTRA_TEXT, "Analisa repo GitHub $mFullName (branch $mBranch)")
@@ -460,7 +460,7 @@ class GitHubRepoActivity : AppCompatActivity() {
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (isDir) "📁" else "📄", fontSize = 14.sp)
+                    Icon(painterResource(if (isDir) R.drawable.ic_kaimux_folder else R.drawable.ic_kaimux_file), contentDescription = null, tint = textDim, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(name, color = textMain, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     if (!isDir) {
@@ -669,7 +669,7 @@ class GitHubRepoActivity : AppCompatActivity() {
                             val aName = asset.optString("name")
                             val dl = asset.optString("browser_download_url")
                             Text(
-                                "⬇ $aName (${IdFormat.bytes(asset.optLong("size", 0))})",
+                                "Unduh $aName (${IdFormat.bytes(asset.optLong("size", 0))})",
                                 color = accent, fontSize = 12.sp,
                                 modifier = Modifier.padding(vertical = 3.dp).clickable {
                                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(dl))) }

@@ -143,6 +143,28 @@ public final class AiProviderStore {
         agnes.model = AgnesAi.DEFAULT_MODEL;
         list.add(agnes);
 
+        // Bansos (Kaii 2026-12-18): OpenAI-compatible gateway from a
+        // friend. No key is bundled; Kaii enters his own in the app.
+        AiProfile bansos = new AiProfile();
+        bansos.id = "preset-bansos";
+        bansos.name = "Bansos";
+        bansos.assistantName = "Bansos";
+        bansos.protocol = AiProfile.PROTO_OPENAI;
+        bansos.baseUrl = "https://maikaverse.cv/v1";
+        bansos.model = "deepseek-v4-1-flash-1214-uncensored";
+        bansos.models = new java.util.ArrayList<>(java.util.Arrays.asList(
+            "deepseek-v4-1-flash-1214-uncensored",
+            "brna/deepseek-4.1-flash-1m",
+            "brna/deepseek-v4.1-flash",
+            "brna/gpt-oss-120b",
+            "brna/qwen-3.8-27b",
+            "brna/subq-savant-1.4",
+            "tknr/z-ai/glm-5.3-flash-free",
+            "tknr/deepseek/deepseek-v4.1-flash-1214-free",
+            "tknr/deepseek/deepseek-v4.1-flash-1017-free",
+            "nd/qwen/qwen4-35b-a3b"));
+        list.add(bansos);
+
         AiProfile openai = new AiProfile();
         openai.id = "preset-openai";
         openai.name = "OpenAI GPT";

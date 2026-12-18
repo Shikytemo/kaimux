@@ -66,7 +66,8 @@ class LogActivity : AppCompatActivity() {
     }
 
     private data class LogLine(
-        val level: String, val service: String, val time: String, val message: String
+        val level: String, val service: String, val time: String, val message: String,
+        val count: Int = 1
     )
 
     private val mExecutor = Executors.newCachedThreadPool()
@@ -155,7 +156,21 @@ class LogActivity : AppCompatActivity() {
         if (line.isBlank()) return
         val parsed = parse(line)
         mMain.post {
-            if (mLive) mLines = (mLines + parsed).takeLast(500)
+            if (!mLive) return@post
+            val idx = mLines.indexOfLast {
+                it.level == parsed.level && it.service == parsed.service &&
+                    it.message == parsed.message
+            }
+            mLines = if (idx >= 0) {
+                // Repeated identical line (e.g. OpenGLRenderer swap-behavior
+                // spam from blur/render): fold into one row with a xN count
+                // and the latest time instead of flooding the list.
+                val merged = mLines[idx].copy(
+                    time = parsed.time, count = mLines[idx].count + 1)
+                (mLines.toMutableList().also { it[idx] = merged }).takeLast(500)
+            } else {
+                (mLines + parsed).takeLast(500)
+            }
         }
     }
 
@@ -219,16 +234,18 @@ class LogActivity : AppCompatActivity() {
                         .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "$mSource · " + if (mLive) "LIVE STREAM" else "DIJEDA",
-                                color = textDim, fontSize = 12.sp,
-                                fontFamily = Kaimux2026.Mono)
-                            Text("Log Sistem", color = textMain, fontSize = 32.sp,
-                                lineHeight = 36.sp, fontFamily = Kaimux2026.Sans,
-                                fontWeight = FontWeight.Bold)
-                        }
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            "$mSource · " + if (mLive) "LIVE STREAM" else "DIJEDA",
+                            color = textDim, fontSize = 12.sp,
+                            fontFamily = Kaimux2026.Mono, maxLines = 1)
+                        Text("Log Sistem", color = textMain, fontSize = 32.sp,
+                            lineHeight = 36.sp, fontFamily = Kaimux2026.Sans,
+                            fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    Row(Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
                         Row(
                             Modifier.clip(RoundedCornerShape(999.dp))
                                 .glassSurface(RoundedCornerShape(999.dp), cornerRadius = 999.dp)
@@ -366,7 +383,9 @@ class LogActivity : AppCompatActivity() {
                             line.service.contains(mSearch, true)
                         levelOk && searchOk
                     }
-                    Text("${shown.size} baris", color = textDim, fontSize = 12.sp,
+                    Text("${shown.size} baris" + if (shown.any { it.count > 1 })
+                            " · baris berulang digabung ×N" else "",
+                        color = textDim, fontSize = 12.sp,
                         fontFamily = Kaimux2026.Mono)
 
                     if (shown.isEmpty()) {
@@ -414,7 +433,9 @@ class LogActivity : AppCompatActivity() {
                                                 else "",
                                             color = textDim, fontSize = 12.sp,
                                             fontFamily = Kaimux2026.Mono, maxLines = 1)
-                                        Text(line.message, color = textMain, fontSize = 13.sp,
+                                        Text(line.message +
+                                                if (line.count > 1) "  ×${line.count}" else "",
+                                            color = textMain, fontSize = 13.sp,
                                             fontFamily = Kaimux2026.Mono, maxLines = 2,
                                             overflow = TextOverflow.Ellipsis)
                                     }
