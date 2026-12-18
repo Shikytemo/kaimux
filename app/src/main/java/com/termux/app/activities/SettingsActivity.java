@@ -115,10 +115,15 @@ public class SettingsActivity extends AppCompatActivity {
         findViewById(R.id.set_foto).setOnClickListener(v ->
             com.termux.app.home.KaimuxDialogs.builder(this)
                 .setTitle("Foto Home")
-                .setItems(new CharSequence[]{"Pilih foto", "Atur posisi & ukuran", "Reset foto"}, (d, w) -> {
+                .setItems(new CharSequence[]{"Setup nama & foto", "Pilih foto", "Atur posisi & ukuran", "Reset foto"}, (d, w) -> {
                     if (w == 0) {
-                        fotoPicker.launch(new String[]{"image/*"});
+                        android.content.Intent setup = new android.content.Intent(this,
+                            com.termux.app.home.OnboardingActivity.class);
+                        setup.putExtra(com.termux.app.home.OnboardingActivity.EXTRA_REENTRY, true);
+                        startActivity(setup);
                     } else if (w == 1) {
+                        fotoPicker.launch(new String[]{"image/*"});
+                    } else if (w == 2) {
                         showFotoPositionDialog();
                     } else {
                         getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()

@@ -90,6 +90,46 @@ public final class GitHubClient {
             token, null, callback);
     }
 
+    /** Profil publik tanpa token (read-only). */
+    public static void getPublicUser(String login, Callback callback) {
+        request("GET", API + "/users/" + urlEncode(login), null, null, callback);
+    }
+
+    /** Repo publik milik user, tanpa token (read-only). */
+    public static void getPublicRepos(String login, Callback callback) {
+        request("GET", API + "/users/" + urlEncode(login)
+            + "/repos?per_page=100&sort=updated&type=owner", null, null, callback);
+    }
+
+    /** Search issues/PR, mis. "author:login type:pr is:open". */
+    public static void searchIssues(String token, String query, Callback callback) {
+        request("GET", API + "/search/issues?per_page=50&sort=updated&q="
+            + urlEncode(query), token, null, callback);
+    }
+
+    /** Event publik user (maks ~90 hari), untuk kontribusi fallback. */
+    public static void getUserEvents(String token, String login, Callback callback) {
+        request("GET", API + "/users/" + urlEncode(login)
+            + "/events/public?per_page=100", token, null, callback);
+    }
+
+    /** Kalender kontribusi asli lewat GraphQL (butuh token). */
+    public static void getContributions(String token, String login, Callback callback) {
+        try {
+            String query = "query($login:String!){user(login:$login){"
+                + "contributionsCollection{contributionCalendar{totalContributions "
+                + "weeks{contributionDays{contributionCount date weekday}}}}}}";
+            JSONObject variables = new JSONObject();
+            variables.put("login", login);
+            JSONObject body = new JSONObject();
+            body.put("query", query);
+            body.put("variables", variables);
+            request("POST", API + "/graphql", token, body.toString(), callback);
+        } catch (Exception e) {
+            MAIN.post(() -> callback.onError(e.getMessage()));
+        }
+    }
+
     public static void getStarredRepos(String token, Callback callback) {
         request("GET", API + "/user/starred?per_page=100", token, null, callback);
     }

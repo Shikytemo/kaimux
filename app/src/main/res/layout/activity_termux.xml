@@ -57,18 +57,6 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-
-            <ImageButton
-                android:id="@+id/session_rail_menu_button"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_session_chip_normal"
-                android:contentDescription="@string/action_open_session_list"
-                android:padding="8dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_menu"
-                app:tint="?attr/colorOnSurface" />
-
             <LinearLayout
                 android:id="@+id/session_rail_message"
                 android:layout_width="0dp"
@@ -119,17 +107,6 @@
                     android:paddingEnd="4dp" />
             </HorizontalScrollView>
 
-            <ImageButton
-                android:id="@+id/session_rail_ai_button"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_session_chip_normal"
-                android:contentDescription="@string/kaimux_ai_palette"
-                android:padding="8dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_kaimux_sparkles"
-                app:tint="#F4F0EF" />
-
 
             <ImageButton
                 android:id="@+id/session_rail_new_button"
@@ -149,9 +126,9 @@
             android:id="@+id/drawer_layout"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_marginTop="16dp"
-            android:layout_marginBottom="16dp"
-            android:background="@drawable/bg_kaimux_glass_card"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="0dp"
+            android:background="@android:color/transparent"
             android:layout_above="@+id/terminal_bottom_stack"
             android:layout_below="@id/terminal_top_bar">
 
@@ -162,7 +139,7 @@
                 android:defaultFocusHighlightEnabled="false"
                 android:focusableInTouchMode="true"
                 android:background="@android:color/transparent"
-                android:layout_margin="16dp"
+                android:layout_margin="0dp"
                 android:scrollbarThumbVertical="@drawable/terminal_scroll_shape"
                 android:scrollbars="vertical"
                 tools:ignore="UnusedAttribute" />
@@ -342,47 +319,79 @@
             android:background="@android:color/transparent"
             android:orientation="vertical">
 
-            <LinearLayout
-                android:id="@+id/terminal_toolbar_tabs"
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:padding="4dp">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/terminal_toolbar_keys_tab"
-                    style="@style/Widget.Termux.Button.Tab"
-                    android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:text="@string/terminal_toolbar_tab_keys" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/terminal_toolbar_type_tab"
-                    style="@style/Widget.Termux.Button.Tab"
-                    android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:text="@string/terminal_toolbar_tab_type" />
-
-                <View
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-            </LinearLayout>
-
             <View
-                android:id="@+id/terminal_toolbar_divider"
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:layout_marginStart="12dp" android:layout_marginEnd="12dp"
-                android:background="@color/termux_glass_border" />
+                android:background="#353434" />
 
-            <androidx.viewpager.widget.ViewPager
-                android:id="@+id/terminal_toolbar_view_pager"
+            <LinearLayout
+                android:id="@+id/terminal_prompt_row"
                 android:layout_width="match_parent"
-                android:layout_height="37.5dp"
-                android:background="@android:color/transparent"
-                android:visibility="gone" />
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="12dp">
+
+                <TextView
+                    android:id="@+id/terminal_prompt_sign"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="Tahan untuk palet perintah Agnes"
+                    android:fontFamily="@font/kaimux_mono"
+                    android:paddingEnd="8dp"
+                    android:text="$"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp" />
+
+                <EditText
+                    android:id="@+id/terminal_toolbar_text_input"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:fontFamily="@font/kaimux_mono"
+                    android:hint="ketik perintah..."
+                    android:imeOptions="actionSend|flagNoFullscreen"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingStart="0dp"
+                    android:paddingTop="0dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="0dp"
+                    android:textColor="#F4F0EF"
+                    android:textColorHint="#8E9192"
+                    android:textCursorDrawable="@null"
+                    android:textSize="13sp" />
+
+                <ImageButton
+                    android:id="@+id/terminal_toolbar_send_button"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="@drawable/bg_session_chip_active"
+                    android:contentDescription="Jalankan perintah"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_kaimux_return"
+                    app:tint="#141313" />
+            </LinearLayout>
+
+            <HorizontalScrollView
+                android:id="@+id/terminal_extra_keys_scroll"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginTop="12dp"
+                android:clipToPadding="false"
+                android:fillViewport="false"
+                android:scrollbars="none">
+
+                <com.termux.shared.termux.extrakeys.ExtraKeysView
+                    android:id="@+id/terminal_toolbar_extra_keys"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
         </LinearLayout>
 
         <LinearLayout

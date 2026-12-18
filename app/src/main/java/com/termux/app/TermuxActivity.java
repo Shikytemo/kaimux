@@ -51,7 +51,6 @@ import com.termux.app.activities.SettingsActivity;
 import com.termux.shared.termux.crash.TermuxCrashUtils;
 import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences;
 import com.termux.app.terminal.TermuxSessionsListViewController;
-import com.termux.app.terminal.io.TerminalToolbarViewPager;
 import com.termux.app.terminal.TermuxTerminalViewClient;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
@@ -73,7 +72,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.drawerlayout.widget.DrawerLayout;
-import androidx.viewpager.widget.ViewPager;
 
 import java.util.Arrays;
 import java.util.List;
@@ -273,7 +271,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         setSessionRailView();
 
-        setToolbarTabs();
 
         setSettingsButtonView();
 
@@ -567,65 +564,101 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         mTermuxTerminalExtraKeys = new TermuxTerminalExtraKeys(this, mTerminalView,
             mTermuxTerminalViewClient, mTermuxTerminalSessionActivityClient);
 
-        final ViewPager terminalToolbarViewPager = getTerminalToolbarViewPager();
         View toolbarContainer = findViewById(R.id.terminal_toolbar_container);
         if (toolbarContainer != null) {
             toolbarContainer.setVisibility(mPreferences.shouldShowTerminalToolbar() ? View.VISIBLE : View.GONE);
         }
-        if (mPreferences.shouldShowTerminalToolbar()) terminalToolbarViewPager.setVisibility(View.VISIBLE);
 
-        ViewGroup.LayoutParams layoutParams = terminalToolbarViewPager.getLayoutParams();
-        mTerminalToolbarDefaultHeight = layoutParams.height;
-        mTerminalToolbarTextInputHeight = 56 * getResources().getDisplayMetrics().density;
+        mTerminalToolbarDefaultHeight = 38 * getResources().getDisplayMetrics().density;
 
-        setTerminalToolbarHeight();
+        // Extra keys: design strip first (ESC TAB CTRL / - |), the rest of the
+        // old keys continue to the right and are reached by swiping the strip.
+        ExtraKeysView extraKeysView = findViewById(R.id.terminal_toolbar_extra_keys);
+        if (extraKeysView != null) {
+            extraKeysView.setExtraKeysViewClient(mTermuxTerminalExtraKeys);
+            extraKeysView.setButtonTextAllCaps(mProperties.shouldExtraKeysTextBeAllCaps());
+            setExtraKeysView(extraKeysView);
+            extraKeysView.reload(mTermuxTerminalExtraKeys.getExtraKeysInfo(),
+                mTerminalToolbarDefaultHeight);
+            sizeExtraKeysStrip(extraKeysView);
+            if (mProperties.isUsingFullScreen() && mProperties.isUsingFullScreenWorkAround()) {
+                com.termux.app.terminal.io.FullScreenWorkAround.apply(this);
+            }
+        }
 
-        String savedTextInput = null;
-        if (savedInstanceState != null)
-            savedTextInput = savedInstanceState.getString(ARG_TERMINAL_TOOLBAR_TEXT_INPUT);
+        // Prompt row: type a command, Enter / send button runs it in the
+        // active session. Tapping the buffer still gives direct input.
+        final EditText promptInput = findViewById(R.id.terminal_toolbar_text_input);
+        if (promptInput != null) {
+            if (savedInstanceState != null) {
+                String savedTextInput = savedInstanceState.getString(ARG_TERMINAL_TOOLBAR_TEXT_INPUT);
+                if (savedTextInput != null) promptInput.setText(savedTextInput);
+            }
+            promptInput.setOnEditorActionListener((v, actionId, event) -> {
+                sendPromptCommand(promptInput);
+                return true;
+            });
+        }
+        View sendButton = findViewById(R.id.terminal_toolbar_send_button);
+        if (sendButton != null && promptInput != null) {
+            sendButton.setOnClickListener(v -> sendPromptCommand(promptInput));
+        }
+        View promptSign = findViewById(R.id.terminal_prompt_sign);
+        if (promptSign != null) {
+            // The AI command palette used to be a rail button; the design
+            // rail has no room for it, so it lives on long-press of "$".
+            promptSign.setOnLongClickListener(v -> {
+                showAiCommandPalette();
+                return true;
+            });
+        }
+    }
 
-        terminalToolbarViewPager.setAdapter(new TerminalToolbarViewPager.PageAdapter(this, savedTextInput));
-        terminalToolbarViewPager.addOnPageChangeListener(new TerminalToolbarViewPager.OnPageChangeListener(this, terminalToolbarViewPager));
+    /** Send the prompt row text as a command to the active session. */
+    private void sendPromptCommand(EditText promptInput) {
+        TerminalSession session = getCurrentSession();
+        if (session == null) return;
+        if (session.isRunning()) {
+            String command = promptInput.getText().toString();
+            session.write(command + "\r");
+        } else {
+            mTermuxTerminalSessionActivityClient.removeFinishedSession(session);
+        }
+        promptInput.setText("");
+    }
+
+    /**
+     * Size the extra-keys strip so the first six keys (the design row)
+     * exactly fill the visible width and the remaining keys scroll.
+     * Custom multi-row matrices keep the full width per row.
+     */
+    private void sizeExtraKeysStrip(ExtraKeysView extraKeysView) {
+        View scroll = findViewById(R.id.terminal_extra_keys_scroll);
+        if (scroll == null || mTermuxTerminalExtraKeys.getExtraKeysInfo() == null) return;
+        com.termux.shared.termux.extrakeys.ExtraKeyButton[][] matrix = mTermuxTerminalExtraKeys.getExtraKeysInfo().getMatrix();
+        if (matrix == null || matrix.length != 1 || matrix[0].length <= 6) return;
+        final int keyCount = matrix[0].length;
+        // Root padding is 20dp on each side; the first six keys fill it.
+        float density = getResources().getDisplayMetrics().density;
+        int visibleWidth = getResources().getDisplayMetrics().widthPixels - Math.round(40 * density);
+        ViewGroup.LayoutParams params = extraKeysView.getLayoutParams();
+        params.width = Math.round(visibleWidth * keyCount / 6f);
+        extraKeysView.setMinimumWidth(params.width);
+        extraKeysView.setLayoutParams(params);
     }
 
     private void setTerminalToolbarHeight() {
-        final ViewPager terminalToolbarViewPager = getTerminalToolbarViewPager();
-        if (terminalToolbarViewPager == null) return;
-
-        setTerminalToolbarHeight(terminalToolbarViewPager.getCurrentItem());
-    }
-
-    private void setTerminalToolbarHeight(int pagePosition) {
-        final ViewPager terminalToolbarViewPager = getTerminalToolbarViewPager();
-        if (terminalToolbarViewPager == null) return;
-
-        ViewGroup.LayoutParams layoutParams = terminalToolbarViewPager.getLayoutParams();
-        if (pagePosition == 1) {
-            layoutParams.height = Math.round(mTerminalToolbarTextInputHeight);
-        } else {
-            layoutParams.height = Math.round(mTerminalToolbarDefaultHeight *
-                (mTermuxTerminalExtraKeys.getExtraKeysInfo() == null ? 0 : mTermuxTerminalExtraKeys.getExtraKeysInfo().getMatrix().length) *
-                mProperties.getTerminalToolbarHeightScaleFactor());
-        }
-        terminalToolbarViewPager.setLayoutParams(layoutParams);
+        // Prompt row + one extra-keys row have fixed heights in the design;
+        // only the strip width depends on the matrix.
+        if (mExtraKeysView != null) sizeExtraKeysStrip(mExtraKeysView);
     }
 
     public void toggleTerminalToolbar() {
-        final ViewPager terminalToolbarViewPager = getTerminalToolbarViewPager();
-        if (terminalToolbarViewPager == null) return;
-
         final boolean showNow = mPreferences.toogleShowTerminalToolbar();
         Logger.showToast(this, (showNow ? getString(R.string.msg_enabling_terminal_toolbar) : getString(R.string.msg_disabling_terminal_toolbar)), true);
 
         View toolbarView = findViewById(R.id.terminal_toolbar_container);
-        if (toolbarView == null) toolbarView = terminalToolbarViewPager;
-        toolbarView.setVisibility(showNow ? View.VISIBLE : View.GONE);
-        terminalToolbarViewPager.setVisibility(showNow ? View.VISIBLE : View.GONE);
-
-        if (showNow && isTerminalToolbarTextInputViewSelected()) {
-            // Focus the text input view if just revealed.
-            findViewById(R.id.terminal_toolbar_text_input).requestFocus();
-        }
+        if (toolbarView != null) toolbarView.setVisibility(showNow ? View.VISIBLE : View.GONE);
     }
 
     private void saveTerminalToolbarTextInput(Bundle savedInstanceState) {
@@ -637,7 +670,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             if (!textInput.isEmpty()) savedInstanceState.putString(ARG_TERMINAL_TOOLBAR_TEXT_INPUT, textInput);
         }
     }
-
 
 
     private void setSettingsButtonView() {
@@ -702,9 +734,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         mSessionRailProgress = findViewById(R.id.session_rail_progress);
         mSessionCountView = findViewById(R.id.session_count);
 
-        findViewById(R.id.session_rail_menu_button).setOnClickListener(v -> getDrawer().openDrawer(Gravity.LEFT));
-        findViewById(R.id.session_rail_ai_button).setOnClickListener(v ->
-            showAiCommandPalette());
+        // Design rail is pills + "+"; the sessions drawer opens from the
+        // title (and the usual left-edge swipe).
+        View terminalTitle = findViewById(R.id.terminal_title);
+        if (terminalTitle != null)
+            terminalTitle.setOnClickListener(v -> getDrawer().openDrawer(Gravity.LEFT));
 
         View newSessionButton = findViewById(R.id.session_rail_new_button);
         newSessionButton.setOnClickListener(v -> mTermuxTerminalSessionActivityClient.addNewSession(false, null));
@@ -950,6 +984,43 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                     index = i;
                     try {
                         shell = sessions.get(i).getExecutionCommand().shellName;
+                        if (shell == null || shell.trim().isEmpty()) {
+                            String executable = sessions.get(i).getExecutionCommand().executable;
+                            if (executable != null && !executable.trim().isEmpty()) {
+                                int slash = executable.lastIndexOf('/');
+                                shell = slash >= 0 ? executable.substring(slash + 1) : executable;
+                            }
+                        }
+                        // The launcher is "login"; the real shell is the
+                        // session process itself (bash/zsh/...).
+                        if ("login".equals(shell) && current != null && current.getPid() > 0) {
+                            try {
+                                java.io.File commFile = new java.io.File("/proc/" + current.getPid() + "/comm");
+                                byte[] buffer = new byte[64];
+                                try (java.io.FileInputStream in = new java.io.FileInputStream(commFile)) {
+                                    int read = in.read(buffer);
+                                    if (read > 0) {
+                                        String comm = new String(buffer, 0, read,
+                                            java.nio.charset.StandardCharsets.UTF_8).trim();
+                                        if (!comm.isEmpty() && !"login".equals(comm)) shell = comm;
+                                    }
+                                }
+                            } catch (Exception ignored2) { }
+                            if ("login".equals(shell)) {
+                                // login execs ~/.termux/shell, else bash.
+                                java.io.File shellLink = new java.io.File(getFilesDir(), "home/.termux/shell");
+                                try {
+                                    if (shellLink.exists()) {
+                                        String target = shellLink.getCanonicalFile().getName();
+                                        if (!target.isEmpty()) shell = target;
+                                    }
+                                } catch (Exception ignored2) { }
+                                if ("login".equals(shell)
+                                        && new java.io.File(getFilesDir(), "usr/bin/bash").exists()) {
+                                    shell = "bash";
+                                }
+                            }
+                        }
                     } catch (Exception ignored) { }
                     break;
                 }
@@ -999,38 +1070,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             });
         }
     }
-
-    private void setToolbarTabs() {
-        MaterialButton keysTab = findViewById(R.id.terminal_toolbar_keys_tab);
-        MaterialButton typeTab = findViewById(R.id.terminal_toolbar_type_tab);
-
-        keysTab.setOnClickListener(v -> getTerminalToolbarViewPager().setCurrentItem(0, true));
-        typeTab.setOnClickListener(v -> getTerminalToolbarViewPager().setCurrentItem(1, true));
-
-        onTerminalToolbarPageSelected(getTerminalToolbarViewPager().getCurrentItem());
-    }
-
-    /** Update tab styling and page height whenever the toolbar page changes. */
-    public void onTerminalToolbarPageSelected(int position) {
-        MaterialButton keysTab = findViewById(R.id.terminal_toolbar_keys_tab);
-        MaterialButton typeTab = findViewById(R.id.terminal_toolbar_type_tab);
-        if (keysTab == null || typeTab == null) return;
-
-        applyToolbarTabState(keysTab, position == 0);
-        applyToolbarTabState(typeTab, position == 1);
-        setTerminalToolbarHeight(position);
-    }
-
-    private void applyToolbarTabState(MaterialButton tab, boolean selected) {
-        tab.setSelected(selected);
-        int backgroundColor = selected ? 0xFFFFFFFF : 0x14FFFFFF;
-        int textColor = selected ? 0xFF141313 : 0xFFC4C7C7;
-        tab.setBackgroundTintList(ColorStateList.valueOf(backgroundColor));
-        tab.setTextColor(textColor);
-    }
-
-
-
 
     @SuppressLint("RtlHardcoded")
     @Override
@@ -1286,20 +1325,17 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
 
-    public ViewPager getTerminalToolbarViewPager() {
-        return (ViewPager) findViewById(R.id.terminal_toolbar_view_pager);
-    }
-
     public float getTerminalToolbarDefaultHeight() {
         return mTerminalToolbarDefaultHeight;
     }
 
     public boolean isTerminalViewSelected() {
-        return getTerminalToolbarViewPager().getCurrentItem() == 0;
+        return !isTerminalToolbarTextInputViewSelected();
     }
 
     public boolean isTerminalToolbarTextInputViewSelected() {
-        return getTerminalToolbarViewPager().getCurrentItem() == 1;
+        View promptInput = findViewById(R.id.terminal_toolbar_text_input);
+        return promptInput != null && promptInput.hasFocus();
     }
 
 
