@@ -134,6 +134,12 @@ class AiActivity : AppCompatActivity() {
     private var mToolsDraft by mutableStateOf(true)
     private var mStreamDraft by mutableStateOf(true)
     private var mUiVersion by mutableStateOf(0)
+    private var mContextOpen by mutableStateOf(false)
+    private var mMoreOpen by mutableStateOf(false)
+    private var mPlusOpen by mutableStateOf(false)
+    private var mModelOpen by mutableStateOf(false)
+    private var mEffort by mutableStateOf("High")
+    private var mSendStartMs by mutableStateOf(0L)
     private var mSendGen = 0
 
     private val mAttachLauncher = registerForActivityResult(
@@ -216,6 +222,7 @@ class AiActivity : AppCompatActivity() {
                 "Run sebelumnya terputus: \"$pending\". Kirim \"lanjut\" untuk meneruskan.")
         }
         mConfigured = AgnesAi.isConfigured(this)
+        mEffort = getSharedPreferences("kaimux_ai_ui", MODE_PRIVATE).getString("effort", "High") ?: "High"
         AgnesAgent.approvalHandler = AgnesAgent.ApprovalHandler { tool, args ->
             mApprovalResult = null
             mMain.post { mApproval = tool to args }
@@ -362,6 +369,7 @@ class AiActivity : AppCompatActivity() {
         }
         mInput = ""
         mSending = true
+        mSendStartMs = System.currentTimeMillis()
         mThinkingSlow = false
         mStreamingText = ""
         mStreamingReasoning = ""
@@ -486,6 +494,35 @@ class AiActivity : AppCompatActivity() {
         Toast.makeText(this, R.string.kaimux_ai_copied, Toast.LENGTH_SHORT).show()
     }
 
+
+    private fun contextStats(): IntArray {
+        var conv = 0; var tool = 0; var files = 0
+        for (m in mMessages) {
+            when (m.kind) {
+                Kind.STEP, Kind.DIFF -> tool += m.text.length / 4
+                else -> {
+                    conv += m.text.length / 4
+                    // attached file text lands in fenced blocks
+                    m.text.split("```").forEachIndexed { i, part ->
+                        if (i % 2 == 1) files += part.length / 4
+                    }
+                }
+            }
+        }
+        val instr = systemPrompt().length / 4
+        return intArrayOf(conv, files, tool, instr)
+    }
+    private fun fmtTok(n: Int): String =
+        if (n >= 1000) String.format(java.util.Locale.US, "%.1fk", n / 1000f) else "$n"
+    private fun applyEffort(e: String) {
+        mEffort = e
+        getSharedPreferences("kaimux_ai_ui", MODE_PRIVATE).edit().putString("effort", e).apply()
+        val temp = when (e) { "Low" -> 0.1; "Med" -> 0.25; "High" -> 0.4; "Extra" -> 0.6; else -> 0.8 }
+        val profile = AiProviderStore.active(this)
+        profile.temperature = temp
+        AiProviderStore.saveProfile(this, profile, true)
+        mUiVersion++
+    }
     // ---- Palette (Kaimux 2026) ---------------------------------------------
     private val bg = Kaimux2026.Bg
     private val surface = Kaimux2026.Surface
@@ -501,27 +538,203 @@ class AiActivity : AppCompatActivity() {
             colorScheme = Kaimux2026.ColorScheme,
             typography = Kaimux2026.Typography
         ) {
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Color(0xFF0E0E0E))) {
             Kaimux2026.AmbientBackdrop()
-            Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize()
+                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 96.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)
+            ) {
                 TopBar()
                 ModeChips()
-                if (mMessages.isEmpty() && !mSending) {
-                    EmptyState(Modifier.weight(1f))
-                } else {
-                    if (!mConfigured) {
-                        KeyCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                if (mContextOpen) ContextPanel()
+                Column(
+                    Modifier.weight(1f).fillMaxWidth()
+                        .glassSurface(RoundedCornerShape(24.dp), cornerRadius = 24.dp)
+                        .padding(16.dp)
+                ) {
+                    if (mMessages.isEmpty() && !mSending) {
+                        EmptyState(Modifier.weight(1f))
+                    } else {
+                        if (!mConfigured) KeyCard(Modifier.padding(bottom = 8.dp))
+                        MessageList(Modifier.weight(1f))
                     }
-                    MessageList(Modifier.weight(1f))
+                    mApproval?.let { (tool, args) -> ApprovalCard(tool, args) }
+                    Composer()
                 }
-                mApproval?.let { (tool, args) ->
-                    ApprovalCard(tool, args)
-                }
-                Composer()
             }
+            AiBottomNav()
+            if (mMoreOpen) AiMoreSheet()
             if (mDrawerOpen) Drawer()
             mPanel?.let { Panel(it) }
             if (mAttachMenu && mPanel == null) AttachMenu()
+            }
+        }
+    }
+
+    @Composable
+    private fun ContextPanel() {
+        val st = contextStats()
+        val used = st.sum(); val limit = 9000
+        val pct = if (limit > 0) (used * 100 / limit).coerceIn(0, 100) else 0
+        Column(
+            Modifier.fillMaxWidth()
+                .glassSurface(RoundedCornerShape(24.dp), cornerRadius = 24.dp)
+                .padding(16.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Context window", color = textMain, fontSize = 12.sp,
+                    fontFamily = Kaimux2026.Mono, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f))
+                Text("±${fmtTok(used)} / ${fmtTok(limit)} · Sisa ${fmtTok((limit-used).coerceAtLeast(0))}",
+                    color = textDim, fontSize = 12.sp, fontFamily = Kaimux2026.Mono)
+            }
+            // 48-segment meter, proportions from real estimates
+            val filled = (48 * pct / 100)
+            val shares = if (used > 0) st.map { (48 * it / used) } else listOf(0,0,0,0)
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                for (row in 0 until 4) {
+                    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                        for (col in 0 until 12) {
+                            val idx = row * 12 + col
+                            val c = when {
+                                idx >= filled -> Color(0xFF353434)
+                                idx < shares[0] -> Color.White
+                                idx < shares[0]+shares[1] -> Color(0xFFC9C6C5)
+                                idx < shares[0]+shares[1]+shares[2] -> Color(0xFFADAAAA)
+                                else -> Color(0xFFC4C7C7)
+                            }
+                            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(999.dp)).background(c))
+                        }
+                    }
+                }
+            }
+            val labels = listOf("Conversation" to Color.White, "Files" to Color(0xFFC9C6C5),
+                "Tool calls" to Color(0xFFADAAAA), "Instructions" to Color(0xFFC4C7C7))
+            for (r in 0 until 2) {
+                Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    for (c in 0 until 2) {
+                        val i = r * 2 + c
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(labels[i].second))
+                            Text(labels[i].first, color = textDim, fontSize = 12.sp,
+                                fontFamily = Kaimux2026.Mono,
+                                modifier = Modifier.weight(1f).padding(start = 6.dp))
+                            Text(fmtTok(st[i]), color = textMain, fontSize = 12.sp,
+                                fontFamily = Kaimux2026.Mono)
+                        }
+                    }
+                }
+            }
+            Text("Estimasi ±token (karakter/4) · compact otomatis di ±9000",
+                color = textDim, fontSize = 11.sp, fontFamily = Kaimux2026.Mono)
+        }
+    }
+
+    @Composable
+    private fun AiBottomNav() {
+        Box(Modifier.fillMaxSize().padding(bottom = 16.dp), contentAlignment = Alignment.BottomCenter) {
+            Row(
+                Modifier.width(240.dp)
+                    .glassSurface(RoundedCornerShape(999.dp), cornerRadius = 999.dp)
+                    .padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val items = listOf(
+                    Triple(R.drawable.ic_kaimux_terminal, "Terminal", false),
+                    Triple(R.drawable.ic_kaimux_home, "Home", false),
+                    Triple(R.drawable.ic_kaimux_apps, "Lainnya", true)
+                )
+                items.forEachIndexed { i, (icon, label, active) ->
+                    Box(
+                        Modifier.weight(1f).height(48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (active) Color.White else Color.Transparent)
+                            .clickable(role = Role.Button) {
+                                when (i) {
+                                    0 -> startActivity(Intent(this@AiActivity,
+                                        com.termux.app.TermuxActivity::class.java))
+                                    1 -> startActivity(Intent(this@AiActivity,
+                                        KaimuxHomeActivity::class.java))
+                                    else -> mMoreOpen = !mMoreOpen
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(painterResource(icon), contentDescription = label,
+                            tint = if (active) Color(0xFF141313) else textDim,
+                            modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun AiMoreSheet() {
+        Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, bottom = 96.dp),
+            contentAlignment = Alignment.BottomCenter) {
+            Column(
+                Modifier.widthIn(max = 366.dp).fillMaxWidth()
+                    .background(Color(0xF21C1B1B), RoundedCornerShape(24.dp))
+                    .glassSurface(RoundedCornerShape(24.dp), cornerRadius = 24.dp)
+                    .padding(16.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("MENU LAINNYA", color = textDim, fontSize = 12.sp,
+                        fontFamily = Kaimux2026.Mono, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(32.dp).clip(CircleShape)
+                        .background(Color(0xFF201F1F))
+                        .clickable { mMoreOpen = false }, contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_kaimux_close),
+                            contentDescription = "Tutup menu lainnya", tint = textDim,
+                            modifier = Modifier.size(16.dp))
+                    }
+                }
+                val tiles = listOf(
+                    Triple(R.drawable.ic_kaimux_folder, "File", false),
+                    Triple(R.drawable.ic_kaimux_music_note, "Musik", false),
+                    Triple(R.drawable.ic_kaimux_github, "GitHub", false),
+                    Triple(R.drawable.ic_kaimux_sparkles, "Agnes", true),
+                    Triple(R.drawable.ic_settings, "Setelan", false)
+                )
+                listOf(tiles.take(3), tiles.drop(3)).forEach { rowTiles ->
+                    Row(Modifier.fillMaxWidth(),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                        rowTiles.forEach { (icon, label, active) ->
+                            Column(
+                                Modifier.weight(1f)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(if (active) Color.White else Color(0xBF201F1F))
+                                    .border(1.dp, Color(0xFF353434), RoundedCornerShape(20.dp))
+                                    .clickable(role = Role.Button) {
+                                        mMoreOpen = false
+                                        when (label) {
+                                            "File" -> startActivity(Intent(this@AiActivity, FileBrowserActivity::class.java))
+                                            "Musik" -> startActivity(Intent(this@AiActivity, MusicActivity::class.java))
+                                            "GitHub" -> startActivity(Intent(this@AiActivity,
+                                                if (GitHubAuth.isConnected(this@AiActivity)) GitHubActivity::class.java
+                                                else GitHubConnectActivity::class.java))
+                                            "Setelan" -> startActivity(Intent(this@AiActivity,
+                                                com.termux.app.activities.SettingsActivity::class.java))
+                                        }
+                                    }
+                                    .padding(vertical = 12.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(painterResource(icon), contentDescription = label,
+                                    tint = if (active) Color(0xFF141313) else Color.White,
+                                    modifier = Modifier.size(18.dp))
+                                Text(label, color = if (active) Color(0xFF141313) else textMain,
+                                    fontSize = 11.sp, fontFamily = Kaimux2026.Mono, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -570,175 +783,66 @@ class AiActivity : AppCompatActivity() {
     @Composable
     private fun TopBar() {
         mUiVersion
-        val profiles = AiProviderStore.list(this@AiActivity)
-        val activeProfile = AiProviderStore.active(this@AiActivity)
-        val quickProfiles = profiles.take(3)
-        Column(
-            Modifier.fillMaxWidth()
-                .background(Kaimux2026.Surface.copy(alpha = 0.86f))
-        ) {
+        val st = contextStats(); val used = st.sum(); val limit = 9000
+        val pct = (used * 100 / limit).coerceIn(0, 100)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White))
+            Text("Agnes AI", color = textMain, fontSize = 16.sp, lineHeight = 22.sp,
+                fontFamily = Kaimux2026.Sans, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f).padding(start = 8.dp)
+                    .clickable { mDrawerOpen = true })
             Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, end = 6.dp, bottom = 6.dp),
+                Modifier.clip(RoundedCornerShape(999.dp))
+                    .glassSurface(RoundedCornerShape(999.dp), cornerRadius = 999.dp)
+                    .clickable(role = Role.Button) { mContextOpen = !mContextOpen }
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { finish() }, modifier = Modifier.size(38.dp)) {
-                    Icon(
-                        painterResource(R.drawable.ic_kaimux_arrow_back),
-                        contentDescription = getString(R.string.kaimux_back),
-                        tint = textMain, modifier = Modifier.size(22.dp)
-                    )
-                }
-                IconButton(onClick = { mDrawerOpen = true }, modifier = Modifier.size(38.dp)) {
-                    Icon(
-                        painterResource(R.drawable.ic_menu),
-                        contentDescription = getString(R.string.kaimux_ai_menu),
-                        tint = textMain, modifier = Modifier.size(21.dp)
-                    )
-                }
-                // Stitch segmented model switcher pill
-                Row(
-                    Modifier.weight(1f)
-                        .padding(horizontal = 6.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Kaimux2026.SurfaceLowest.copy(alpha = 0.9f))
-                        .border(1.dp, hairline, RoundedCornerShape(999.dp))
-                        .padding(3.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    quickProfiles.forEach { p ->
-                        val isActive = p.id == activeProfile.id
-                        val shortName = p.displayAssistantName()
-                            .substringBefore(" ")
-                            .take(10)
-                        Box(
-                            Modifier.weight(1f)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (isActive) Kaimux2026.AccentDeep else Color.Transparent)
-                                .clickable {
-                                    if (isActive) {
-                                        mPanel = "profiles"
-                                    } else {
-                                        AiProviderStore.setActiveId(this@AiActivity, p.id)
-                                        mConfigured = AgnesAi.isConfigured(this@AiActivity)
-                                        mUiVersion++
-                                    }
-                                }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                shortName,
-                                color = if (isActive) accent else textDim,
-                                fontSize = 11.sp,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    if (quickProfiles.size < 2) {
-                        Box(
-                            Modifier.weight(1f)
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { mPanel = "profiles" }
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("+ Model", color = textDim, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-                IconButton(
-                    onClick = { openProfileEditor(activeProfile) },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_kaimux_settings),
-                        contentDescription = getString(R.string.kaimux_ai_panel_settings),
-                        tint = textDim, modifier = Modifier.size(20.dp)
-                    )
-                }
-                if (mMessages.isNotEmpty()) {
-                    IconButton(onClick = { newChat() }, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_kaimux_edit),
-                            contentDescription = getString(R.string.kaimux_ai_agent_new),
-                            tint = accent, modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                Icon(painterResource(R.drawable.ic_kaimux_sparkles),
+                    contentDescription = "Context window", tint = Color.White,
+                    modifier = Modifier.size(16.dp))
+                Text("$pct% · ${fmtTok(limit)}", color = textDim, fontSize = 12.sp,
+                    fontFamily = Kaimux2026.Mono,
+                    modifier = Modifier.padding(start = 4.dp))
+                Text(if (mContextOpen) "▴" else "▾", color = textDim, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 4.dp))
             }
-            // Stitch active context bar (@terminal + active model/branch)
-            Row(
-                Modifier.fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    Modifier.padding(end = 8.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Kaimux2026.SurfaceHigh.copy(alpha = 0.7f))
-                        .border(1.dp, hairline, RoundedCornerShape(999.dp))
-                        .clickable {
-                            if (!mInput.contains("@terminal")) mInput = "@terminal " + mInput
-                        }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "@terminal", color = accent, fontSize = 11.sp,
-                        fontFamily = Kaimux2026.Mono, fontWeight = FontWeight.Medium
-                    )
-                }
-                Row(
-                    Modifier.padding(end = 8.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Kaimux2026.SurfaceHigh.copy(alpha = 0.7f))
-                        .border(1.dp, hairline, RoundedCornerShape(999.dp))
-                        .clickable { mPanel = "profiles" }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "${activeProfile.model} · ${activeProfile.protocol}",
-                        color = textDim, fontSize = 11.sp,
-                        fontFamily = Kaimux2026.Mono, maxLines = 1
-                    )
-                }
-            }
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(hairline))
         }
     }
 
     @Composable
     private fun ModeChips() {
+        val pills = listOf("Chat" to "agent", "Shell" to "terminal", "Review" to "plan")
         Row(
             Modifier.fillMaxWidth().selectableGroup()
-                .horizontalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 8.dp, end = 16.dp)
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
         ) {
-            for (mode in modes) {
-                val active = mMode == mode
+            for ((label, mode) in pills) {
+                val active = mMode == mode || (label == "Chat" && mMode == "chat")
                 Box(
-                    Modifier.padding(end = 8.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (active) textMain else surface)
-                        .border(1.dp, if (active) textMain else hairline, RoundedCornerShape(999.dp))
+                    Modifier.clip(RoundedCornerShape(999.dp))
+                        .then(if (active) Modifier.background(Color.White)
+                              else Modifier.glassSurface(RoundedCornerShape(999.dp), cornerRadius = 999.dp))
                         .semantics { selected = active }
                         .clickable(role = Role.RadioButton) { mMode = mode }
-                        .heightIn(min = 44.dp)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        modeLabel(mode),
-                        color = if (active) bg else textDim,
-                        fontSize = 13.sp, maxLines = 1,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-                    )
+                    Text(label, color = if (active) Color(0xFF141313) else textDim,
+                        fontSize = 12.sp, fontFamily = Kaimux2026.Mono, maxLines = 1)
                 }
+            }
+            Box(
+                Modifier.size(32.dp).clip(CircleShape)
+                    .glassSurface(CircleShape, cornerRadius = 999.dp)
+                    .clickable(role = Role.Button) { newChat() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(painterResource(R.drawable.ic_kaimux_plus),
+                    contentDescription = "Sesi chat baru", tint = textDim,
+                    modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -903,12 +1007,12 @@ class AiActivity : AppCompatActivity() {
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End
                     ) {
                         Box(
-                            Modifier.widthIn(max = 300.dp)
-                                .clip(RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp))
-                                .background(surfaceHigh)
-                                .padding(horizontal = 16.dp, vertical = 11.dp)
+                            Modifier.fillMaxWidth(0.85f)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color.White)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Text(message.text, color = textMain, fontSize = 15.sp, lineHeight = 21.sp)
+                            Text(message.text, color = Color(0xFF141313), fontSize = 14.sp, lineHeight = 20.sp)
                         }
                     }
                     Kind.STEP -> StepRow(message.text)
@@ -927,8 +1031,8 @@ class AiActivity : AppCompatActivity() {
                                 )
                             }
                             Text(
-                                assistantLabel, color = textDim, fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                assistantLabel, color = textDim, fontSize = 12.sp,
+                                fontFamily = Kaimux2026.Mono,
                                 modifier = Modifier.padding(start = 8.dp)
                             )
                         }
@@ -1049,30 +1153,30 @@ class AiActivity : AppCompatActivity() {
         }
     }
 
-    /** Tool steps: quiet monospace rows, tap to expand the full text. */
+    /** ThoughtLine: collapsible real agent step. */
     @Composable
     private fun StepRow(text: String) {
         var expanded by remember(text) { mutableStateOf(false) }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp, start = 34.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(surface)
-                .border(1.dp, hairline, RoundedCornerShape(12.dp))
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_kaimux_prompt),
-                contentDescription = null, tint = accent,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text, color = textDim, fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace, lineHeight = 16.sp,
-                maxLines = if (expanded) Int.MAX_VALUE else 2,
-                modifier = Modifier.weight(1f).padding(start = 8.dp)
-            )
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Row(
+                Modifier.clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(painterResource(R.drawable.ic_kaimux_sparkles),
+                    contentDescription = null, tint = Color.White,
+                    modifier = Modifier.size(16.dp))
+                Text("Berpikir", color = textDim, fontSize = 14.sp,
+                    modifier = Modifier.padding(start = 4.dp))
+                Text(if (expanded) "▴" else "▾", color = textDim, fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 4.dp))
+            }
+            if (expanded) {
+                Text(text, color = textDim, fontSize = 12.sp,
+                    fontFamily = Kaimux2026.Mono, lineHeight = 16.sp,
+                    modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                        .border(1.dp, Color(0xFF353434), RoundedCornerShape(0.dp))
+                        .padding(start = 12.dp))
+            }
         }
     }
 
@@ -1080,34 +1184,39 @@ class AiActivity : AppCompatActivity() {
     private fun WorkingRow() {
         val transition = rememberInfiniteTransition(label = "working")
         val pulse by transition.animateFloat(
-            initialValue = 0.35f, targetValue = 1f,
+            initialValue = 0.55f, targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                tween(700, easing = LinearEasing), RepeatMode.Reverse),
+                tween(800, easing = LinearEasing), RepeatMode.Reverse),
             label = "pulse"
         )
-        Row(
-            Modifier.padding(top = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier.size(26.dp).clip(CircleShape).background(surfaceHigh)
-                    .border(1.dp, hairline, CircleShape).alpha(pulse),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_kaimux_sparkles),
-                    contentDescription = null, tint = accent,
-                    modifier = Modifier.size(14.dp)
-                )
+        var elapsed by remember { mutableStateOf(0L) }
+        LaunchedEffect(mSendStartMs) {
+            while (true) {
+                elapsed = (System.currentTimeMillis() - mSendStartMs).coerceAtLeast(0)
+                kotlinx.coroutines.delay(100)
             }
-            Text(
-                getString(
-                    if (mThinkingSlow) R.string.kaimux_ai_thinking_slow
-                    else R.string.kaimux_ai_agent_working
-                ),
-                color = textDim, fontSize = 14.sp,
-                modifier = Modifier.padding(start = 10.dp).alpha(pulse)
-            )
+        }
+        val lastStep = mMessages.lastOrNull { it.kind == Kind.STEP }?.text
+        Column(Modifier.padding(top = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.alpha(pulse)) {
+                Icon(painterResource(R.drawable.ic_kaimux_sparkles),
+                    contentDescription = null, tint = Color.White,
+                    modifier = Modifier.size(16.dp))
+                Text(
+                    getString(if (mThinkingSlow) R.string.kaimux_ai_thinking_slow
+                              else R.string.kaimux_ai_agent_working),
+                    color = textMain, fontSize = 14.sp,
+                    modifier = Modifier.padding(start = 4.dp))
+                Text(String.format(java.util.Locale.US, "%.1fs", elapsed / 1000f),
+                    color = textDim, fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
+                    modifier = Modifier.padding(start = 6.dp))
+            }
+            if (!lastStep.isNullOrBlank()) {
+                Text(lastStep, color = textDim, fontSize = 12.sp,
+                    fontFamily = Kaimux2026.Mono, maxLines = 2,
+                    modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+            }
         }
     }
 
@@ -1122,34 +1231,41 @@ class AiActivity : AppCompatActivity() {
                     val lang = part.substringBefore('\n', "").trim()
                     Column(
                         Modifier.fillMaxWidth().padding(vertical = 6.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Kaimux2026.Bg)
-                            .border(1.dp, hairline, RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color(0xCC201F1F))
+                            .border(1.dp, Color(0xFF353434), RoundedCornerShape(20.dp))
+                            .padding(12.dp)
                     ) {
                         Row(
                             Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                lang.ifEmpty { "code" }, color = textDim, fontSize = 11.sp,
+                                if (lang.lowercase() in setOf("sh","bash","zsh","shell","termux"))
+                                    "Perintah disarankan" else lang.ifEmpty { "code" },
+                                color = textDim, fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
                                 modifier = Modifier.weight(1f)
                             )
                             val isShell = lang.lowercase() in setOf("sh", "bash", "zsh", "shell", "termux")
                             if (isShell && code.isNotBlank()) {
-                                IconButton(
-                                    onClick = {
-                                        val intent = Intent(this@AiActivity, com.termux.app.TermuxActivity::class.java)
-                                        intent.putExtra(com.termux.app.TermuxActivity.EXTRA_QUICK_COMMAND, code)
-                                        startActivity(intent)
-                                    },
-                                    modifier = Modifier.size(36.dp)
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(999.dp))
+                                        .background(Color.White)
+                                        .clickable(role = Role.Button) {
+                                            val intent = Intent(this@AiActivity, com.termux.app.TermuxActivity::class.java)
+                                            intent.putExtra(com.termux.app.TermuxActivity.EXTRA_QUICK_COMMAND, code)
+                                            startActivity(intent)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_kaimux_prompt),
-                                        contentDescription = "Jalankan di Terminal",
-                                        tint = accent, modifier = Modifier.size(15.dp)
-                                    )
+                                    Icon(painterResource(R.drawable.ic_kaimux_terminal),
+                                        contentDescription = null, tint = Color(0xFF141313),
+                                        modifier = Modifier.size(16.dp))
+                                    Text("Jalankan di Terminal", color = Color(0xFF141313),
+                                        fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
+                                        modifier = Modifier.padding(start = 4.dp))
                                 }
                             }
                             IconButton(onClick = { copy(code) }, modifier = Modifier.size(36.dp)) {
@@ -1184,12 +1300,12 @@ class AiActivity : AppCompatActivity() {
                                 Text("•  ", color = accent, fontSize = 15.sp)
                                 Text(
                                     inlineMarkdown(line.trimStart().substring(2)),
-                                    color = textMain, fontSize = 15.sp, lineHeight = 22.sp
+                                    color = textMain, fontSize = 14.sp, lineHeight = 20.sp
                                 )
                             }
                             else -> Text(
                                 inlineMarkdown(line),
-                                color = textMain, fontSize = 15.sp, lineHeight = 22.sp
+                                color = textMain, fontSize = 14.sp, lineHeight = 20.sp
                             )
                         }
                     }
@@ -1232,168 +1348,207 @@ class AiActivity : AppCompatActivity() {
 
     @Composable
     private fun Composer() {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        mUiVersion
+        val activeProfile = AiProviderStore.active(this@AiActivity)
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             if (mInput.endsWith("@")) {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                        .padding(bottom = 8.dp)
-                ) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp)) {
                     listOf("terminal", "git", "repo", "file:~/").forEach { tag ->
-                        Box(
-                            Modifier.padding(end = 6.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(surfaceHigh)
-                                .border(1.dp, hairline, RoundedCornerShape(999.dp))
-                                .clickable { mInput = mInput + tag + " " }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text("@$tag", color = accent, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                        Box(Modifier.padding(end = 6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .glassSurface(RoundedCornerShape(999.dp), cornerRadius = 999.dp)
+                            .clickable { mInput = mInput + tag + " " }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text("@$tag", color = Color.White, fontSize = 12.sp, fontFamily = Kaimux2026.Mono)
                         }
                     }
                 }
             } else if (mInput.startsWith("/") && !mInput.contains(" ")) {
                 val needle = mInput.lowercase()
-                val cmds = listOf(
-                    "/agent", "/plan", "/ask", "/terminal", "/model",
-                    "/undo", "/compact", "/export", "/clear", "/new",
-                    "/memory", "/skills", "/mcp", "/settings", "/eval"
-                ).filter { it.startsWith(needle) }
+                val cmds = listOf("/agent","/plan","/ask","/terminal","/model","/undo",
+                    "/compact","/export","/clear","/new","/memory","/skills","/mcp",
+                    "/settings","/eval","/summarize").filter { it.startsWith(needle) }
                 if (cmds.isNotEmpty()) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                            .padding(bottom = 8.dp)
-                    ) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp)) {
                         cmds.forEach { cmd ->
-                            Box(
-                                Modifier.padding(end = 6.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(surfaceHigh)
-                                    .border(1.dp, hairline, RoundedCornerShape(999.dp))
-                                    .clickable {
-                                        mInput = cmd
-                                        send()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(cmd, color = textMain, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                            Box(Modifier.padding(end = 6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .glassSurface(RoundedCornerShape(999.dp), cornerRadius = 999.dp)
+                                .clickable {
+                                    if (cmd == "/summarize") {
+                                        mInput = "Ringkas percakapan sejauh ini jadi poin singkat."
+                                    } else { mInput = cmd; send() }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Text(cmd, color = textMain, fontSize = 12.sp, fontFamily = Kaimux2026.Mono)
                             }
                         }
                     }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .kaimuxGlass(RoundedCornerShape(28.dp))
-                    .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(Kaimux2026.SurfaceHigh)
-                        .border(1.dp, hairline, CircleShape)
-                        .clickable(role = Role.Button) { mInput = mInput + "@" },
-                    contentAlignment = Alignment.Center
+            if (mPlusOpen) {
+                Column(
+                    Modifier.width(256.dp)
+                        .background(Color(0xF21C1B1B), RoundedCornerShape(24.dp))
+                        .glassSurface(RoundedCornerShape(24.dp), cornerRadius = 24.dp)
+                        .padding(8.dp)
                 ) {
-                    Text("@", color = accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Kaimux2026.Mono)
-                }
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(surfaceHigh)
-                        .clickable(role = Role.Button) { mAttachMenu = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_kaimux_plus),
-                        contentDescription = getString(R.string.kaimux_ai_attach),
-                        tint = textDim, modifier = Modifier.size(20.dp)
+                    val rows = listOf(
+                        Triple("Foto & file", "Unggah dari perangkat") { mPlusOpen = false; mAttachMenu = true },
+                        Triple("/summarize", "Ringkas percakapan sejauh ini") {
+                            mPlusOpen = false
+                            mInput = "Ringkas percakapan sejauh ini jadi poin singkat." },
+                        Triple("Riwayat & panel", "Chat, memory, skills, MCP") {
+                            mPlusOpen = false; mDrawerOpen = true },
+                        Triple("Mode lain", "Error · Ringkasan · Terjemah") {
+                            mPlusOpen = false; mInput = "/" },
+                        Triple("Provider & model", "Atur profil AI") {
+                            mPlusOpen = false; mPanel = "profiles" }
                     )
+                    rows.forEach { (title, sub, action) ->
+                        Column(Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(role = Role.Button) { action() }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)) {
+                            Text(title, color = textMain, fontSize = 12.sp, fontFamily = Kaimux2026.Mono)
+                            Text(sub, color = textDim, fontSize = 12.sp, fontFamily = Kaimux2026.Mono)
+                        }
+                    }
                 }
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.height(8.dp))
+            }
+            if (mModelOpen) {
+                Column(
+                    Modifier.width(288.dp)
+                        .background(Color(0xF21C1B1B), RoundedCornerShape(24.dp))
+                        .glassSurface(RoundedCornerShape(24.dp), cornerRadius = 24.dp)
+                        .padding(16.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("MODEL", color = textDim, fontSize = 12.sp, fontFamily = Kaimux2026.Mono)
+                    AiProviderStore.list(this@AiActivity).forEach { prof ->
+                        val active = prof.id == activeProfile.id
+                        Row(Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (active) Color.White else Color.Transparent)
+                            .clickable(role = Role.Button) {
+                                AiProviderStore.setActiveId(this@AiActivity, prof.id)
+                                mConfigured = AgnesAi.isConfigured(this@AiActivity)
+                                mUiVersion++
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(prof.model.ifBlank { prof.name },
+                                color = if (active) Color(0xFF141313) else textMain,
+                                fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
+                                modifier = Modifier.weight(1f), maxLines = 1)
+                            Text(prof.name, color = if (active) Color(0xFF141313) else textDim,
+                                fontSize = 12.sp, fontFamily = Kaimux2026.Mono, maxLines = 1)
+                        }
+                    }
+                    Text("EFFORT", color = textDim, fontSize = 12.sp, fontFamily = Kaimux2026.Mono)
+                    Row(Modifier.fillMaxWidth(),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+                        listOf("Low","Med","High","Extra","Max").forEach { e ->
+                            val active = mEffort == e
+                            Box(Modifier.weight(1f)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) Color.White else Color(0xFF201F1F))
+                                .clickable(role = Role.Button) { applyEffort(e) }
+                                .padding(vertical = 4.dp),
+                                contentAlignment = Alignment.Center) {
+                                Text(e, color = if (active) Color(0xFF141313) else textDim,
+                                    fontSize = 12.sp, fontFamily = Kaimux2026.Mono)
+                            }
+                        }
+                    }
+                    Text("Effort mengatur temperature profil aktif.",
+                        color = textDim, fontSize = 11.sp, fontFamily = Kaimux2026.Mono)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color(0xE6201F1F))
+                    .border(1.dp, Color(0xFF353434), RoundedCornerShape(24.dp))
+                    .padding(12.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+            ) {
                 BasicTextField(
                     value = mInput,
                     onValueChange = { mInput = it },
-                    textStyle = TextStyle(color = textMain, fontSize = 15.sp),
-                    cursorBrush = SolidColor(accent),
+                    textStyle = TextStyle(color = textMain, fontSize = 14.sp, lineHeight = 20.sp),
+                    cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
-                        autoCorrect = true,
-                        imeAction = ImeAction.Send
-                    ),
+                        autoCorrect = true, imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { send() }),
                     maxLines = 5,
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp, max = 130.dp)
-                        .semantics {
-                            contentDescription = getString(R.string.kaimux_ai_agent_hint)
-                        },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp, max = 120.dp)
+                        .semantics { contentDescription = "Tanya apa saja" },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
-                            if (mInput.isEmpty()) {
-                                Text(
-                                    getString(
-                                        if (mMode == "agent") R.string.kaimux_ai_agent_hint
-                                        else R.string.kaimux_ai_hint_id
-                                    ),
-                                    color = textDim,
-                                    fontSize = 14.sp,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                            }
+                            if (mInput.isEmpty()) Text("Tanya apa saja…",
+                                color = Color(0xFF8E9192), fontSize = 14.sp)
                             inner()
                         }
                     }
                 )
-                if (mInput.isBlank() && !mSending) {
-                    IconButton(onClick = {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(32.dp).clip(CircleShape)
+                        .background(Color(0xFF2B2A2A))
+                        .clickable(role = Role.Button) {
+                            mPlusOpen = !mPlusOpen; mModelOpen = false },
+                        contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_kaimux_plus),
+                            contentDescription = "Sumber dan perintah", tint = textDim,
+                            modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Row(Modifier.clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF2B2A2A))
+                        .clickable(role = Role.Button) {
+                            mModelOpen = !mModelOpen; mPlusOpen = false }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("${activeProfile.model.ifBlank { activeProfile.name }} · $mEffort",
+                            color = textMain, fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
+                            maxLines = 1)
+                        Text("▾", color = textDim, fontSize = 12.sp,
+                            modifier = Modifier.padding(start = 4.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (!mSending) {
+                        Box(Modifier.size(32.dp).clip(CircleShape)
+                            .clickable(role = Role.Button) {
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                                }
+                                runCatching { mVoiceLauncher.launch(intent) }
+                            }, contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_kaimux_mic),
+                                contentDescription = getString(R.string.kaimux_ai_voice),
+                                tint = textDim, modifier = Modifier.size(16.dp))
                         }
-                        runCatching { mVoiceLauncher.launch(intent) }
-                    }) {
-                        Icon(
-                            painterResource(R.drawable.ic_kaimux_mic),
-                            contentDescription = getString(R.string.kaimux_ai_voice),
-                            tint = textDim, modifier = Modifier.size(22.dp)
-                        )
+                        Spacer(Modifier.width(4.dp))
                     }
-                }
-                Spacer(Modifier.width(8.dp))
-                if (mSending) {
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(textMain)
-                            .clickable(role = Role.Button) { stop() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_kaimux_stop),
-                            contentDescription = getString(R.string.kaimux_ai_agent_stop),
-                            tint = bg, modifier = Modifier.size(20.dp)
-                        )
-                    }
-                } else {
-                    val ready = mInput.isNotBlank()
-                    Box(
-                        Modifier.size(44.dp).clip(CircleShape)
-                            .background(if (ready) accent else surfaceHigh)
-                            .clickable(role = Role.Button, enabled = ready) { send() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_kaimux_arrow_up),
-                            contentDescription = getString(R.string.kaimux_ai_send),
-                            tint = if (ready) bg else textDim,
-                            modifier = Modifier.size(22.dp)
-                        )
+                    Box(Modifier.size(32.dp).clip(CircleShape)
+                        .background(Color.White)
+                        .clickable(role = Role.Button, enabled = mSending || mInput.isNotBlank()) {
+                            if (mSending) stop() else send() },
+                        contentAlignment = Alignment.Center) {
+                        Icon(painterResource(
+                                if (mSending) R.drawable.ic_kaimux_stop else R.drawable.ic_kaimux_arrow_up),
+                            contentDescription = if (mSending) "Hentikan" else getString(R.string.kaimux_ai_send),
+                            tint = Color(0xFF141313), modifier = Modifier.size(16.dp))
                     }
                 }
             }
-            Text(
-                "Agnes bisa salah, cek hasil penting.",
-                color = textDim, fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp)
-            )
         }
     }
 

@@ -386,6 +386,47 @@ private fun EditorialHeader(state: HomeUiState, onPortraitClick: () -> Unit) {
                                 )
                             }
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(112.dp)
+                            .align(Alignment.Center)
+                            .offset(x = state.portraitOffsetX.dp, y = state.portraitOffsetY.dp)
+                            .graphicsLayer(
+                                scaleX = state.portraitScale,
+                                scaleY = state.portraitScale,
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            )
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        0f to Color.Black,
+                                        0.48f to Color.Black,
+                                        0.72f to Color.Black.copy(alpha = 0.45f),
+                                        0.9f to Color.Transparent,
+                                        1f to Color.Transparent,
+                                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                        radius = size.minDimension * 0.64f
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(
+                                0f to Color.White.copy(alpha = 0.11f),
+                                0.52f to Color.White.copy(alpha = 0.03f),
+                                1f to Color.White.copy(alpha = 0.08f)))
+                            .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_kaimux_plus),
+                            contentDescription = "Tambah foto Home",
+                            tint = Color(0xFFC4C7C7),
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
                 }
             }
         }
@@ -762,7 +803,7 @@ private fun MoreNavSheet(
             }
         }
 
-        // 4x2 Grid matching HTML
+        // 3+2 grid: Wallpaper/Paket/Unduh removed from sheet (features stay in Settings/terminal)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -777,26 +818,13 @@ private fun MoreNavSheet(
                 MoreGridTile(R.drawable.ic_kaimux_github, stringResource(R.string.kaimux_github_title), Modifier.weight(1f)) {
                     onClose(); callbacks.onOpenGitHub()
                 }
-                MoreGridTile(R.drawable.ic_kaimux_sparkles, stringResource(R.string.kaimux_tile_ai_short), Modifier.weight(1f)) {
-                    onClose(); callbacks.onOpenAi()
-                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MoreGridTile(R.drawable.ic_kaimux_wallpaper, stringResource(R.string.kaimux_appearance_title), Modifier.weight(1f)) {
-                    onClose(); callbacks.onPickWallpaper()
-                }
-                MoreGridTile(R.drawable.ic_kaimux_terminal, "Paket", Modifier.weight(1f)) {
-                    onClose(); callbacks.onRunPkgUpdate()
-                }
-                MoreGridTile(
-                    R.drawable.ic_kaimux_update,
-                    if (updateTag != null) "Pasang" else stringResource(R.string.kaimux_update_tile),
-                    Modifier.weight(1f)
-                ) {
-                    onClose(); callbacks.onCheckUpdate()
+                MoreGridTile(R.drawable.ic_kaimux_sparkles, stringResource(R.string.kaimux_tile_ai_short), Modifier.weight(1f)) {
+                    onClose(); callbacks.onOpenAi()
                 }
                 MoreGridTile(R.drawable.ic_settings, "Setelan", Modifier.weight(1f)) {
                     onClose(); callbacks.onOpenSettings()

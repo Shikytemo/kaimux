@@ -261,7 +261,7 @@ public class SettingsActivity extends AppCompatActivity {
         float scale = prefs.getFloat("portrait_scale", 1f);
         ((android.widget.TextView) findViewById(R.id.set_foto_sub)).setText(
             uri == null || uri.isEmpty()
-                ? "Dummy · skala " + String.format(java.util.Locale.US, "%.2f", scale)
+                ? "Belum ada foto · skala " + String.format(java.util.Locale.US, "%.2f", scale)
                 : "Foto sendiri · skala " + String.format(java.util.Locale.US, "%.2f", scale));
     }
 

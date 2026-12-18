@@ -744,7 +744,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mUiState.setPortraitOffsetY(clamp(prefs.getFloat(PREF_PORTRAIT_OFFSET_Y, 0f), -40f, 40f));
         String value = prefs.getString(PREF_PORTRAIT, null);
         if (value == null || value.isEmpty()) {
-            loadDummyPortrait();
+            mUiState.setPortraitBitmap(null);
             return;
         }
         final String requested = value;
@@ -755,7 +755,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 if (!requested.equals(homePrefs().getString(PREF_PORTRAIT, null))) return;
                 if (bitmap == null) {
                     homePrefs().edit().remove(PREF_PORTRAIT).apply();
-                    loadDummyPortrait();
+                    mUiState.setPortraitBitmap(null);
                     return;
                 }
                 mUiState.setPortraitBitmap(bitmap);
@@ -767,14 +767,4 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         return Math.max(min, Math.min(max, v));
     }
 
-    private void loadDummyPortrait() {
-        try (java.io.InputStream in = getResources().openRawResource(R.raw.kaimux_home_portrait)) {
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192]; int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            byte[] png = android.util.Base64.decode(out.toString("UTF-8"), android.util.Base64.DEFAULT);
-            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
-            if (bmp != null) mUiState.setPortraitBitmap(bmp);
-        } catch (Exception ignored) { }
-    }
 }

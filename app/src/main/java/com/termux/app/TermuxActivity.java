@@ -989,9 +989,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         tiles.put(R.id.term_tile_music, com.termux.app.home.MusicActivity.class);
         tiles.put(R.id.term_tile_github, com.termux.app.home.GitHubActivity.class);
         tiles.put(R.id.term_tile_ai, com.termux.app.home.AiActivity.class);
-        tiles.put(R.id.term_tile_wallpaper,
-            com.termux.app.activities.SettingsActivity.class);
-        tiles.put(R.id.term_tile_update, com.termux.app.home.KaimuxHomeActivity.class);
         tiles.put(R.id.term_tile_settings,
             com.termux.app.activities.SettingsActivity.class);
         for (java.util.Map.Entry<Integer, Class<?>> e : tiles.entrySet()) {
@@ -1001,11 +998,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 startActivity(new Intent(this, e.getValue()));
             });
         }
-        View paket = findViewById(R.id.term_tile_paket);
-        if (paket != null) paket.setOnClickListener(v -> {
-            sheet.setVisibility(View.GONE);
-            insertIntoTerminal("pkg update && pkg upgrade", false);
-        });
     }
 
     private void setToolbarTabs() {
