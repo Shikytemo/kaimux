@@ -53,40 +53,22 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private static final String HOME_PREFS = "kaimux_home";
     private static final String PREF_WALLPAPER = "wallpaper_uri";
 
-    private ImageView mWallpaper;
-    private View mScrim;
+    private final HomeUiState mUiState = new HomeUiState();
+    private UpdateChecker.UpdateInfo mPendingUpdate;
+    private final List<String> mSessionTitles = new ArrayList<>();
+    private int mSessionIndexShown;
+    private long mLastStatusRefreshMs;
+    private int mStatusGeneration;
     private TextView mStatusChip;
     private TextView mGitHubChip;
     private TextView mGitHubBody;
     private TextView mGitHubHint;
     private TextView mUpdateSummary;
     private LinearLayout mStatusRows;
-    private TextView mSessionsTitle;
-    private TextView mSessionTitle;
-    private TextView mSessionMeta;
-    private TextView mSessionCmd;
-    private TextView mSessionIndex;
-    private TextView mCycleSession;
-    private View mSheetBack1;
-    private TextView mSheetBack1Title;
-    private TextView mSheetBack1Meta;
-    private View mSheetBack2;
-    private TextView mOrbLabel;
-    private TextView mOrbCount;
-    private View mMoreSheet;
-    private final List<String> mSessionTitles = new ArrayList<>();
-    private int mSessionIndexShown;
     private LinearLayout mRecentRows;
     private TextView mRecentEmpty;
     private TextView mTileMusicBody;
     private TextView mTileAiBody;
-    private View mOpenTerminal;
-    private View mUpdateCheck;
-    private TextView mUpdateLabel;
-    private TextView mWallpaperReset;
-
-    private long mLastStatusRefreshMs;
-    private int mStatusGeneration;
 
     private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
         @Override
@@ -121,7 +103,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         com.termux.app.home.Kaimux2026.INSTANCE.applyGlassOverlay(this);
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
-        setContentView(R.layout.activity_kaimux_home);
+        androidx.compose.ui.platform.ComposeView composeView = new androidx.compose.ui.platform.ComposeView(this);
+        setContentView(composeView);
         KaimuxSystemBars.apply(this);
 
         mWallpaper = findViewById(R.id.home_wallpaper);
@@ -193,10 +176,11 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         if (mGitHubHint != null) mGitHubHint.setOnClickListener(v -> copyGitHubTokenPath());
         mUpdateCheck.setOnClickListener(v -> checkUpdates(false));
 
+        refreshGreeting();
+        loadHomePortrait();
         maybeShowOnboarding();
         handleOpenExtra(getIntent());
         loadWallpaper();
-        refreshUpdateSummary();
         checkUpdates(true);
     }
 
@@ -249,7 +233,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         refreshGreeting();
         refreshSessions();
         // Shell manager may bind after Home resumes; refresh once more.
-        if (mSessionTitle != null) mSessionTitle.postDelayed(this::refreshSessions, 800);
+        getWindow().getDecorView().postDelayed(this::refreshSessions, 800);
         refreshRecentFiles();
         refreshMusicTile();
         refreshAiTile();
@@ -262,6 +246,10 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     @SuppressLint("MissingSuperCall") // intentional: custom back handling
     @Override
     public void onBackPressed() {
+        if (mUiState.isMoreOpen()) {
+            mUiState.setMoreOpen(false);
+            return;
+        }
         moveTaskToBack(true);
     }
 
@@ -290,15 +278,10 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     }
 
     private void refreshGreeting() {
-        TextView date = findViewById(R.id.home_date);
-        if (date != null) {
-            String formatted = new java.text.SimpleDateFormat(
-                "EEEE, d MMM yyyy", new java.util.Locale("id", "ID"))
-                .format(new java.util.Date());
-            date.setText(formatted.toUpperCase(new java.util.Locale("id", "ID")));
-        }
-        TextView greeting = findViewById(R.id.home_greeting);
-        if (greeting == null) return;
+        String formatted = new java.text.SimpleDateFormat(
+            "EEEE, d MMM yyyy", new java.util.Locale("id", "ID"))
+            .format(new java.util.Date());
+        mUiState.setDateText(formatted.toUpperCase(new java.util.Locale("id", "ID")));
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         int base = hour >= 5 && hour < 11 ? R.string.kaimux_music_greeting_morning
             : hour >= 11 && hour < 15 ? R.string.kaimux_music_greeting_afternoon
@@ -306,17 +289,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             : R.string.kaimux_music_greeting_evening;
         String name = MusicProviders.profileName(this);
         if (name.isEmpty()) name = "Kaii";
-        greeting.setText(getString(base) + " " + name);
-    }
-
-    private void setMoreOpen(boolean open) {
-        if (mMoreSheet != null)
-            mMoreSheet.setVisibility(open ? View.VISIBLE : View.GONE);
-        android.widget.ImageButton moreBtn = findViewById(R.id.home_nav_more);
-        if (moreBtn != null) {
-            moreBtn.setImageTintList(android.content.res.ColorStateList.valueOf(
-                open ? Color.WHITE : resolveThemeColor(com.google.android.material.R.attr.colorOnSurfaceVariant)));
-        }
+        mUiState.setGreetingText(getString(base) + " " + name);
     }
 
     private void cycleSession() {
@@ -327,28 +300,30 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
     private void renderSessionSheet() {
         if (mSessionTitles.isEmpty()) {
-            mSessionTitle.setText(R.string.kaimux_sessions_none_title);
-            if (mSessionCmd != null) mSessionCmd.setText(R.string.kaimux_sessions_cmd_empty);
-            mSessionMeta.setText(R.string.kaimux_sessions_none_footer);
-            mSessionIndex.setText("");
-            if (mSheetBack1Title != null) mSheetBack1Title.setText("");
-            if (mSheetBack1Meta != null) mSheetBack1Meta.setText("");
+            mUiState.setActiveSessionTitle(getString(R.string.kaimux_sessions_none_title));
+            mUiState.setActiveSessionCmd(getString(R.string.kaimux_sessions_cmd_empty));
+            mUiState.setActiveSessionMeta(getString(R.string.kaimux_sessions_none_footer));
+            mUiState.setActiveSessionPid("");
+            mUiState.setNextSessionTitle("");
+            mUiState.setNextSessionMeta("");
             return;
         }
         if (mSessionIndexShown >= mSessionTitles.size()) mSessionIndexShown = 0;
-        mSessionTitle.setText(mSessionTitles.get(mSessionIndexShown));
-        if (mSessionCmd != null) mSessionCmd.setText("$ " + mSessionTitles.get(mSessionIndexShown));
-        mSessionMeta.setText(getResources().getQuantityString(
+        String title = mSessionTitles.get(mSessionIndexShown);
+        mUiState.setActiveSessionTitle(title);
+        mUiState.setActiveSessionCmd("$ " + title);
+        String runningText = getResources().getQuantityString(
             R.plurals.kaimux_sessions_running, mSessionTitles.size(),
-            IdFormat.number(mSessionTitles.size())));
-        mSessionIndex.setText((mSessionIndexShown + 1) + "/" + mSessionTitles.size());
+            IdFormat.number(mSessionTitles.size()));
+        mUiState.setActiveSessionMeta(runningText + " · " + (mSessionIndexShown + 1) + "/" + mSessionTitles.size() + " lembar");
+        mUiState.setActiveSessionPid((mSessionIndexShown + 1) + "/" + mSessionTitles.size());
         if (mSessionTitles.size() > 1) {
             int nextIdx = (mSessionIndexShown + 1) % mSessionTitles.size();
-            if (mSheetBack1Title != null) mSheetBack1Title.setText(mSessionTitles.get(nextIdx));
-            if (mSheetBack1Meta != null) mSheetBack1Meta.setText((nextIdx + 1) + "/" + mSessionTitles.size());
+            mUiState.setNextSessionTitle(mSessionTitles.get(nextIdx));
+            mUiState.setNextSessionMeta((nextIdx + 1) + "/" + mSessionTitles.size());
         } else {
-            if (mSheetBack1Title != null) mSheetBack1Title.setText("");
-            if (mSheetBack1Meta != null) mSheetBack1Meta.setText("");
+            mUiState.setNextSessionTitle("");
+            mUiState.setNextSessionMeta("");
         }
     }
 
@@ -422,7 +397,6 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     /** Operate entry point: stacked sheet shows real running sessions,
      *  "Ganti lembar" cycles them, tap front card to resume. */
     private void refreshSessions() {
-        if (mSessionTitle == null) return;
         List<TermuxSession> sessions = Collections.emptyList();
         TermuxShellManager manager = TermuxShellManager.getShellManager();
         if (manager != null && manager.mTermuxSessions != null)
@@ -440,18 +414,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         }
         if (mSessionIndexShown >= mSessionTitles.size()) mSessionIndexShown = 0;
 
-        boolean none = mSessionTitles.isEmpty();
-        mSessionsTitle.setText(R.string.kaimux_sessions_active_label);
-        mOrbLabel.setText(R.string.kaimux_open_terminal);
-        mOrbCount.setText(none ? getString(R.string.kaimux_sessions_none_count)
-            : getResources().getQuantityString(R.plurals.kaimux_sessions_running,
-                mSessionTitles.size(), IdFormat.number(mSessionTitles.size())));
-        mCycleSession.setVisibility(mSessionTitles.size() > 1 ? View.VISIBLE : View.GONE);
-        // Stacked-sheet visual from design: back sheets always peek.
-        mSheetBack1.setVisibility(View.VISIBLE);
-        mSheetBack2.setVisibility(View.VISIBLE);
-        View enter = findViewById(R.id.home_session_enter);
-        if (enter != null) enter.setVisibility(View.VISIBLE);
+        mUiState.setSessionCount(mSessionTitles.size());
+        mUiState.setCanCycleSession(mSessionTitles.size() > 1);
         renderSessionSheet();
     }
 
@@ -617,36 +581,33 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
     private void checkUpdates(boolean silent) {
         if (!silent) {
-            mUpdateCheck.setEnabled(false);
-            mUpdateLabel.setText(R.string.kaimux_checking);
-            if (mUpdateSummary != null) mUpdateSummary.setText(R.string.kaimux_checking);
+            Toast.makeText(this, R.string.kaimux_checking, Toast.LENGTH_SHORT).show();
         }
         UpdateChecker.check(this, new UpdateChecker.Callback() {
             @Override
             public void onResult(UpdateChecker.UpdateInfo info) {
                 if (isFinishing() || isDestroyed()) return;
-                mUpdateCheck.setEnabled(true);
-                mUpdateLabel.setText(R.string.kaimux_update_tile);
                 if (info.newer) {
-                    String label = info.tag;
-                    if (mUpdateSummary != null) mUpdateSummary.setText("Pembaruan tersedia: " + label);
-                    mUpdateLabel.setText("Pasang");
-                    mUpdateCheck.setOnClickListener(v -> showUpdateDialog(info));
+                    mPendingUpdate = info;
+                    mUiState.setUpdateAvailableTag(info.tag);
                     if (!silent) {
                         showUpdateDialog(info);
                     }
-                } else if (!silent) {
-                    if (mUpdateSummary != null) mUpdateSummary.setText(R.string.kaimux_update_none);
+                } else {
+                    mPendingUpdate = null;
+                    mUiState.setUpdateAvailableTag(null);
+                    if (!silent) {
+                        Toast.makeText(KaimuxHomeActivity.this, R.string.kaimux_update_none, Toast.LENGTH_SHORT).show();
+                    }
                 }
             }
 
             @Override
             public void onError(String message) {
                 if (isFinishing() || isDestroyed()) return;
-                mUpdateCheck.setEnabled(true);
-                mUpdateLabel.setText(R.string.kaimux_update_tile);
                 if (!silent) {
-                    if (mUpdateSummary != null) mUpdateSummary.setText(getString(R.string.kaimux_update_error, message));
+                    Toast.makeText(KaimuxHomeActivity.this,
+                        getString(R.string.kaimux_update_error, message), Toast.LENGTH_SHORT).show();
                 }
             }
         });
@@ -757,15 +718,11 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private void loadWallpaper() {
         String value = homePrefs().getString(PREF_WALLPAPER, null);
         if (value == null || value.isEmpty()) {
-            mWallpaper.setImageDrawable(null);
-            mWallpaper.setVisibility(View.INVISIBLE);
-            mScrim.setVisibility(View.GONE);
-            if (mWallpaperReset != null) mWallpaperReset.setVisibility(View.GONE);
+            mUiState.setWallpaperBitmap(null);
             return;
         }
 
         final String requested = value;
-        if (mWallpaperReset != null) mWallpaperReset.setVisibility(View.VISIBLE);
         new Thread(() -> {
             Bitmap bitmap = decodeWallpaper(Uri.parse(requested));
             runOnUiThread(() -> {
@@ -774,16 +731,11 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 if (bitmap == null) {
                     homePrefs().edit().remove(PREF_WALLPAPER).apply();
                     releaseWallpaperPermission(requested);
-                    mWallpaper.setImageDrawable(null);
-                    mWallpaper.setVisibility(View.INVISIBLE);
-                    mScrim.setVisibility(View.GONE);
-                    if (mWallpaperReset != null) mWallpaperReset.setVisibility(View.GONE);
+                    mUiState.setWallpaperBitmap(null);
                     Toast.makeText(this, R.string.kaimux_wallpaper_failed, Toast.LENGTH_SHORT).show();
                     return;
                 }
-                mWallpaper.setImageBitmap(bitmap);
-                mWallpaper.setVisibility(View.VISIBLE);
-                mScrim.setVisibility(View.VISIBLE);
+                mUiState.setWallpaperBitmap(bitmap);
             });
         }, "kaimux-wallpaper").start();
     }
@@ -825,7 +777,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             byte[] png = android.util.Base64.decode(out.toString("UTF-8"), android.util.Base64.DEFAULT);
             android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
-            if (bmp != null) ((android.widget.ImageView) findViewById(R.id.home_portrait)).setImageBitmap(bmp);
+            if (bmp != null) mUiState.setPortraitBitmap(bmp);
         } catch (Exception ignored) { }
     }
 }
