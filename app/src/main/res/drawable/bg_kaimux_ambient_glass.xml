@@ -10,13 +10,13 @@
     </item>
     <item android:top="-220dp" android:left="-140dp" android:right="120dp" android:bottom="420dp">
         <shape android:shape="oval">
-            <gradient android:centerColor="#33FFFFFF" android:endColor="#00FFFFFF"
+            <gradient android:centerColor="#14FFFFFF" android:endColor="#00FFFFFF"
                 android:gradientRadius="560dp" android:type="radial" />
         </shape>
     </item>
     <item android:top="380dp" android:left="180dp" android:right="-180dp" android:bottom="-160dp">
         <shape android:shape="oval">
-            <gradient android:centerColor="#26FFFFFF" android:endColor="#00FFFFFF"
+            <gradient android:centerColor="#0FFFFFFF" android:endColor="#00FFFFFF"
                 android:gradientRadius="520dp" android:type="radial" />
         </shape>
     </item>

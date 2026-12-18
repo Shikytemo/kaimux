@@ -361,6 +361,18 @@
     <string name="kaimux_update_available">Basis Termux upstream merilis %1$s. Build Kaimux mengambil perubahan ini di versi berikutnya.</string>
     <string name="kaimux_update_error">Tidak bisa mengecek update: %1$s Cek internet, lalu coba lagi.</string>
     <string name="kaimux_update_open">Catatan rilis</string>
+    <string name="kaimux_home_shell_ready">Lingkungan shell siap digunakan.</string>
+    <string name="kaimux_home_portrait_cd">Ganti wallpaper</string>
+    <string name="kaimux_sessions_active_label">SESI AKTIF</string>
+    <string name="kaimux_sessions_cycle">Ganti lembar</string>
+    <string name="kaimux_sessions_enter">Masuk sesi</string>
+    <string name="kaimux_sessions_none_count">Tidak ada sesi aktif</string>
+    <string name="kaimux_more_menu">MENU LAINNYA</string>
+    <string name="kaimux_more_close">Tutup menu lainnya</string>
+    <string name="kaimux_tile_ai_short">Agnes</string>
+    <string name="kaimux_update_tile">Update</string>
+    <string name="kaimux_quick_commands">PERINTAH CEPAT</string>
+    <string name="kaimux_greeting_sore">Selamat sore</string>
     <string name="kaimux_footer">Kaimux · berbasis Termux 0.118.0</string>
 
     <!-- GitHub connect -->
