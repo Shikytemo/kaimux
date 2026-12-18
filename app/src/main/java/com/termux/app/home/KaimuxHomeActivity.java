@@ -68,6 +68,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private TextView mSessionIndex;
     private TextView mCycleSession;
     private View mSheetBack1;
+    private TextView mSheetBack1Title;
+    private TextView mSheetBack1Meta;
     private View mSheetBack2;
     private TextView mOrbLabel;
     private TextView mOrbCount;
@@ -137,6 +139,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mSessionIndex = findViewById(R.id.home_session_index);
         mCycleSession = findViewById(R.id.home_cycle_session);
         mSheetBack1 = findViewById(R.id.home_sheet_back1);
+        mSheetBack1Title = findViewById(R.id.home_sheet_back1_title);
+        mSheetBack1Meta = findViewById(R.id.home_sheet_back1_meta);
         mSheetBack2 = findViewById(R.id.home_sheet_back2);
         mOrbLabel = findViewById(R.id.home_orb_label);
         mOrbCount = findViewById(R.id.home_orb_count);
@@ -150,18 +154,23 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         mUpdateLabel = findViewById(R.id.home_update_label);
         mWallpaperReset = findViewById(R.id.home_wallpaper_reset);
 
-        mStatusChip.setText(getString(R.string.kaimux_status_ready));
+        if (mStatusChip != null) mStatusChip.setText(getString(R.string.kaimux_status_ready));
         refreshGreeting();
 
         mOpenTerminal.setOnClickListener(v -> openTerminal());
-        findViewById(R.id.home_cmd_pkg).setOnClickListener(v -> confirmAndRunCommand("pkg update && pkg upgrade"));
-        findViewById(R.id.home_cmd_git).setOnClickListener(v -> openTerminalWithCommand("git status"));
-        findViewById(R.id.home_cmd_ls).setOnClickListener(v -> openTerminalWithCommand("ls -la"));
-        findViewById(R.id.home_cmd_df).setOnClickListener(v -> openTerminalWithCommand("df -h"));
+        View cmdPkg = findViewById(R.id.home_cmd_pkg);
+        if (cmdPkg != null) cmdPkg.setOnClickListener(v -> confirmAndRunCommand("pkg update && pkg upgrade"));
+        View cmdGit = findViewById(R.id.home_cmd_git);
+        if (cmdGit != null) cmdGit.setOnClickListener(v -> openTerminalWithCommand("git status"));
+        View cmdLs = findViewById(R.id.home_cmd_ls);
+        if (cmdLs != null) cmdLs.setOnClickListener(v -> openTerminalWithCommand("ls -la"));
+        View cmdDf = findViewById(R.id.home_cmd_df);
+        if (cmdDf != null) cmdDf.setOnClickListener(v -> openTerminalWithCommand("df -h"));
         findViewById(R.id.home_tile_music).setOnClickListener(v -> openMusic());
         findViewById(R.id.home_tile_ai).setOnClickListener(v ->
             startActivity(new Intent(this, AiActivity.class)));
-        findViewById(R.id.home_files_open).setOnClickListener(v -> openFiles());
+        View filesOpen = findViewById(R.id.home_files_open);
+        if (filesOpen != null) filesOpen.setOnClickListener(v -> openFiles());
         findViewById(R.id.home_more_files).setOnClickListener(v -> openFiles());
         findViewById(R.id.home_tile_github).setOnClickListener(v -> openGitHub());
         loadHomePortrait();
@@ -180,16 +189,19 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         findViewById(R.id.home_more_close).setOnClickListener(v -> setMoreOpen(false));
         findViewById(R.id.home_settings).setOnClickListener(v ->
             startActivity(new Intent(this, SettingsActivity.class)));
-        findViewById(R.id.home_status_refresh).setOnClickListener(v -> refreshStatus());
+        View statusRefresh = findViewById(R.id.home_status_refresh);
+        if (statusRefresh != null) statusRefresh.setOnClickListener(v -> refreshStatus());
         findViewById(R.id.home_wallpaper_pick).setOnClickListener(v ->
             mWallpaperPicker.launch(new String[]{"image/*"}));
-        mWallpaperReset.setOnClickListener(v -> {
-            String previous = homePrefs().getString(PREF_WALLPAPER, null);
-            homePrefs().edit().remove(PREF_WALLPAPER).apply();
-            if (previous != null) releaseWallpaperPermission(previous);
-            loadWallpaper();
-        });
-        mGitHubHint.setOnClickListener(v -> copyGitHubTokenPath());
+        if (mWallpaperReset != null) {
+            mWallpaperReset.setOnClickListener(v -> {
+                String previous = homePrefs().getString(PREF_WALLPAPER, null);
+                homePrefs().edit().remove(PREF_WALLPAPER).apply();
+                if (previous != null) releaseWallpaperPermission(previous);
+                loadWallpaper();
+            });
+        }
+        if (mGitHubHint != null) mGitHubHint.setOnClickListener(v -> copyGitHubTokenPath());
         mUpdateCheck.setOnClickListener(v -> checkUpdates(false));
 
         maybeShowOnboarding();
@@ -311,6 +323,11 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private void setMoreOpen(boolean open) {
         if (mMoreSheet != null)
             mMoreSheet.setVisibility(open ? View.VISIBLE : View.GONE);
+        android.widget.ImageButton moreBtn = findViewById(R.id.home_nav_more);
+        if (moreBtn != null) {
+            moreBtn.setImageTintList(android.content.res.ColorStateList.valueOf(
+                open ? Color.WHITE : resolveThemeColor(com.google.android.material.R.attr.colorOnSurfaceVariant)));
+        }
     }
 
     private void cycleSession() {
@@ -325,6 +342,8 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             if (mSessionCmd != null) mSessionCmd.setText(R.string.kaimux_sessions_cmd_empty);
             mSessionMeta.setText(R.string.kaimux_sessions_none_footer);
             mSessionIndex.setText("");
+            if (mSheetBack1Title != null) mSheetBack1Title.setText("");
+            if (mSheetBack1Meta != null) mSheetBack1Meta.setText("");
             return;
         }
         if (mSessionIndexShown >= mSessionTitles.size()) mSessionIndexShown = 0;
@@ -334,6 +353,14 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             R.plurals.kaimux_sessions_running, mSessionTitles.size(),
             IdFormat.number(mSessionTitles.size())));
         mSessionIndex.setText((mSessionIndexShown + 1) + "/" + mSessionTitles.size());
+        if (mSessionTitles.size() > 1) {
+            int nextIdx = (mSessionIndexShown + 1) % mSessionTitles.size();
+            if (mSheetBack1Title != null) mSheetBack1Title.setText(mSessionTitles.get(nextIdx));
+            if (mSheetBack1Meta != null) mSheetBack1Meta.setText((nextIdx + 1) + "/" + mSessionTitles.size());
+        } else {
+            if (mSheetBack1Title != null) mSheetBack1Title.setText("");
+            if (mSheetBack1Meta != null) mSheetBack1Meta.setText("");
+        }
     }
 
     private void openTerminal() {
@@ -507,13 +534,14 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     }
 
     private void refreshGitHub() {
+        if (mGitHubHint == null || mGitHubChip == null || mGitHubBody == null) return;
         boolean connected = GitHubAuth.isConnected(this);
         mGitHubHint.setVisibility(connected ? View.VISIBLE : View.GONE);
 
         if (!connected) {
             mGitHubChip.setText(R.string.kaimux_github_not_linked);
             mGitHubBody.setText(R.string.kaimux_github_disconnected_body);
-            mStatusChip.setText(R.string.kaimux_status_ready);
+            if (mStatusChip != null) mStatusChip.setText(R.string.kaimux_status_ready);
             return;
         }
 
@@ -593,6 +621,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     }
 
     private void refreshUpdateSummary() {
+        if (mUpdateSummary == null) return;
         mUpdateSummary.setText(getString(R.string.kaimux_update_summary,
             UpdateChecker.installedVersion(this)));
     }
@@ -601,7 +630,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         if (!silent) {
             mUpdateCheck.setEnabled(false);
             mUpdateLabel.setText(R.string.kaimux_checking);
-            mUpdateSummary.setText(R.string.kaimux_checking);
+            if (mUpdateSummary != null) mUpdateSummary.setText(R.string.kaimux_checking);
         }
         UpdateChecker.check(this, new UpdateChecker.Callback() {
             @Override
@@ -611,14 +640,14 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 mUpdateLabel.setText(R.string.kaimux_update_tile);
                 if (info.newer) {
                     String label = info.tag;
-                    mUpdateSummary.setText("Pembaruan tersedia: " + label);
+                    if (mUpdateSummary != null) mUpdateSummary.setText("Pembaruan tersedia: " + label);
                     mUpdateLabel.setText("Pasang");
                     mUpdateCheck.setOnClickListener(v -> showUpdateDialog(info));
                     if (!silent) {
                         showUpdateDialog(info);
                     }
                 } else if (!silent) {
-                    mUpdateSummary.setText(R.string.kaimux_update_none);
+                    if (mUpdateSummary != null) mUpdateSummary.setText(R.string.kaimux_update_none);
                 }
             }
 
@@ -628,7 +657,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 mUpdateCheck.setEnabled(true);
                 mUpdateLabel.setText(R.string.kaimux_update_tile);
                 if (!silent) {
-                    mUpdateSummary.setText(getString(R.string.kaimux_update_error, message));
+                    if (mUpdateSummary != null) mUpdateSummary.setText(getString(R.string.kaimux_update_error, message));
                 }
             }
         });
@@ -742,12 +771,12 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             mWallpaper.setImageDrawable(null);
             mWallpaper.setVisibility(View.INVISIBLE);
             mScrim.setVisibility(View.GONE);
-            mWallpaperReset.setVisibility(View.GONE);
+            if (mWallpaperReset != null) mWallpaperReset.setVisibility(View.GONE);
             return;
         }
 
         final String requested = value;
-        mWallpaperReset.setVisibility(View.VISIBLE);
+        if (mWallpaperReset != null) mWallpaperReset.setVisibility(View.VISIBLE);
         new Thread(() -> {
             Bitmap bitmap = decodeWallpaper(Uri.parse(requested));
             runOnUiThread(() -> {
@@ -759,7 +788,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                     mWallpaper.setImageDrawable(null);
                     mWallpaper.setVisibility(View.INVISIBLE);
                     mScrim.setVisibility(View.GONE);
-                    mWallpaperReset.setVisibility(View.GONE);
+                    if (mWallpaperReset != null) mWallpaperReset.setVisibility(View.GONE);
                     Toast.makeText(this, R.string.kaimux_wallpaper_failed, Toast.LENGTH_SHORT).show();
                     return;
                 }
