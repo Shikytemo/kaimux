@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.Kaimux.Splash" parent="Theme.TermuxApp.DayNight.NoActionBar">
         <item name="android:windowBackground">@drawable/bg_splash</item>
-        <item name="android:windowSplashScreenBackground">#0E2B1E</item>
+        <item name="android:windowSplashScreenBackground">#0E0E0E</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_foreground</item>
     </style>
 </resources>

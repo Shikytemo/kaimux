@@ -289,8 +289,15 @@ public final class ExtraKeysView extends GridLayout {
 
     /** Apply the idle or active fill and text colors to a key. */
     private void applyButtonAppearance(MaterialButton button, boolean active) {
-        button.setBackgroundTintList(ColorStateList.valueOf(active ? mButtonActiveBackgroundColor : mButtonBackgroundColor));
-        button.setTextColor(active ? mButtonActiveTextColor : mButtonTextColor);
+        // Home glass key: gradient drawable idle, white fill when active (CTRL lock).
+        if (active) {
+            button.setBackgroundTintList(ColorStateList.valueOf(0xFFFFFFFF));
+            button.setTextColor(0xFF141313);
+        } else {
+            button.setBackgroundResource(R.drawable.bg_kaimux_extra_key);
+            button.setBackgroundTintList(null);
+            button.setTextColor(0xFFF4F0EF);
+        }
     }
 
     /** Remove Material button insets so keys fill their grid cells predictably. */
@@ -303,8 +310,8 @@ public final class ExtraKeysView extends GridLayout {
         button.setInsetBottom(0);
         button.setPadding(0, 0, 0, 0);
         button.setAllCaps(mButtonTextAllCaps);
-        button.setCornerRadius(dpToPx(10));
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        button.setCornerRadius(dpToPx(8));
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         // At font scale 1.3 labels like HOME wrapped and clipped; keep one
         // line and shrink the text to fit the key instead.
         button.setMaxLines(1);

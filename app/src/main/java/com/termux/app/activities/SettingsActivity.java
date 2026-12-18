@@ -82,7 +82,7 @@ public class SettingsActivity extends AppCompatActivity {
                         "Wallpaper Home diganti", android.widget.Toast.LENGTH_SHORT).show();
                 });
         findViewById(R.id.set_wallpaper).setOnClickListener(v ->
-            new androidx.appcompat.app.AlertDialog.Builder(this)
+            com.termux.app.home.KaimuxDialogs.builder(this)
                 .setTitle("Wallpaper")
                 .setItems(new CharSequence[]{"Pilih gambar", "Reset wallpaper"}, (d, w) -> {
                     if (w == 0) {
@@ -92,6 +92,41 @@ public class SettingsActivity extends AppCompatActivity {
                             .remove("wallpaper_uri").apply();
                         android.widget.Toast.makeText(this,
                             "Wallpaper direset", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                }).show());
+        // Foto Home: portrait photo + position/size, same prefs Home reads.
+        androidx.activity.result.ActivityResultLauncher<String[]> fotoPicker =
+            registerForActivityResult(
+                new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+                uri -> {
+                    if (uri == null) return;
+                    try {
+                        getContentResolver().takePersistableUriPermission(uri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (Exception ignored) {
+                    }
+                    getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
+                        .putString("portrait_uri", uri.toString()).apply();
+                    updateFotoSub();
+                    android.widget.Toast.makeText(this,
+                        "Foto Home diganti", android.widget.Toast.LENGTH_SHORT).show();
+                });
+        updateFotoSub();
+        findViewById(R.id.set_foto).setOnClickListener(v ->
+            com.termux.app.home.KaimuxDialogs.builder(this)
+                .setTitle("Foto Home")
+                .setItems(new CharSequence[]{"Pilih foto", "Atur posisi & ukuran", "Reset foto"}, (d, w) -> {
+                    if (w == 0) {
+                        fotoPicker.launch(new String[]{"image/*"});
+                    } else if (w == 1) {
+                        showFotoPositionDialog();
+                    } else {
+                        getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
+                            .remove("portrait_uri").remove("portrait_scale")
+                            .remove("portrait_offset_x").remove("portrait_offset_y").apply();
+                        updateFotoSub();
+                        android.widget.Toast.makeText(this,
+                            "Foto Home direset ke dummy", android.widget.Toast.LENGTH_SHORT).show();
                     }
                 }).show());
         // Font terminal: real list, applies the bundled font file.
@@ -106,7 +141,7 @@ public class SettingsActivity extends AppCompatActivity {
             }
         }
         findViewById(R.id.set_font).setOnClickListener(v ->
-            new androidx.appcompat.app.AlertDialog.Builder(this)
+            com.termux.app.home.KaimuxDialogs.builder(this)
                 .setTitle("Font terminal")
                 .setItems(fontEntries, (d, w) -> {
                     getSharedPreferences("kaimux_music", MODE_PRIVATE).edit()
@@ -139,7 +174,7 @@ public class SettingsActivity extends AppCompatActivity {
         // Ukuran teks: writes the real Termux font-size property.
         findViewById(R.id.set_ukuran).setOnClickListener(v -> {
             String[] sizes = {"10", "12", "14", "16", "18", "20", "24"};
-            new androidx.appcompat.app.AlertDialog.Builder(this)
+            com.termux.app.home.KaimuxDialogs.builder(this)
                 .setTitle("Ukuran teks terminal")
                 .setItems(sizes, (d, w) -> {
                     try {
@@ -169,7 +204,7 @@ public class SettingsActivity extends AppCompatActivity {
         String[] themeEntries = getResources().getStringArray(R.array.kaimux_theme_entries);
         String[] themeValues = getResources().getStringArray(R.array.kaimux_theme_values);
         findViewById(R.id.set_warna).setOnClickListener(v ->
-            new androidx.appcompat.app.AlertDialog.Builder(this)
+            com.termux.app.home.KaimuxDialogs.builder(this)
                 .setTitle("Warna")
                 .setItems(themeEntries, (d, w) -> {
                     String mode = themeValues[w];
@@ -211,11 +246,87 @@ public class SettingsActivity extends AppCompatActivity {
                     }
                 }));
         findViewById(R.id.set_tentang).setOnClickListener(v ->
-            new androidx.appcompat.app.AlertDialog.Builder(this)
+            com.termux.app.home.KaimuxDialogs.builder(this)
                 .setTitle("Tentang Kaimux")
                 .setMessage("Kaimux, fork Termux dengan glass dashboard, musik, GitHub, dan AI Agnes.\n\nVersi "
                     + com.termux.app.home.UpdateChecker.installedVersion(this))
                 .setPositiveButton("Tutup", null).show());
+    }
+
+
+    private void updateFotoSub() {
+        android.content.SharedPreferences prefs =
+            getSharedPreferences("kaimux_home", MODE_PRIVATE);
+        String uri = prefs.getString("portrait_uri", null);
+        float scale = prefs.getFloat("portrait_scale", 1f);
+        ((android.widget.TextView) findViewById(R.id.set_foto_sub)).setText(
+            uri == null || uri.isEmpty()
+                ? "Dummy · skala " + String.format(java.util.Locale.US, "%.2f", scale)
+                : "Foto sendiri · skala " + String.format(java.util.Locale.US, "%.2f", scale));
+    }
+
+    private void showFotoPositionDialog() {
+        android.content.SharedPreferences prefs =
+            getSharedPreferences("kaimux_home", MODE_PRIVATE);
+        float density = getResources().getDisplayMetrics().density;
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (20 * density);
+        box.setPadding(pad, pad / 2, pad, 0);
+
+        android.widget.TextView scaleLabel = new android.widget.TextView(this);
+        android.widget.SeekBar scaleBar = new android.widget.SeekBar(this);
+        scaleBar.setMax(120); // 0.60 .. 1.80 step 0.01
+        scaleBar.setProgress(Math.round((prefs.getFloat("portrait_scale", 1f) - 0.6f) * 100));
+        android.widget.TextView xLabel = new android.widget.TextView(this);
+        android.widget.SeekBar xBar = new android.widget.SeekBar(this);
+        xBar.setMax(80); // -40 .. 40 dp
+        xBar.setProgress(Math.round(prefs.getFloat("portrait_offset_x", 0f)) + 40);
+        android.widget.TextView yLabel = new android.widget.TextView(this);
+        android.widget.SeekBar yBar = new android.widget.SeekBar(this);
+        yBar.setMax(80);
+        yBar.setProgress(Math.round(prefs.getFloat("portrait_offset_y", 0f)) + 40);
+
+        Runnable refreshLabels = () -> {
+            scaleLabel.setText("Ukuran: " + String.format(java.util.Locale.US, "%.2fx",
+                0.6f + scaleBar.getProgress() / 100f));
+            xLabel.setText("Geser horizontal: " + (xBar.getProgress() - 40) + " dp");
+            yLabel.setText("Geser vertikal: " + (yBar.getProgress() - 40) + " dp");
+        };
+        android.widget.SeekBar.OnSeekBarChangeListener listener =
+            new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar bar,
+                        int progress, boolean fromUser) {
+                    if (!fromUser) return;
+                    prefs.edit()
+                        .putFloat("portrait_scale", 0.6f + scaleBar.getProgress() / 100f)
+                        .putFloat("portrait_offset_x", xBar.getProgress() - 40f)
+                        .putFloat("portrait_offset_y", yBar.getProgress() - 40f)
+                        .apply();
+                    refreshLabels.run();
+                    updateFotoSub();
+                }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar bar) { }
+                @Override public void onStopTrackingTouch(android.widget.SeekBar bar) { }
+            };
+        scaleBar.setOnSeekBarChangeListener(listener);
+        xBar.setOnSeekBarChangeListener(listener);
+        yBar.setOnSeekBarChangeListener(listener);
+        refreshLabels.run();
+        box.addView(scaleLabel); box.addView(scaleBar);
+        box.addView(xLabel); box.addView(xBar);
+        box.addView(yLabel); box.addView(yBar);
+
+        com.termux.app.home.KaimuxDialogs.builder(this)
+            .setTitle("Posisi & ukuran foto")
+            .setView(box)
+            .setPositiveButton("Selesai", null)
+            .setNeutralButton("Reset posisi", (d, w) -> {
+                prefs.edit().remove("portrait_scale")
+                    .remove("portrait_offset_x").remove("portrait_offset_y").apply();
+                updateFotoSub();
+            })
+            .show();
     }
 
     @Override

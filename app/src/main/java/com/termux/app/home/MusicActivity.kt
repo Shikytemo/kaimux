@@ -1012,7 +1012,7 @@ class MusicActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------- UI
 
-    /** Stitch 2026 Emerald Obsidian glass surface: #1d201e with subtle mint top edge. */
+    /** Home glass surface. */
     private fun glassBrush(): Brush = Brush.verticalGradient(
         listOf(Kaimux2026.Surface.copy(alpha = 0.85f), Kaimux2026.SurfaceLow.copy(alpha = 0.70f))
     )
@@ -1046,7 +1046,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     )
                 )
             ) {
-                // Stitch ambient emerald pool behind glass surfaces.
+                // Ambient neutral pool behind glass surfaces.
                 Box(
                     Modifier.fillMaxWidth().height(340.dp)
                         .background(

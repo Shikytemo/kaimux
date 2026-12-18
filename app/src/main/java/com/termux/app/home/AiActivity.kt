@@ -1123,7 +1123,7 @@ class AiActivity : AppCompatActivity() {
                     Column(
                         Modifier.fillMaxWidth().padding(vertical = 6.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF0E1110))
+                            .background(Kaimux2026.Bg)
                             .border(1.dp, hairline, RoundedCornerShape(14.dp))
                     ) {
                         Row(

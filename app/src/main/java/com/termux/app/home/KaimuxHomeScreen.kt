@@ -44,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -94,6 +96,9 @@ class HomeUiState {
     var dateText by mutableStateOf("")
     var greetingText by mutableStateOf("Selamat malam Kaii")
     var portraitBitmap by mutableStateOf<Bitmap?>(null)
+    var portraitScale by mutableStateOf(1f)
+    var portraitOffsetX by mutableStateOf(0f)
+    var portraitOffsetY by mutableStateOf(0f)
     var wallpaperBitmap by mutableStateOf<Bitmap?>(null)
     var sessionCount by mutableStateOf(0)
     var activeSessionTitle by mutableStateOf("")
@@ -111,6 +116,7 @@ interface HomeUiCallbacks {
     fun onOpenTerminal()
     fun onCycleSession()
     fun onPickWallpaper()
+    fun onOpenPhotoSettings()
     fun onOpenFiles()
     fun onOpenMusic()
     fun onOpenGitHub()
@@ -227,7 +233,7 @@ fun KaimuxHomeScreen(state: HomeUiState, callbacks: HomeUiCallbacks) {
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
                 // 1. Editorial Header: Mono Date + Greeting + Faded B&W Portrait
-                EditorialHeader(state = state, onPortraitClick = callbacks::onPickWallpaper)
+                EditorialHeader(state = state, onPortraitClick = callbacks::onOpenPhotoSettings)
 
                 // 2. Circular Glass Orb Button: Buka Terminal
                 TerminalOrbLauncher(
@@ -355,37 +361,31 @@ private fun EditorialHeader(state: HomeUiState, onPortraitClick: () -> Unit) {
                         contentScale = ContentScale.Crop,
                         alignment = Alignment.TopCenter,
                         colorFilter = ColorFilter.colorMatrix(bwContrastMatrix),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .offset(x = state.portraitOffsetX.dp, y = state.portraitOffsetY.dp)
+                            .graphicsLayer(
+                                scaleX = state.portraitScale,
+                                scaleY = state.portraitScale,
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            )
+                            .drawWithContent {
+                                drawContent()
+                                // Circular blurred alpha mask: face solid, edges melt into bg, no box
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        0f to Color.Black,
+                                        0.48f to Color.Black,
+                                        0.72f to Color.Black.copy(alpha = 0.45f),
+                                        0.9f to Color.Transparent,
+                                        1f to Color.Transparent,
+                                        center = Offset(size.width * 0.5f, size.height * 0.42f),
+                                        radius = size.minDimension * 0.64f
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
                     )
-                    // 4-edge + radial fade overlay matching HTML mask + gradient overlays
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val bg = HomePalette.Background
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0f to bg,
-                                0.18f to Color.Transparent
-                            )
-                        )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.65f to Color.Transparent,
-                                0.88f to bg.copy(alpha = 0.72f),
-                                1f to bg
-                            )
-                        )
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                0f to bg,
-                                0.25f to Color.Transparent
-                            )
-                        )
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                0.78f to Color.Transparent,
-                                1f to bg
-                            )
-                        )
-                    }
                 }
             }
         }

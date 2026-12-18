@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Stitch 2026 Dark Emerald Obsidian surface tokens for Music & Home -->
-    <color name="kaimux_music_bg">#111412</color>
-    <color name="kaimux_music_surface">#1D201E</color>
-    <color name="kaimux_music_surface_high">#282B28</color>
-    <color name="kaimux_music_text">#E1E3DF</color>
-    <color name="kaimux_music_muted">#C0C9C0</color>
-    <color name="kaimux_music_line">#404942</color>
-    <color name="kaimux_music_scrim">#CC111412</color>
-    <color name="kaimux_music_seek_track">#33B1F2CA</color>
-    <color name="kaimux_music_cover_stroke">#40B1F2CA</color>
+    <!-- Stitch 2026 Monochrome Glass surface tokens for Music & Home -->
+    <color name="kaimux_music_bg">#0E0E0E</color>
+    <color name="kaimux_music_surface">#141313</color>
+    <color name="kaimux_music_surface_high">#201F1F</color>
+    <color name="kaimux_music_text">#F4F0EF</color>
+    <color name="kaimux_music_muted">#C4C7C7</color>
+    <color name="kaimux_music_line">#353434</color>
+    <color name="kaimux_music_scrim">#CC0E0E0E</color>
+    <color name="kaimux_music_seek_track">#33FFFFFF</color>
+    <color name="kaimux_music_cover_stroke">#33FFFFFF</color>
 
 </resources>

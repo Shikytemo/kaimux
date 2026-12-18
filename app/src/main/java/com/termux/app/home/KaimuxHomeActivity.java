@@ -52,6 +52,10 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
     private static final String HOME_PREFS = "kaimux_home";
     private static final String PREF_WALLPAPER = "wallpaper_uri";
+    private static final String PREF_PORTRAIT = "portrait_uri";
+    private static final String PREF_PORTRAIT_SCALE = "portrait_scale";
+    private static final String PREF_PORTRAIT_OFFSET_X = "portrait_offset_x";
+    private static final String PREF_PORTRAIT_OFFSET_Y = "portrait_offset_y";
 
     private final HomeUiState mUiState = new HomeUiState();
     private UpdateChecker.UpdateInfo mPendingUpdate;
@@ -112,6 +116,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             @Override public void onCycleSession() { cycleSession(); }
             @Override public void onPickWallpaper() {
                 mWallpaperPicker.launch(new String[]{"image/*"});
+            }
+            @Override public void onOpenPhotoSettings() {
+                startActivity(new Intent(KaimuxHomeActivity.this, SettingsActivity.class));
             }
             @Override public void onOpenFiles() { openFiles(); }
             @Override public void onOpenMusic() { openMusic(); }
@@ -186,6 +193,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             checkUpdates(true);
         }
         refreshGreeting();
+        loadHomePortrait();
         refreshSessions();
         // Shell manager may bind after Home resumes; refresh once more.
         getWindow().getDecorView().postDelayed(this::refreshSessions, 800);
@@ -287,7 +295,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     }
 
     private void confirmAndRunCommand(String command) {
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        KaimuxDialogs.materialBuilder(this)
             .setTitle("Jalankan perintah?")
             .setMessage(command)
             .setPositiveButton("Jalankan", (d, w) -> openTerminalWithCommand(command))
@@ -578,7 +586,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         if (info.notes != null && !info.notes.trim().isEmpty()) {
             msg.append("\n\n").append(info.notes.trim());
         }
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
+        MaterialAlertDialogBuilder builder = KaimuxDialogs.materialBuilder(this)
             .setTitle("Pembaruan Kaimux")
             .setMessage(msg.toString())
             .setNegativeButton(R.string.kaimux_cancel, null);
@@ -593,7 +601,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
 
     private void startInAppUpdate(UpdateChecker.UpdateInfo info) {
         if (!UpdateChecker.canInstallPackages(this)) {
-            new MaterialAlertDialogBuilder(this)
+            KaimuxDialogs.materialBuilder(this)
                 .setTitle("Izin Pasang Aplikasi")
                 .setMessage("Izinkan Kaimux memasang pembaruan APK dari sumber ini, lalu ketuk Unduh & Pasang lagi.")
                 .setPositiveButton("Buka Setelan", (d, w) -> UpdateChecker.requestInstallPermission(this))
@@ -617,7 +625,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         status.setText("Menghubungkan ke rilis...");
         box.addView(status);
 
-        androidx.appcompat.app.AlertDialog progressDialog = new MaterialAlertDialogBuilder(this)
+        androidx.appcompat.app.AlertDialog progressDialog = KaimuxDialogs.materialBuilder(this)
             .setTitle("Mengunduh " + info.tag)
             .setView(box)
             .setCancelable(false)
@@ -703,6 +711,10 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     }
 
     private Bitmap decodeWallpaper(Uri uri) {
+        return decodeSampled(uri, 1600);
+    }
+
+    private Bitmap decodeSampled(Uri uri, int maxDim) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
@@ -712,7 +724,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
 
             int sample = 1;
-            while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600)
+            while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim)
                 sample *= 2;
 
             BitmapFactory.Options options = new BitmapFactory.Options();
@@ -726,6 +738,36 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     }
 
     private void loadHomePortrait() {
+        SharedPreferences prefs = homePrefs();
+        mUiState.setPortraitScale(clamp(prefs.getFloat(PREF_PORTRAIT_SCALE, 1f), 0.6f, 1.8f));
+        mUiState.setPortraitOffsetX(clamp(prefs.getFloat(PREF_PORTRAIT_OFFSET_X, 0f), -40f, 40f));
+        mUiState.setPortraitOffsetY(clamp(prefs.getFloat(PREF_PORTRAIT_OFFSET_Y, 0f), -40f, 40f));
+        String value = prefs.getString(PREF_PORTRAIT, null);
+        if (value == null || value.isEmpty()) {
+            loadDummyPortrait();
+            return;
+        }
+        final String requested = value;
+        new Thread(() -> {
+            Bitmap bitmap = decodeSampled(Uri.parse(requested), 1200);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!requested.equals(homePrefs().getString(PREF_PORTRAIT, null))) return;
+                if (bitmap == null) {
+                    homePrefs().edit().remove(PREF_PORTRAIT).apply();
+                    loadDummyPortrait();
+                    return;
+                }
+                mUiState.setPortraitBitmap(bitmap);
+            });
+        }, "kaimux-portrait").start();
+    }
+
+    private static float clamp(float v, float min, float max) {
+        return Math.max(min, Math.min(max, v));
+    }
+
+    private void loadDummyPortrait() {
         try (java.io.InputStream in = getResources().openRawResource(R.raw.kaimux_home_portrait)) {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             byte[] buf = new byte[8192]; int n;

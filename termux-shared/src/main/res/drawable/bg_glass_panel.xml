@@ -1,14 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Glass panel: gloss gradient from strong surface down to glass surface. -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <gradient
-        android:angle="270"
-        android:startColor="@color/termux_glass_surface_strong"
-        android:endColor="@color/termux_glass_surface"
-        android:type="linear" />
-    <corners android:radius="16dp" />
-    <stroke
-        android:width="1dp"
-        android:color="@color/termux_glass_border" />
-</shape>
+<!-- Home glass: gradient white .11 -> .03 -> .08, stroke white .20, specular top. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><shape android:shape="rectangle"><corners android:radius="20dp" /><solid android:color="#F21C1B1B" /></shape></item>
+    <item><shape android:shape="rectangle"><corners android:radius="20dp" />
+        <gradient android:angle="315" android:startColor="#1CFFFFFF" android:centerColor="#08FFFFFF" android:centerX="0.52" android:endColor="#14FFFFFF" android:type="linear" />
+        <stroke android:width="1dp" android:color="#33FFFFFF" /></shape></item>
+    <item android:height="40dp" android:gravity="top"><shape android:shape="rectangle"><corners android:radius="20dp" />
+        <gradient android:angle="270" android:startColor="#1AFFFFFF" android:endColor="#00FFFFFF" android:type="linear" /></shape></item>
+</layer-list>

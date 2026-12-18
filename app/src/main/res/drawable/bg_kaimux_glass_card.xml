@@ -1,13 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Real glass: diagonal white gradient, specular stroke, top highlight. -->
+<!-- Home glass, exact: linear 135deg white .11 -> .03 (52%) -> .08, stroke white .20, top specular .42. No green. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="24dp" />
-            <gradient android:angle="315" android:startColor="@color/kaimux_glass_grad_start"
-                android:centerColor="@color/kaimux_glass_grad_center" android:endColor="@color/kaimux_glass_grad_end"
-                android:type="linear" />
-            <stroke android:width="1dp" android:color="@color/kaimux_glass_stroke" />
+            <gradient android:angle="315" android:startColor="#1CFFFFFF"
+                android:centerColor="#08FFFFFF" android:centerX="0.52"
+                android:endColor="#14FFFFFF" android:type="linear" />
+            <stroke android:width="1dp" android:color="#33FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient android:angle="270" android:startColor="#6BFFFFFF"
+                android:centerColor="#00FFFFFF" android:centerY="0.08"
+                android:endColor="#00FFFFFF" android:type="linear" />
+            <stroke android:width="1dp" android:color="#00FFFFFF" />
         </shape>
     </item>
 </layer-list>

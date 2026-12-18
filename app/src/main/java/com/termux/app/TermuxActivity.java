@@ -339,10 +339,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         if (mIsInvalidState) return;
 
-        com.termux.app.home.KaimuxBottomNav bottomNav =
-            findViewById(R.id.terminal_bottom_nav);
-        if (bottomNav != null) bottomNav.setActive(R.id.nav_terminal);
-
         if (mTermuxTerminalSessionActivityClient != null)
             mTermuxTerminalSessionActivityClient.onResume();
 
@@ -660,6 +656,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             showNewNamedSessionDialog();
             return true;
         });
+        setFloatingNav();
     }
 
     private void showNewNamedSessionDialog() {
@@ -706,9 +703,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         mSessionCountView = findViewById(R.id.session_count);
 
         findViewById(R.id.session_rail_menu_button).setOnClickListener(v -> getDrawer().openDrawer(Gravity.LEFT));
-        com.termux.app.home.KaimuxBottomNav bottomNav =
-            findViewById(R.id.terminal_bottom_nav);
-        if (bottomNav != null) bottomNav.setActive(R.id.nav_terminal);
         findViewById(R.id.session_rail_ai_button).setOnClickListener(v ->
             showAiCommandPalette());
 
@@ -718,6 +712,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             showNewNamedSessionDialog();
             return true;
         });
+        setFloatingNav();
     }
 
     /** AI command palette: describe it, Agnes writes the command. */
@@ -911,7 +906,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         if (TextUtils.isEmpty(label)) label = session.getTitle();
         if (TextUtils.isEmpty(label)) label = getString(R.string.session_default_name, index + 1);
         label = label.replace('\n', ' ').trim();
-        return "[" + (index + 1) + "] " + label;
+        return (index + 1) + " \u00b7 " + label;
     }
 
     /** Update selected-state styling without rebuilding the rail. */
@@ -927,6 +922,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             if (selected) activeChip = chip;
         }
 
+        updateTerminalHeader(currentSession);
         if (activeChip != null && mSessionRailScroll.getVisibility() == View.VISIBLE) {
             final View target = activeChip;
             mSessionRailScroll.post(() -> {
@@ -937,6 +933,80 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
 
+
+
+    /** Design header: "Terminal N" + real shell/PID meta, never dummy. */
+    private void updateTerminalHeader(TerminalSession current) {
+        android.widget.TextView title = findViewById(R.id.terminal_title);
+        android.widget.TextView meta = findViewById(R.id.terminal_meta);
+        if (title == null || meta == null) return;
+        int index = -1;
+        String shell = null;
+        if (mTermuxService != null && current != null) {
+            java.util.List<TermuxSession> sessions =
+                mTermuxService.getTermuxSessions();
+            for (int i = 0; i < sessions.size(); i++) {
+                if (sessions.get(i).getTerminalSession() == current) {
+                    index = i;
+                    try {
+                        shell = sessions.get(i).getExecutionCommand().shellName;
+                    } catch (Exception ignored) { }
+                    break;
+                }
+            }
+        }
+        title.setText(index >= 0 ? "Terminal " + (index + 1) : "Terminal");
+        StringBuilder sb = new StringBuilder();
+        if (shell != null && !shell.trim().isEmpty()) sb.append(shell.trim());
+        else if (current != null && !TextUtils.isEmpty(current.mSessionName))
+            sb.append(current.mSessionName.trim());
+        if (current != null && current.getPid() > 0) {
+            if (sb.length() > 0) sb.append(" \u00b7 ");
+            sb.append("PID ").append(current.getPid());
+        }
+        meta.setText(sb.toString());
+    }
+
+    /** Floating pill nav + Menu Lainnya sheet, same handlers as Home. */
+    private void setFloatingNav() {
+        View sheet = findViewById(R.id.terminal_more_sheet);
+        View more = findViewById(R.id.term_nav_more);
+        if (sheet == null || more == null) return;
+        more.setOnClickListener(v ->
+            sheet.setVisibility(sheet.getVisibility() == View.VISIBLE
+                ? View.GONE : View.VISIBLE));
+        findViewById(R.id.terminal_more_close).setOnClickListener(v ->
+            sheet.setVisibility(View.GONE));
+        findViewById(R.id.term_nav_terminal).setOnClickListener(v -> {
+            sheet.setVisibility(View.GONE);
+            if (mTerminalView != null) mTerminalView.requestFocus();
+        });
+        findViewById(R.id.term_nav_home).setOnClickListener(v ->
+            startActivity(new Intent(this,
+                com.termux.app.home.KaimuxHomeActivity.class)));
+        java.util.Map<Integer, Class<?>> tiles = new java.util.HashMap<>();
+        tiles.put(R.id.term_tile_files, com.termux.app.home.FileBrowserActivity.class);
+        tiles.put(R.id.term_tile_music, com.termux.app.home.MusicActivity.class);
+        tiles.put(R.id.term_tile_github, com.termux.app.home.GitHubActivity.class);
+        tiles.put(R.id.term_tile_ai, com.termux.app.home.AiActivity.class);
+        tiles.put(R.id.term_tile_wallpaper,
+            com.termux.app.activities.SettingsActivity.class);
+        tiles.put(R.id.term_tile_update, com.termux.app.home.KaimuxHomeActivity.class);
+        tiles.put(R.id.term_tile_settings,
+            com.termux.app.activities.SettingsActivity.class);
+        for (java.util.Map.Entry<Integer, Class<?>> e : tiles.entrySet()) {
+            View tile = findViewById(e.getKey());
+            if (tile != null) tile.setOnClickListener(v -> {
+                sheet.setVisibility(View.GONE);
+                startActivity(new Intent(this, e.getValue()));
+            });
+        }
+        View paket = findViewById(R.id.term_tile_paket);
+        if (paket != null) paket.setOnClickListener(v -> {
+            sheet.setVisibility(View.GONE);
+            insertIntoTerminal("pkg update && pkg upgrade", false);
+        });
+    }
 
     private void setToolbarTabs() {
         MaterialButton keysTab = findViewById(R.id.terminal_toolbar_keys_tab);
@@ -961,12 +1031,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     private void applyToolbarTabState(MaterialButton tab, boolean selected) {
         tab.setSelected(selected);
-        int backgroundColor = selected
-            ? MaterialColors.getColor(tab, com.google.android.material.R.attr.colorSecondaryContainer)
-            : Color.TRANSPARENT;
-        int textColor = selected
-            ? MaterialColors.getColor(tab, com.google.android.material.R.attr.colorOnSecondaryContainer)
-            : MaterialColors.getColor(tab, com.google.android.material.R.attr.colorOnSurfaceVariant);
+        int backgroundColor = selected ? 0xFFFFFFFF : 0x14FFFFFF;
+        int textColor = selected ? 0xFF141313 : 0xFFC4C7C7;
         tab.setBackgroundTintList(ColorStateList.valueOf(backgroundColor));
         tab.setTextColor(textColor);
     }
@@ -977,6 +1043,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     @SuppressLint("RtlHardcoded")
     @Override
     public void onBackPressed() {
+        View moreSheet = findViewById(R.id.terminal_more_sheet);
+        if (moreSheet != null && moreSheet.getVisibility() == View.VISIBLE) {
+            moreSheet.setVisibility(View.GONE);
+            return;
+        }
         if (getDrawer().isDrawerOpen(Gravity.LEFT)) {
             getDrawer().closeDrawers();
         } else {
