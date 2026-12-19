@@ -94,134 +94,247 @@ public final class UpdateChecker {
     }
 
     public static void check(Context context, Callback callback) {
-        GitHubClient.getReleases(context, REPO, new GitHubClient.Callback() {
-            @Override
-            public void onSuccess(Object result) {
-                if (!(result instanceof JSONArray)) {
-                    callback.onError("respons rilis tidak terduga");
-                    return;
-                }
-                JSONArray arr = (JSONArray) result;
-                // GitHub does not sort releases by publish time, so pick the
-                // non-draft release with an APK asset and the newest
-                // published_at instead of trusting index 0.
-                JSONObject release = null;
-                String newestPublished = "";
-                for (int i = 0; i < arr.length(); i++) {
-                    JSONObject item = arr.optJSONObject(i);
-                    if (item == null || item.optBoolean("draft", false)) continue;
-                    JSONArray itemAssets = item.optJSONArray("assets");
-                    boolean hasApk = false;
-                    if (itemAssets != null) {
-                        for (int j = 0; j < itemAssets.length(); j++) {
-                            JSONObject asset = itemAssets.optJSONObject(j);
-                            if (asset != null
-                                    && asset.optString("name", "").endsWith(".apk")) {
-                                hasApk = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!hasApk) continue;
-                    String published = item.optString("published_at",
-                        item.optString("created_at", ""));
-                    if (release == null || published.compareTo(newestPublished) > 0) {
-                        release = item;
-                        newestPublished = published;
-                    }
-                }
-                if (release == null) {
-                    callback.onResult(new UpdateInfo(
-                        installedVersion(context), "", "", "", "", "", 0, BuildConfig.KAIMUX_GIT_SHA, false));
-                    return;
-                }
-
-                String tag = release.optString("tag_name", release.optString("name", "unknown"));
-                String title = release.optString("name", tag);
-                String notes = release.optString("body", "");
-                String htmlUrl = release.optString("html_url", "");
-                String remoteSha = extractSha(tag + " " + title + " " + notes);
-
-                String bestApkUrl = "";
-                String bestApkName = "";
-                long bestApkSize = 0;
-                JSONArray assets = release.optJSONArray("assets");
-                if (assets != null) {
-                    String primaryAbi = Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0
-                        ? Build.SUPPORTED_ABIS[0] : "arm64-v8a";
-                    int bestScore = -1;
-                    for (int i = 0; i < assets.length(); i++) {
-                        JSONObject a = assets.optJSONObject(i);
-                        if (a == null) continue;
-                        String name = a.optString("name", "");
-                        if (!name.endsWith(".apk")) continue;
-                        int score = 1;
-                        if (name.contains(primaryAbi)) score = 100;
-                        else if (name.contains("universal")) score = 50;
-                        if (score > bestScore) {
-                            bestScore = score;
-                            bestApkUrl = a.optString("browser_download_url", "");
-                            bestApkName = name;
-                            bestApkSize = a.optLong("size", 0);
-                        }
-                    }
-                }
-
-                boolean versionNewer = compareVersions(tag, installedVersion(context)) > 0;
-                boolean hasApk = !bestApkUrl.isEmpty();
-                String installedSha = BuildConfig.KAIMUX_GIT_SHA == null
-                    ? "" : BuildConfig.KAIMUX_GIT_SHA.trim().toLowerCase(java.util.Locale.US);
-
-                // A different tag SHA is NOT proof of a newer build: CI
-                // publishes a release per pushed commit and an intermediate
-                // commit's release can finish publishing after the head
-                // commit's, so the newest published_at can point at an
-                // older commit (Kaii 2026-12-18: e975264 offered over the
-                // installed 991e135). Only offer when GitHub's compare API
-                // proves the release commit is ahead of the installed one.
-                if (!hasApk || remoteSha.isEmpty() || !isSha(installedSha)) {
-                    // No SHA pair to compare: fall back to the numeric
-                    // version only, never to "different tag = newer".
-                    boolean newer = hasApk && versionNewer;
-                    callback.onResult(new UpdateInfo(
-                        tag, title, notes, htmlUrl, bestApkUrl, bestApkName, bestApkSize, remoteSha, newer));
-                    return;
-                }
-                if (sameSha(installedSha, remoteSha)) {
-                    callback.onResult(new UpdateInfo(
-                        tag, title, notes, htmlUrl, bestApkUrl, bestApkName, bestApkSize, remoteSha, false));
-                    return;
-                }
-                final String fTag = tag;
-                final String fTitle = title;
-                final String fNotes = notes;
-                final String fHtmlUrl = htmlUrl;
-                final String fApkUrl = bestApkUrl;
-                final String fApkName = bestApkName;
-                final long fApkSize = bestApkSize;
-                final String fRemoteSha = remoteSha;
-                IO.execute(() -> {
-                    String status = fetchCompareStatus(installedSha, fRemoteSha);
-                    MAIN.post(() -> {
-                        if (status == null) {
-                            // Cannot prove the release is newer (offline,
-                            // rate limit, unknown hash): do not offer an
-                            // update that might be a downgrade.
-                            callback.onError("gagal memastikan rilis lebih baru, "
-                                + "update tidak ditawarkan");
-                        } else {
-                            callback.onResult(new UpdateInfo(
-                                fTag, fTitle, fNotes, fHtmlUrl, fApkUrl, fApkName,
-                                fApkSize, fRemoteSha, isNewerStatus(status)));
-                        }
-                    });
-                });
+        final Context appCtx = context.getApplicationContext();
+        // Primary path: ask GitHub for the beta branch head, build the
+        // release tag for that exact commit and fetch that release
+        // directly. The releases list cannot be trusted for ordering:
+        // every OTA tag used to point at master, so all releases shared
+        // one created_at and the newest beta release sat at position 27
+        // of the list, past the old per_page=15 page the checker read
+        // (Kaii 2026-12-19: update to 643806c never appeared). The list
+        // remains only as a fallback for when the head commit's release
+        // is not published yet (CI still running).
+        IO.execute(() -> {
+            JSONObject direct = fetchBetaHeadRelease(appCtx);
+            if (direct != null) {
+                MAIN.post(() -> handleRelease(context, direct, callback));
+                return;
             }
+            MAIN.post(() -> GitHubClient.getReleases(context, REPO, new GitHubClient.Callback() {
+                @Override
+                public void onSuccess(Object result) {
+                    if (!(result instanceof JSONArray)) {
+                        callback.onError("respons rilis tidak terduga");
+                        return;
+                    }
+                    JSONObject release = pickNewestRelease((JSONArray) result);
+                    if (release == null) {
+                        callback.onResult(new UpdateInfo(
+                            installedVersion(context), "", "", "", "", "", 0,
+                            BuildConfig.KAIMUX_GIT_SHA, false));
+                        return;
+                    }
+                    handleRelease(context, release, callback);
+                }
 
-            @Override
-            public void onError(String message) {
-                callback.onError(message);
+                @Override
+                public void onError(String message) {
+                    callback.onError(message);
+                }
+            }));
+        });
+    }
+
+    /**
+     * Newest non-draft release with an APK asset, by published_at.
+     * List position means nothing (see check()), so scan the whole page.
+     */
+    static JSONObject pickNewestRelease(JSONArray arr) {
+        if (arr == null) return null;
+        JSONObject release = null;
+        String newestPublished = "";
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject item = arr.optJSONObject(i);
+            if (item == null || item.optBoolean("draft", false)) continue;
+            if (!hasApkAsset(item)) continue;
+            String published = item.optString("published_at",
+                item.optString("created_at", ""));
+            if (release == null || published.compareTo(newestPublished) > 0) {
+                release = item;
+                newestPublished = published;
             }
+        }
+        return release;
+    }
+
+    static boolean hasApkAsset(JSONObject release) {
+        JSONArray assets = release == null ? null : release.optJSONArray("assets");
+        if (assets == null) return false;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.optJSONObject(i);
+            if (asset != null && asset.optString("name", "").endsWith(".apk")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Release tag the OTA workflow publishes for a commit, e.g. v0.118.0+643806c. */
+    static String releaseTagFor(String installedVersion, String sha) {
+        if (!isSha(sha)) return "";
+        String base = installedVersion == null ? "" : installedVersion.trim();
+        if (base.startsWith("v") || base.startsWith("V")) base = base.substring(1);
+        int plus = base.indexOf('+');
+        if (plus >= 0) base = base.substring(0, plus);
+        int dash = base.indexOf('-');
+        if (dash >= 0) base = base.substring(0, dash);
+        if (base.isEmpty()) return "";
+        return "v" + base + "+" + sha.substring(0, 7).toLowerCase(java.util.Locale.US);
+    }
+
+    /**
+     * Final offer decision. Same commit is never an update, and when both
+     * SHAs are known only compare status "ahead" offers (never a
+     * downgrade). Without a SHA pair, fall back to the numeric version.
+     */
+    static boolean decideOffer(boolean hasApk, String installedSha, String remoteSha,
+                               String compareStatus, boolean versionNewer) {
+        if (!hasApk) return false;
+        if (sameSha(installedSha, remoteSha)) return false;
+        if (isSha(installedSha) && isSha(remoteSha)) return isNewerStatus(compareStatus);
+        return versionNewer;
+    }
+
+    /**
+     * Beta head commit -> its OTA release, or null when the branch or the
+     * release cannot be fetched (offline, CI not published yet, no APK).
+     * Runs on the IO executor; never throws.
+     */
+    private static JSONObject fetchBetaHeadRelease(Context context) {
+        try {
+            JSONObject branch = fetchJson(context,
+                "https://api.github.com/repos/" + REPO + "/branches/beta");
+            if (branch == null) return null;
+            JSONObject commit = branch.optJSONObject("commit");
+            String headSha = commit == null ? "" : commit.optString("sha", "");
+            String tag = releaseTagFor(installedVersion(context), headSha);
+            if (tag.isEmpty()) return null;
+            JSONObject release = fetchJson(context,
+                "https://api.github.com/repos/" + REPO + "/releases/tags/"
+                    + tag.replace("+", "%2B"));
+            if (release == null || release.optBoolean("draft", false)
+                    || !hasApkAsset(release)) {
+                return null;
+            }
+            return release;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** GET a GitHub API JSON object, with the in-app token when logged in. */
+    private static JSONObject fetchJson(Context context, String url) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            conn.setRequestProperty("Accept", "application/vnd.github+json");
+            conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+            conn.setRequestProperty("User-Agent", "Kaimux-Updater");
+            String token = GitHubAuth.getToken(context);
+            if (token != null && !token.isEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer " + token);
+            }
+            if (conn.getResponseCode() != 200) return null;
+            StringBuilder body = new StringBuilder();
+            try (InputStream in = new BufferedInputStream(conn.getInputStream())) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    body.append(new String(buf, 0, n,
+                        java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            return new JSONObject(body.toString());
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static void handleRelease(Context context, JSONObject release, Callback callback) {
+        String tag = release.optString("tag_name", release.optString("name", "unknown"));
+        String title = release.optString("name", tag);
+        String notes = release.optString("body", "");
+        String htmlUrl = release.optString("html_url", "");
+        String remoteSha = extractSha(tag + " " + title + " " + notes);
+
+        String bestApkUrl = "";
+        String bestApkName = "";
+        long bestApkSize = 0;
+        JSONArray assets = release.optJSONArray("assets");
+        if (assets != null) {
+            String primaryAbi = Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0
+                ? Build.SUPPORTED_ABIS[0] : "arm64-v8a";
+            int bestScore = -1;
+            for (int i = 0; i < assets.length(); i++) {
+                JSONObject a = assets.optJSONObject(i);
+                if (a == null) continue;
+                String name = a.optString("name", "");
+                if (!name.endsWith(".apk")) continue;
+                int score = 1;
+                if (name.contains(primaryAbi)) score = 100;
+                else if (name.contains("universal")) score = 50;
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestApkUrl = a.optString("browser_download_url", "");
+                    bestApkName = name;
+                    bestApkSize = a.optLong("size", 0);
+                }
+            }
+        }
+
+        boolean versionNewer = compareVersions(tag, installedVersion(context)) > 0;
+        boolean hasApk = !bestApkUrl.isEmpty();
+        String installedSha = BuildConfig.KAIMUX_GIT_SHA == null
+            ? "" : BuildConfig.KAIMUX_GIT_SHA.trim().toLowerCase(java.util.Locale.US);
+
+        // A different tag SHA is NOT proof of a newer build: CI
+        // publishes a release per pushed commit and an intermediate
+        // commit's release can finish publishing after the head
+        // commit's, so the newest published_at can point at an
+        // older commit (Kaii 2026-12-18: e975264 offered over the
+        // installed 991e135). Only offer when GitHub's compare API
+        // proves the release commit is ahead of the installed one.
+        if (!hasApk || remoteSha.isEmpty() || !isSha(installedSha)) {
+            // No SHA pair to compare: fall back to the numeric
+            // version only, never to "different tag = newer".
+            boolean newer = hasApk && versionNewer;
+            callback.onResult(new UpdateInfo(
+                tag, title, notes, htmlUrl, bestApkUrl, bestApkName, bestApkSize, remoteSha, newer));
+            return;
+        }
+        if (sameSha(installedSha, remoteSha)) {
+            callback.onResult(new UpdateInfo(
+                tag, title, notes, htmlUrl, bestApkUrl, bestApkName, bestApkSize, remoteSha, false));
+            return;
+        }
+        final String fTag = tag;
+        final String fTitle = title;
+        final String fNotes = notes;
+        final String fHtmlUrl = htmlUrl;
+        final String fApkUrl = bestApkUrl;
+        final String fApkName = bestApkName;
+        final long fApkSize = bestApkSize;
+        final String fRemoteSha = remoteSha;
+        IO.execute(() -> {
+            String status = fetchCompareStatus(installedSha, fRemoteSha);
+            MAIN.post(() -> {
+                if (status == null) {
+                    // Cannot prove the release is newer (offline,
+                    // rate limit, unknown hash): do not offer an
+                    // update that might be a downgrade.
+                    callback.onError("gagal memastikan rilis lebih baru, "
+                        + "update tidak ditawarkan");
+                } else {
+                    callback.onResult(new UpdateInfo(
+                        fTag, fTitle, fNotes, fHtmlUrl, fApkUrl, fApkName,
+                        fApkSize, fRemoteSha,
+                        decideOffer(true, installedSha, fRemoteSha, status, false)));
+                }
+            });
         });
     }
 
