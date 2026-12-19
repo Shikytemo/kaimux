@@ -686,12 +686,12 @@ public final class AgentTools {
         String channel = "kaimux-agent";
         if (android.os.Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(new android.app.NotificationChannel(
-                channel, "Agnes Agent", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+                channel, "Agent", android.app.NotificationManager.IMPORTANCE_DEFAULT));
         }
         android.app.Notification notification =
             new android.app.Notification.Builder(mContext, channel)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle(title == null || title.isEmpty() ? "Agnes" : title)
+                .setContentTitle(title == null || title.isEmpty() ? "Agent" : title)
                 .setContentText(text == null ? "" : text)
                 .setAutoCancel(true)
                 .build();
@@ -784,7 +784,7 @@ public final class AgentTools {
             mContext.getSystemService(Context.ALARM_SERVICE);
         android.content.Intent intent = new android.content.Intent(
             mContext, AgentAlarmReceiver.class);
-        intent.putExtra("text", text == null ? "Pengingat Agnes" : text);
+        intent.putExtra("text", text == null ? "Pengingat Agent" : text);
         android.app.PendingIntent pending = android.app.PendingIntent.getBroadcast(
             mContext, (int) (System.currentTimeMillis() % 100000), intent,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT
@@ -1204,7 +1204,7 @@ public final class AgentTools {
         params.put("protocolVersion", "2025-03-26");
         params.put("capabilities", new JSONObject());
         JSONObject client = new JSONObject();
-        client.put("name", "kaimux-agnes");
+        client.put("name", "kaimux-agent");
         client.put("version", "1.0");
         params.put("clientInfo", client);
         return params;

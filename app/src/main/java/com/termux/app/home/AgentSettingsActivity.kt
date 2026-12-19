@@ -148,7 +148,7 @@ class AgentSettingsActivity : AppCompatActivity() {
                         SettingRow(
                             icon = R.drawable.ic_kaimux_sparkles,
                             title = "Provider",
-                            subtitle = "${profile.name} · ${profile.model} · $maskedKey"
+                            subtitle = "${AiProfile.displayLabel(profile.name)} · ${AiProfile.displayLabel(profile.model)} · $maskedKey"
                         ) {
                             startActivity(Intent(this@AgentSettingsActivity, AiActivity::class.java)
                                 .putExtra(AiActivity.EXTRA_OPEN_PANEL, "profiles"))

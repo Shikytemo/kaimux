@@ -357,7 +357,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         if (mTileAiBody == null) return;
         AiProfile active = AiProviderStore.active(this);
         if (active.isConfigured()) {
-            mTileAiBody.setText("Siap · " + active.displayAssistantName() + " (" + active.model + ")");
+            mTileAiBody.setText("Siap · " + active.displayAssistantName() + " (" + AiProfile.displayLabel(active.model) + ")");
         } else {
             mTileAiBody.setText("Multi-provider Agent · Tap untuk atur");
         }

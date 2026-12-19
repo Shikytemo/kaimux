@@ -333,7 +333,7 @@ class OnboardingActivity : AppCompatActivity() {
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(painterResource(R.drawable.ic_kaimux_arrow_back),
-                        contentDescription = "Kembali ke langkah nama",
+                        contentDescription = "Kembali ke isian nama",
                         tint = onSurface, modifier = Modifier.size(20.dp))
                 }
                 Spacer(Modifier.width(12.dp))

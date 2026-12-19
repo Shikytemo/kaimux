@@ -40,7 +40,7 @@ public final class AgentForegroundService extends Service {
             getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(new NotificationChannel(
-                CHANNEL, "Agnes bekerja", NotificationManager.IMPORTANCE_LOW));
+                CHANNEL, "Agent bekerja", NotificationManager.IMPORTANCE_LOW));
         }
         Intent stopIntent = new Intent(this, AgentForegroundService.class);
         stopIntent.setAction(ACTION_STOP);
@@ -51,7 +51,7 @@ public final class AgentForegroundService extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification notification = new Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Agnes lagi kerja")
+            .setContentTitle("Agent lagi kerja")
             .setContentText("Ketuk untuk membuka, atau berhenti dari sini.")
             .setContentIntent(openPending)
             .addAction(new Notification.Action.Builder(

@@ -14,7 +14,10 @@ import java.util.List;
 /**
  * Full agentic loop for Agnes inside Kaimux. The model answers with one JSON
  * object per step: either a tool call or the final answer. Tool results are
- * fed back as observations until the task is done or the step budget ends.
+ * fed back as observations until the model finishes, the provider errors,
+ * or the user presses Stop. There is deliberately NO step/iteration budget
+ * (Kaii 2026-12-19: "gada batas langkah ai"); context compaction/pruning
+ * only bounds how much transcript is sent, never how long the agent runs.
  * Conversation and long-term memory persist across app restarts; when the
  * transcript grows past the token budget, older turns are compacted into a
  * summary by the model itself.
@@ -31,7 +34,6 @@ public final class AgnesAgent {
         void onDiff(String path, String diff);
     }
 
-    private static final int MAX_STEPS = 20;
     private static final int COMPACT_TOKEN_BUDGET = 9000;
     private static final int KEEP_RECENT_TURNS = 12;
 
@@ -121,8 +123,8 @@ public final class AgnesAgent {
             + "- mcp_list_servers {} / mcp_list_tools {server} / "
             + "mcp_call {server, tool, arguments} server MCP dari ~/.kaimux-agent/mcp.json\n\n"
             + (planMode ? "MODE PLAN: hanya tool baca yang boleh. Akhiri dengan "
-                + "rencana tertulis langkah demi langkah, jangan mengubah apa pun.\n" : "")
-            + "ATURAN: buat todo dulu untuk tugas multi-langkah, update statusnya. "
+                + "rencana tertulis yang rinci, jangan mengubah apa pun.\n" : "")
+            + "ATURAN: buat todo dulu untuk tugas kompleks, update statusnya. "
             + "Kumpulkan bukti dulu, bertindak, lalu verifikasi. Kerjakan sampai tuntas. "
             + "hasil dengan tool sebelum bilang selesai. Path relatif dari home. "
             + "Jangan menebak isi file/terminal, baca dulu. Simpan fakta penting "
@@ -343,6 +345,7 @@ public final class AgnesAgent {
             }
         }
         messages.put(message("user", expandedPrompt));
+        final int headCount = messages.length();
 
         JSONArray nativeToolSchemas = profile.supportsTools ? AgentTools.toolDefinitionsJson() : null;
         final StreamListener sl = listener instanceof StreamListener ? (StreamListener) listener : null;
@@ -357,14 +360,15 @@ public final class AgnesAgent {
         String lastCall = "";
         int repeatCount = 0;
         audit(context, "run depth=" + depth + " prompt=" + prompt.replace('\n', ' '));
-        for (int step = 0; step < MAX_STEPS; step++) {
+        // No step budget: run until final answer, provider error, ask_user,
+        // or the user presses Stop (cancelRequested, also honoured inside
+        // streaming and long-running tools).
+        for (int step = 0; ; step++) {
             if (cancelRequested) {
                 finalAnswer = "Dihentikan. Bilang \"lanjut\" kalau mau diteruskan.";
                 break;
             }
-            if (listener != null && depth == 0) {
-                listener.onStep("⏳ Langkah " + (step + 1) + "/" + MAX_STEPS + "…");
-            }
+            pruneContext(context, messages, headCount);
             final StringBuilder liveText = new StringBuilder();
             final StringBuilder liveReason = new StringBuilder();
             AiStreamClient.StreamCallback streamCb = sl == null ? null
@@ -409,11 +413,9 @@ public final class AgnesAgent {
             String callKey = tool + (args == null ? "" : args.toString());
             repeatCount = callKey.equals(lastCall) ? repeatCount + 1 : 0;
             lastCall = callKey;
-            if (repeatCount >= 2) {
-                finalAnswer = "Aku berhenti karena mengulang langkah yang sama "
-                    + "tanpa kemajuan. Coba beri arahan lain.";
-                break;
-            }
+            // Repeating the identical call only earns a nudge in the
+            // observation; it never stops the run (no step limit).
+            boolean repeatNudge = repeatCount >= 2;
             if (listener != null) listener.onStep(tool + " " + summarizeArgs(args));
             String observation;
             if (planMode && depth == 0 && !READ_ONLY.contains(tool)) {
@@ -440,6 +442,10 @@ public final class AgnesAgent {
             audit(context, "tool " + tool + " -> "
                 + observation.substring(0, Math.min(120, observation.length()))
                     .replace('\n', ' '));
+            if (repeatNudge) {
+                observation += "\nCatatan: panggilan tool yang sama berulang "
+                    + "tanpa kemajuan. Ubah pendekatan, atau selesaikan tugasnya.";
+            }
             if (observation.startsWith("PERTANYAAN_UNTUK_PENGGUNA:")) {
                 finalAnswer = observation.substring(
                     "PERTANYAAN_UNTUK_PENGGUNA:".length()).trim();
@@ -454,8 +460,7 @@ public final class AgnesAgent {
                         : "\nLanjut: panggil tool berikutnya atau {\"final\":...}.")));
         }
         if (finalAnswer == null || finalAnswer.isEmpty()) {
-            finalAnswer = "Budget langkah agent habis sebelum tugas tuntas. "
-                + "Kirim \"lanjut\" untuk meneruskan dari sini.";
+            finalAnswer = "Selesai.";
         }
         if (depth == 0) {
             tools.finishTurnCheckpoint();
@@ -465,6 +470,40 @@ public final class AgnesAgent {
         history.add(new AgentMemory.Turn("assistant", finalAnswer));
         if (depth == 0) AgentMemory.saveChat(context, targetChatId, history);
         return finalAnswer;
+    }
+
+    /**
+     * Keep a long run inside the model context window by dropping the
+     * oldest tool exchanges (assistant call + observation) once the
+     * transcript passes 85% of the configured context limit. This bounds
+     * context size only; the loop itself has no step limit and keeps
+     * running. System prompt, history, the user prompt and the most
+     * recent exchanges are always kept.
+     */
+    static void pruneContext(Context context, JSONArray messages, int headCount) {
+        try {
+            long budgetChars = (long) (AgentSettings.contextLimit(context) * 0.85) * 4L;
+            long chars = 0;
+            for (int i = 0; i < messages.length(); i++) {
+                chars += messages.optJSONObject(i) == null ? 0
+                    : messages.optJSONObject(i).optString("content").length();
+            }
+            boolean pruned = false;
+            // Keep head + last 24 messages (12 tool exchanges).
+            while (chars > budgetChars && messages.length() > headCount + 24) {
+                JSONObject removed = messages.optJSONObject(headCount);
+                if (removed != null) chars -= removed.optString("content").length();
+                messages.remove(headCount);
+                pruned = true;
+            }
+            if (pruned) {
+                messages.put(headCount, message("system",
+                    "Aktivitas awal run ini dipotong dari konteks supaya muat; "
+                    + "lanjutkan tugas dari hasil tool terakhir."));
+            }
+        } catch (Exception ignored) {
+            // Pruning is best-effort; the provider error path still applies.
+        }
     }
 
     /** Compact older turns into one summary turn when over budget. */

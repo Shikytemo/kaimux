@@ -203,7 +203,7 @@
                     android:id="@+id/terminal_prompt_sign"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:contentDescription="Tahan untuk palet perintah Agnes"
+                    android:contentDescription="Tahan untuk palet perintah Agent"
                     android:fontFamily="@font/kaimux_mono"
                     android:paddingEnd="8dp"
                     android:text="$"

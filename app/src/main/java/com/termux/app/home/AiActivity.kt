@@ -427,7 +427,23 @@ class AiActivity : AppCompatActivity() {
                             override fun onStep(text: String) {
                                 mMain.post {
                                     mStreamingText = ""
-                                    mMessages = (mMessages + Message(Kind.STEP, text.take(4000))).takeLast(300)
+                                    // One ThoughtLine per run: merge into the
+                                    // trailing STEP message instead of adding a
+                                    // row per activity (and never drop older
+                                    // chat messages to cap the list). Only the
+                                    // displayed activity text is tail-capped.
+                                    val part = text.take(4000)
+                                    val last = mMessages.lastOrNull()
+                                    mMessages = if (last != null && last.kind == Kind.STEP) {
+                                        var merged = last.text + "\n\u0001\n" + part
+                                        if (merged.length > 120_000) {
+                                            merged = "(aktivitas awal dipotong dari tampilan)\n\u0001\n" +
+                                                merged.takeLast(100_000)
+                                        }
+                                        mMessages.dropLast(1) + Message(Kind.STEP, merged)
+                                    } else {
+                                        mMessages + Message(Kind.STEP, part)
+                                    }
                                 }
                             }
                             override fun onToken(text: String) {
@@ -1472,7 +1488,7 @@ class AiActivity : AppCompatActivity() {
                 Icon(painterResource(R.drawable.ic_kaimux_sparkles),
                     contentDescription = null, tint = Color.White,
                     modifier = Modifier.size(16.dp))
-                Text(if (parts.size > 1) "Berpikir \u00b7 ${parts.size} langkah" else "Berpikir",
+                Text("Berpikir",
                     color = textDim, fontSize = 14.sp,
                     modifier = Modifier.padding(start = 4.dp))
                 val chev by animateFloatAsState(
@@ -1509,6 +1525,7 @@ class AiActivity : AppCompatActivity() {
             }
         }
         val lastStep = mMessages.lastOrNull { it.kind == Kind.STEP }?.text
+            ?.split("\n\u0001\n")?.lastOrNull()
         Column(Modifier.padding(top = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.alpha(pulse)) {
@@ -1771,11 +1788,11 @@ class AiActivity : AppCompatActivity() {
                             }
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(prof.model.ifBlank { prof.name },
+                            Text(AiProfile.displayLabel(prof.model.ifBlank { prof.name }),
                                 color = if (active) Color(0xFF141313) else textMain,
                                 fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
                                 modifier = Modifier.weight(1f), maxLines = 1)
-                            Text(prof.name, color = if (active) Color(0xFF141313) else textDim,
+                            Text(AiProfile.displayLabel(prof.name), color = if (active) Color(0xFF141313) else textDim,
                                 fontSize = 12.sp, fontFamily = Kaimux2026.Mono, maxLines = 1)
                         }
                     }
@@ -1846,7 +1863,7 @@ class AiActivity : AppCompatActivity() {
                             mModelOpen = !mModelOpen; mPlusOpen = false }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text("${activeProfile.model.ifBlank { activeProfile.name }} · $mEffort",
+                        Text("${AiProfile.displayLabel(activeProfile.model.ifBlank { activeProfile.name })} · $mEffort",
                             color = textMain, fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -2095,12 +2112,12 @@ class AiActivity : AppCompatActivity() {
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
-                                            p.name + if (isActive) " · Aktif" else "",
+                                            AiProfile.displayLabel(p.name) + if (isActive) " · Aktif" else "",
                                             color = if (isActive) accent else textMain,
                                             fontSize = 14.sp, fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
-                                            "${p.model} (${p.protocol})",
+                                            "${AiProfile.displayLabel(p.model)} (${p.protocol})",
                                             color = textDim, fontSize = 12.sp, maxLines = 1
                                         )
                                     }

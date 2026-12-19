@@ -17,13 +17,13 @@ public final class AgentAlarmReceiver extends BroadcastReceiver {
         String channel = "kaimux-agent";
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(new NotificationChannel(
-                channel, "Agnes Agent", NotificationManager.IMPORTANCE_DEFAULT));
+                channel, "Agent", NotificationManager.IMPORTANCE_DEFAULT));
         }
         String text = intent.getStringExtra("text");
         manager.notify((int) (System.currentTimeMillis() % 100000),
             new Notification.Builder(context, channel)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("Agnes")
+                .setContentTitle("Agent")
                 .setContentText(text == null ? "Pengingat" : text)
                 .setAutoCancel(true)
                 .build());

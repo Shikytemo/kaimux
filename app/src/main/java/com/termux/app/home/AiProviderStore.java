@@ -38,11 +38,25 @@ public final class AiProviderStore {
             } catch (Exception ignored) {
             }
         }
+        // Label migration (Kaii 2026-12-19): saved provider/assistant names
+        // containing the old brand display as "Agent" now. Only the label
+        // fields change; apiKey, model ID, base URL and id are untouched.
+        boolean relabeled = false;
+        for (AiProfile p : out) {
+            String name = AiProfile.displayLabel(p.name);
+            String assistant = AiProfile.displayLabel(p.assistantName);
+            if (!name.equals(p.name) || !assistant.equals(p.assistantName)) {
+                p.name = name;
+                p.assistantName = assistant;
+                relabeled = true;
+            }
+        }
+        if (relabeled) saveList(context, out);
         if (out.isEmpty()) {
             AiProfile migrated = new AiProfile();
             migrated.id = "agnes";
-            migrated.name = "Agnes Default";
-            migrated.assistantName = "Agnes";
+            migrated.name = "Agent Default";
+            migrated.assistantName = "Agent";
             migrated.protocol = AiProfile.PROTO_OPENAI;
             migrated.baseUrl = AgnesAi.legacyBaseUrl(context);
             migrated.apiKey = AgnesAi.legacyApiKey(context);
@@ -136,8 +150,8 @@ public final class AiProviderStore {
 
         AiProfile agnes = new AiProfile();
         agnes.id = "preset-agnes";
-        agnes.name = "Agnes Flash";
-        agnes.assistantName = "Agnes";
+        agnes.name = "Agent Flash";
+        agnes.assistantName = "Agent";
         agnes.protocol = AiProfile.PROTO_OPENAI;
         agnes.baseUrl = AgnesAi.DEFAULT_BASE_URL;
         agnes.model = AgnesAi.DEFAULT_MODEL;

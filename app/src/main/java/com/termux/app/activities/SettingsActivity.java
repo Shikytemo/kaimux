@@ -283,9 +283,9 @@ public class SettingsActivity extends AppCompatActivity {
         com.termux.app.home.AiProfile profile =
             com.termux.app.home.AiProviderStore.active(this);
         ((android.widget.TextView) findViewById(R.id.set_provider_sub))
-            .setText(profile.name);
+            .setText(com.termux.app.home.AiProfile.displayLabel(profile.name));
         ((android.widget.TextView) findViewById(R.id.set_model_sub))
-            .setText(profile.model);
+            .setText(com.termux.app.home.AiProfile.displayLabel(profile.model));
         String key = profile.apiKey == null ? "" : profile.apiKey.trim();
         ((android.widget.TextView) findViewById(R.id.set_apikey_sub)).setText(
             key.isEmpty() ? "belum ada API key"

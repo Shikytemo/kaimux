@@ -680,7 +680,7 @@ public final class CrashReporter {
         summary.setHint("Ringkasan bug, mis. Musik berhenti saat layar mati");
         summary.setSingleLine(true);
         EditText detail = new EditText(activity);
-        detail.setHint("Detail (opsional): langkah memunculkan bug ini");
+        detail.setHint("Detail (opsional): cara memunculkan bug ini");
         detail.setMinLines(3);
         layout.addView(summary);
         layout.addView(detail);

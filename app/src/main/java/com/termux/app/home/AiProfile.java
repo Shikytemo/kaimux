@@ -29,8 +29,8 @@ public final class AiProfile {
 
     public AiProfile() {
         this.id = "default";
-        this.name = "Agnes";
-        this.assistantName = "Agnes";
+        this.name = "Agent";
+        this.assistantName = "Agent";
         this.protocol = PROTO_OPENAI;
         this.baseUrl = AgnesAi.DEFAULT_BASE_URL;
         this.apiKey = "";
@@ -75,10 +75,26 @@ public final class AiProfile {
             || low.contains("://192.168.") || low.contains("://10.");
     }
 
+    /**
+     * User-visible label for a provider/model name. The real API model ID
+     * and base URL stay untouched in config; only the display text drops
+     * the provider brand (Kaii 2026-12-19: hapus kata Agnes, jadi Agent).
+     * e.g. "agnes-3.0-flash" displays as "Agent 3.0 Flash".
+     */
+    public static String displayLabel(String raw) {
+        if (raw == null) return "";
+        String out = raw.replaceAll("(?i)agnes", "Agent");
+        if (out.matches("Agent-[0-9].*")) {
+            out = out.replaceFirst("Agent-", "Agent ")
+                .replaceAll("(?i)-flash$", " Flash");
+        }
+        return out;
+    }
+
     public String displayAssistantName() {
-        return assistantName == null || assistantName.trim().isEmpty()
+        return displayLabel(assistantName == null || assistantName.trim().isEmpty()
             ? (name == null || name.trim().isEmpty() ? "Kaimux AI" : name.trim())
-            : assistantName.trim();
+            : assistantName.trim());
     }
 
     public JSONObject toJson() {
@@ -108,7 +124,7 @@ public final class AiProfile {
         AiProfile p = new AiProfile();
         if (obj == null) return p;
         p.id = obj.optString("id", "default");
-        p.name = obj.optString("name", "Agnes");
+        p.name = obj.optString("name", "Agent");
         p.assistantName = obj.optString("assistantName", p.name);
         String proto = obj.optString("protocol", PROTO_OPENAI);
         if (!PROTO_OPENAI.equals(proto) && !PROTO_ANTHROPIC.equals(proto)
