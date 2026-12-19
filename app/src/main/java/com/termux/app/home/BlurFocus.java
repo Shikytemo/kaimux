@@ -71,7 +71,10 @@ public final class BlurFocus {
         });
         anim.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator x) {
-                nav.run();
+                // Never navigate from a finishing/destroyed activity.
+                if (!a.isFinishing() && !a.isDestroyed()) {
+                    try { nav.run(); } catch (Exception ignored) { }
+                }
                 // Reset so returning to this screen is sharp, not stuck blurred.
                 v.postDelayed(() -> apply(v, 0f, 1f), 350);
             }

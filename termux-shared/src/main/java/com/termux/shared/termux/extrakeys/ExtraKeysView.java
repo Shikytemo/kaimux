@@ -290,12 +290,17 @@ public final class ExtraKeysView extends GridLayout {
     /** Apply the idle or active fill and text colors to a key. */
     private void applyButtonAppearance(MaterialButton button, boolean active) {
         // Home glass key: gradient drawable idle, white fill when active (CTRL lock).
+        // Use MaterialButton's own background (tint + stroke + corner radius
+        // from configureExtraKeyButton); a custom background drawable makes
+        // MaterialButton log a warning for every key on every redraw.
         if (active) {
             button.setBackgroundTintList(ColorStateList.valueOf(0xFFFFFFFF));
+            button.setStrokeColor(ColorStateList.valueOf(0x00000000));
             button.setTextColor(0xFF141313);
         } else {
-            button.setBackgroundResource(R.drawable.bg_kaimux_extra_key);
-            button.setBackgroundTintList(null);
+            button.setBackgroundTintList(ColorStateList.valueOf(0xF21C1B1B));
+            button.setStrokeWidth(dpToPx(1));
+            button.setStrokeColor(ColorStateList.valueOf(0x33FFFFFF));
             button.setTextColor(0xFFF4F0EF);
         }
     }

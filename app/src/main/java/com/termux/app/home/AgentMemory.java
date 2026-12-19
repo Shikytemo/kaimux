@@ -186,7 +186,11 @@ public final class AgentMemory {
                 ids.add(file.getName().substring(0, file.getName().length() - 5));
             }
         }
-        ids.add("utama");
+        // "utama" is only listed while its transcript file exists; after the
+        // user closes that session it must not resurrect in the pill row
+        // (Kaii 2026-12-18: "session chat gabisa di close").
+        if (chatFile(context, "utama").isFile()) ids.add("utama");
+        if (ids.isEmpty()) ids.add("utama");
         return ids;
     }
 
@@ -198,8 +202,19 @@ public final class AgentMemory {
     }
 
     public static synchronized void deleteChat(Context context, String id) {
+        boolean wasActive = id.equals(activeChatId(context));
         chatFile(context, id).delete();
-        if (id.equals(activeChatId(context))) setActiveChatId(context, "utama");
+        if (wasActive) {
+            List<String> remaining = listChats(context);
+            // Closing the last session starts a fresh empty one instead of
+            // pointing at the just-deleted transcript.
+            if (remaining.size() == 1 && "utama".equals(remaining.get(0))
+                    && !chatFile(context, "utama").isFile()) {
+                newChat(context);
+            } else {
+                setActiveChatId(context, remaining.get(0));
+            }
+        }
     }
 
     public static synchronized List<Turn> loadChat(Context context) {

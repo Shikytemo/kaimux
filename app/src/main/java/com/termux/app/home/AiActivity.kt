@@ -156,6 +156,7 @@ class AiActivity : AppCompatActivity() {
     private var mEffort by mutableStateOf("High")
     private var mWebSearch by mutableStateOf(false)
     private var mLastApproved by mutableStateOf<Pair<String, String>?>(null)
+    private var mCloseChatId by mutableStateOf<String?>(null)
     private var mSendStartMs by mutableStateOf(0L)
     private var mSendGen = 0
 
@@ -426,7 +427,7 @@ class AiActivity : AppCompatActivity() {
                             override fun onStep(text: String) {
                                 mMain.post {
                                     mStreamingText = ""
-                                    mMessages = mMessages + Message(Kind.STEP, text)
+                                    mMessages = (mMessages + Message(Kind.STEP, text.take(4000))).takeLast(300)
                                 }
                             }
                             override fun onToken(text: String) {
@@ -490,6 +491,13 @@ class AiActivity : AppCompatActivity() {
         AgentMemory.newChat(this)
         mMessages = emptyList()
         mDrawerOpen = false
+    }
+
+    private fun closeChat(id: String) {
+        val wasActive = id == AgentMemory.activeChatId(this)
+        AgentMemory.deleteChat(this, id)
+        if (wasActive) openChat(AgentMemory.activeChatId(this))
+        mUiVersion++
     }
 
     private fun openChat(id: String) {
@@ -632,6 +640,29 @@ class AiActivity : AppCompatActivity() {
                 Composer()
             }
             AiBottomNav()
+            mCloseChatId?.let { closeId ->
+                AlertDialog(
+                    onDismissRequest = { mCloseChatId = null },
+                    containerColor = Kaimux2026.Surface,
+                    title = { Text("Tutup sesi chat?", color = textMain) },
+                    text = {
+                        Text("Sesi \"${chatTitle(closeId)}\" dan isinya dihapus " +
+                            "permanen dari perangkat ini.",
+                            color = textDim, fontSize = 14.sp, lineHeight = 20.sp)
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            mCloseChatId = null
+                            closeChat(closeId)
+                        }) { Text("Tutup Sesi", color = Kaimux2026.Danger) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { mCloseChatId = null }) {
+                            Text("Batal", color = textDim)
+                        }
+                    }
+                )
+            }
             if (mMoreOpen) AiMoreSheet()
             if (mDrawerOpen) Drawer()
             mPanel?.let { Panel(it) }
@@ -888,8 +919,9 @@ class AiActivity : AppCompatActivity() {
         val mcpCount = AgentSettings.mcpEnabledCount()
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White))
-            Text(AgentSettings.agentName(this@AiActivity), color = textMain, fontSize = 15.sp,
-                lineHeight = 22.sp, fontFamily = Kaimux2026.Sans, fontWeight = FontWeight.SemiBold,
+            Text(AgentSettings.agentName(this@AiActivity), color = textMain, fontSize = 14.sp,
+                softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible,
+                lineHeight = 20.sp, fontFamily = Kaimux2026.Sans, fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 modifier = Modifier.weight(1f).padding(start = 8.dp)
                     .clickable { mDrawerOpen = true })
@@ -898,12 +930,12 @@ class AiActivity : AppCompatActivity() {
                 Modifier.clip(RoundedCornerShape(999.dp))
                     .softSurface(RoundedCornerShape(999.dp))
                     .clickable(role = Role.Button) { mMcpOpen = !mMcpOpen }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(painterResource(R.drawable.ic_kaimux_extension),
                     contentDescription = "MCP", tint = Color.White,
-                    modifier = Modifier.size(16.dp))
+                    modifier = Modifier.size(18.dp))
                 Text("$mcpCount MCP", color = textMain, fontSize = 12.sp,
                     fontFamily = Kaimux2026.Mono,
                     modifier = Modifier.padding(start = 4.dp))
@@ -918,12 +950,12 @@ class AiActivity : AppCompatActivity() {
                 Modifier.clip(RoundedCornerShape(999.dp))
                     .softSurface(RoundedCornerShape(999.dp))
                     .clickable(role = Role.Button) { mContextOpen = !mContextOpen }
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(painterResource(R.drawable.ic_kaimux_data_usage),
                     contentDescription = "Context window", tint = Color.White,
-                    modifier = Modifier.size(16.dp))
+                    modifier = Modifier.size(18.dp))
                 Text(pctText, color = textDim, fontSize = 12.sp,
                     fontFamily = Kaimux2026.Mono,
                     modifier = Modifier.padding(start = 4.dp))
@@ -1036,16 +1068,37 @@ class AiActivity : AppCompatActivity() {
         ) {
             chats.forEachIndexed { index, id ->
                 val isActive = id == active
-                Box(
-                    Modifier.widthIn(max = 180.dp).clip(RoundedCornerShape(999.dp))
+                Row(
+                    Modifier.widthIn(max = 200.dp).clip(RoundedCornerShape(999.dp))
                         .then(if (isActive) Modifier.background(Color.White)
                               else Modifier.softSurface(RoundedCornerShape(999.dp)))
                         .clickable(role = Role.Button) { openChat(id) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("${index + 1} · " + chatTitle(id),
                         color = if (isActive) Color(0xFF141313) else textDim,
-                        fontSize = 12.sp, fontFamily = Kaimux2026.Mono, maxLines = 1)
+                        fontSize = 12.sp, fontFamily = Kaimux2026.Mono, maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false))
+                    // Close session (Kaii 2026-12-18): every pill can be
+                    // closed; a session with messages asks first.
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape)
+                            .clickable(role = Role.Button) {
+                                if (AgentMemory.loadChat(this@AiActivity, id)
+                                        .any { it.role == "user" }) {
+                                    mCloseChatId = id
+                                } else {
+                                    closeChat(id)
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(painterResource(R.drawable.ic_kaimux_close),
+                            contentDescription = "Tutup sesi chat",
+                            tint = if (isActive) Color(0xFF141313) else textDim,
+                            modifier = Modifier.size(14.dp))
+                    }
                 }
             }
             Box(
@@ -1219,6 +1272,27 @@ class AiActivity : AppCompatActivity() {
         }
     }
 
+
+    /** One ThoughtLine per agent run: consecutive STEP/DIFF entries (tool
+     *  calls, stream steps) merge into a single collapsible row instead of
+     *  stacking a "Berpikir" line per step. Also cleans up old sessions
+     *  that already accumulated stacked steps. */
+    private fun groupedMessages(): List<Message> {
+        val out = ArrayList<Message>(mMessages.size)
+        for (m in mMessages) {
+            val last = out.lastOrNull()
+            if ((m.kind == Kind.STEP || m.kind == Kind.DIFF) &&
+                last != null && last.kind == Kind.STEP) {
+                out[out.size - 1] = Message(Kind.STEP, last.text + "\n\u0001\n" + m.text)
+            } else if (m.kind == Kind.DIFF) {
+                out.add(Message(Kind.STEP, m.text))
+            } else {
+                out.add(m)
+            }
+        }
+        return out
+    }
+
     @Composable
     private fun MessageList(modifier: Modifier) {
         val listState = rememberLazyListState()
@@ -1232,7 +1306,7 @@ class AiActivity : AppCompatActivity() {
             modifier.fillMaxWidth().padding(horizontal = 20.dp),
             state = listState
         ) {
-            itemsIndexed(mMessages) { _, message ->
+            itemsIndexed(groupedMessages()) { _, message ->
                 when (message.kind) {
                     Kind.USER -> Row(
                         Modifier.fillMaxWidth().padding(top = 18.dp),
@@ -1388,6 +1462,7 @@ class AiActivity : AppCompatActivity() {
     /** ThoughtLine: collapsible real agent step. */
     @Composable
     private fun StepRow(text: String) {
+        val parts = text.split("\n\u0001\n")
         var expanded by remember(text) { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Row(
@@ -1397,7 +1472,8 @@ class AiActivity : AppCompatActivity() {
                 Icon(painterResource(R.drawable.ic_kaimux_sparkles),
                     contentDescription = null, tint = Color.White,
                     modifier = Modifier.size(16.dp))
-                Text("Berpikir", color = textDim, fontSize = 14.sp,
+                Text(if (parts.size > 1) "Berpikir \u00b7 ${parts.size} langkah" else "Berpikir",
+                    color = textDim, fontSize = 14.sp,
                     modifier = Modifier.padding(start = 4.dp))
                 val chev by animateFloatAsState(
                     if (expanded) 180f else 0f, tween(240), label = "thoughtChevron")
@@ -1406,7 +1482,7 @@ class AiActivity : AppCompatActivity() {
                     modifier = Modifier.size(16.dp).padding(start = 2.dp).rotate(chev))
             }
             if (expanded) {
-                Text(text, color = textDim, fontSize = 12.sp,
+                Text(parts.joinToString("\n"), color = textDim, fontSize = 12.sp,
                     fontFamily = Kaimux2026.Mono, lineHeight = 16.sp,
                     modifier = Modifier.padding(start = 16.dp, top = 4.dp)
                         .border(1.dp, Color(0xFF353434), RoundedCornerShape(0.dp))
@@ -1886,9 +1962,12 @@ class AiActivity : AppCompatActivity() {
                         Text(chatTitle(id), color = textMain, fontSize = 14.sp,
                             maxLines = 1, modifier = Modifier.weight(1f))
                         IconButton(onClick = {
-                            AgentMemory.deleteChat(this@AiActivity, id)
-                            if (id == active) openChat(AgentMemory.activeChatId(this@AiActivity))
-                            mUiVersion++
+                            if (AgentMemory.loadChat(this@AiActivity, id)
+                                    .any { it.role == "user" }) {
+                                mCloseChatId = id
+                            } else {
+                                closeChat(id)
+                            }
                         }, modifier = Modifier.size(36.dp)) {
                             Icon(painterResource(R.drawable.ic_kaimux_delete),
                                 contentDescription = null, tint = textDim,
@@ -1908,7 +1987,7 @@ class AiActivity : AppCompatActivity() {
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("↺ Undo Edit Turn Terakhir", color = accent, fontSize = 14.sp)
+                        Text("Undo Edit Turn Terakhir", color = accent, fontSize = 14.sp)
                     }
                 }
                 Row(

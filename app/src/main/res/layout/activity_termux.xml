@@ -13,9 +13,9 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
-        android:paddingTop="20dp"
+        android:paddingStart="0dp"
+        android:paddingEnd="0dp"
+        android:paddingTop="0dp"
         android:layout_marginVertical="0dp"
         android:orientation="vertical">
 
@@ -26,6 +26,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentTop="true"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingTop="16dp"
             android:orientation="vertical">
 
         <LinearLayout
@@ -59,15 +62,13 @@
                 android:fontFamily="@font/kaimux_mono"
                 android:textColor="#C4C7C7" android:textSize="12sp" />
         </LinearLayout>
-        <View android:layout_width="match_parent" android:layout_height="1dp"
-            android:layout_marginTop="12dp" android:background="#353434" />
         </LinearLayout>
 
         <androidx.drawerlayout.widget.DrawerLayout
             android:id="@+id/drawer_layout"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="8dp"
             android:layout_marginBottom="0dp"
             android:background="@android:color/transparent"
             android:layout_above="@+id/terminal_bottom_stack"
@@ -81,6 +82,8 @@
                 android:focusableInTouchMode="true"
                 android:background="@android:color/transparent"
                 android:layout_margin="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
                 android:scrollbarThumbVertical="@drawable/terminal_scroll_shape"
                 android:scrollbars="vertical"
                 tools:ignore="UnusedAttribute" />
@@ -177,6 +180,8 @@
             android:layout_height="wrap_content"
             android:layout_alignParentBottom="true"
             android:layout_marginBottom="16dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:orientation="vertical">
 
         <LinearLayout
@@ -185,11 +190,6 @@
             android:layout_height="wrap_content"
             android:background="@android:color/transparent"
             android:orientation="vertical">
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="#353434" />
 
             <LinearLayout
                 android:id="@+id/terminal_prompt_row"
@@ -267,6 +267,7 @@
             android:layout_height="60dp"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="12dp"
+            android:layout_marginEnd="12dp"
             android:background="@drawable/bg_kaimux_pill"
             android:gravity="center_vertical"
             android:orientation="horizontal"
@@ -284,6 +285,7 @@
             android:layout_below="@id/terminal_top_bar"
             android:layout_alignParentEnd="true"
             android:layout_marginTop="12dp"
+            android:layout_marginEnd="12dp"
             android:background="@drawable/bg_kaimux_pill"
             android:gravity="center_vertical"
             android:orientation="horizontal"
@@ -327,6 +329,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentBottom="true"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
             android:layout_marginBottom="108dp"
             android:background="@drawable/bg_kaimux_sheet"
             android:orientation="vertical"
@@ -413,6 +417,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_alignParentBottom="true"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
             android:layout_marginBottom="108dp"
             android:background="@drawable/bg_kaimux_sheet"
             android:orientation="vertical"

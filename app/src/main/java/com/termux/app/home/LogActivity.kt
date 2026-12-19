@@ -67,7 +67,7 @@ class LogActivity : AppCompatActivity() {
 
     private data class LogLine(
         val level: String, val service: String, val time: String, val message: String,
-        val count: Int = 1
+        val count: Int = 1, val detail: String = message
     )
 
     private val mExecutor = Executors.newCachedThreadPool()
@@ -80,6 +80,10 @@ class LogActivity : AppCompatActivity() {
     private var mDetail by mutableStateOf<LogLine?>(null)
     private var mMoreOpen by mutableStateOf(false)
     private var mError by mutableStateOf<String?>(null)
+    private var mNoiseHidden by mutableStateOf(0)
+    // Crash-report grouping state (main thread only, inside append posts).
+    private var mCrashOpen = false
+    private var mCrashAwaitMessage = false
     @Volatile private var mAlive = true
     @Volatile private var mStreamGen = 0
 
@@ -152,19 +156,71 @@ class LogActivity : AppCompatActivity() {
         return LogLine(level, mSource.lowercase(), "", redact(line))
     }
 
+    private fun isSystemNoise(parsed: LogLine): Boolean {
+        // Vendor/system renderer noise that floods the local log on real
+        // phones (Kaii 2026-12-18: 168 error rows, mostly this). Filtered
+        // out and counted honestly in the header, never shown as app errors.
+        val svc = parsed.service
+        val msg = parsed.message
+        return svc.contains("SettingsProviderUtils") ||
+            (svc.contains("OpenGLRenderer") && msg.contains("swap behavior")) ||
+            svc.contains("TranChoreographer") ||
+            svc.contains("GraphicBufferAllocator") ||
+            (svc.contains("Choreographer") && msg.contains("skipped", true))
+    }
+
     private fun append(line: String) {
         if (line.isBlank()) return
         val parsed = parse(line)
+        if (parsed.message.isBlank()) return
         mMain.post {
             if (!mLive) return@post
+            if (isSystemNoise(parsed)) {
+                mNoiseHidden++
+                return@post
+            }
+            // One crash report is written line-by-line by the crash handler;
+            // fold the whole block into a single tappable entry with the
+            // full stack trace in its detail instead of dozens of rows.
+            val isCrashStart = parsed.message.contains("Crash Details")
+            val isCrashLine = mCrashOpen && (
+                parsed.message.startsWith("**") || parsed.message.startsWith("##") ||
+                parsed.message.startsWith("```") || parsed.message.startsWith("at ") ||
+                parsed.message.startsWith("\tat") || parsed.message.contains("Exception") ||
+                parsed.message.contains("Error:") || mCrashAwaitMessage)
+            if (isCrashStart) {
+                mCrashOpen = true
+                mCrashAwaitMessage = false
+                mLines = (mLines + LogLine("ERR", "Kaimux Crash", parsed.time,
+                    "Crash aplikasi — ketuk untuk detail & salin",
+                    detail = parsed.message)).takeLast(500)
+                return@post
+            }
+            if (isCrashLine) {
+                val idx = mLines.indexOfLast { it.service == "Kaimux Crash" }
+                if (idx >= 0) {
+                    val cur = mLines[idx]
+                    val summary = if (mCrashAwaitMessage &&
+                        parsed.message.isNotBlank() &&
+                        !parsed.message.startsWith("```")) {
+                        "Crash: " + parsed.message.trim('`', ' ').take(90)
+                    } else cur.message
+                    mCrashAwaitMessage = parsed.message.contains("Crash Message")
+                    val merged = cur.copy(message = summary,
+                        detail = cur.detail + "\n" + parsed.message)
+                    mLines = mLines.toMutableList().also { it[idx] = merged }
+                    return@post
+                }
+                mCrashOpen = false
+            } else {
+                mCrashOpen = false
+                mCrashAwaitMessage = false
+            }
             val idx = mLines.indexOfLast {
                 it.level == parsed.level && it.service == parsed.service &&
                     it.message == parsed.message
             }
             mLines = if (idx >= 0) {
-                // Repeated identical line (e.g. OpenGLRenderer swap-behavior
-                // spam from blur/render): fold into one row with a xN count
-                // and the latest time instead of flooding the list.
                 val merged = mLines[idx].copy(
                     time = parsed.time, count = mLines[idx].count + 1)
                 (mLines.toMutableList().also { it[idx] = merged }).takeLast(500)
@@ -177,6 +233,8 @@ class LogActivity : AppCompatActivity() {
     private fun startStream() {
         val gen = ++mStreamGen
         mLines = emptyList()
+        mNoiseHidden = 0
+        mCrashOpen = false
         mError = null
         val remote = if (mSource == "LOKAL") null else activeRemoteProfile()
         if (remote != null) {
@@ -384,7 +442,9 @@ class LogActivity : AppCompatActivity() {
                         levelOk && searchOk
                     }
                     Text("${shown.size} baris" + if (shown.any { it.count > 1 })
-                            " · baris berulang digabung ×N" else "",
+                            " · baris berulang digabung ×N" else "" +
+                            if (mNoiseHidden > 0)
+                                " · $mNoiseHidden noise sistem disaring" else "",
                         color = textDim, fontSize = 12.sp,
                         fontFamily = Kaimux2026.Mono)
 
@@ -462,8 +522,25 @@ class LogActivity : AppCompatActivity() {
                                 Text(line.time, color = textDim, fontSize = 12.sp,
                                     fontFamily = Kaimux2026.Mono)
                             }
-                            Text(line.message, color = textMain, fontSize = 13.sp,
-                                fontFamily = Kaimux2026.Mono)
+                            Text(line.detail, color = textMain, fontSize = 12.sp,
+                                fontFamily = Kaimux2026.Mono,
+                                modifier = Modifier.height(220.dp)
+                                    .verticalScroll(rememberScrollState()))
+                            Text("Salin detail", color = Color.White,
+                                fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.fillMaxWidth()
+                                    .clickable(role = Role.Button) {
+                                        val cm = getSystemService(
+                                            android.content.Context.CLIPBOARD_SERVICE)
+                                            as android.content.ClipboardManager
+                                        cm.setPrimaryClip(android.content.ClipData
+                                            .newPlainText("kaimux-log", line.detail))
+                                        android.widget.Toast.makeText(
+                                            this@LogActivity,
+                                            "Detail log tersalin",
+                                            android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                    .padding(vertical = 12.dp))
                             Text(
                                 "Tanya " + AgentSettings.agentName(this@LogActivity),
                                 color = Color.White, fontSize = 15.sp,
@@ -476,7 +553,7 @@ class LogActivity : AppCompatActivity() {
                                             .putExtra(Intent.EXTRA_TEXT,
                                                 "Jelaskan log ini dan cara memperbaikinya:\n" +
                                                 "[${line.level}] ${line.service} " +
-                                                "${line.time}\n${line.message}"))
+                                                "${line.time}\n${line.detail}"))
                                     }
                                     .padding(vertical = 12.dp))
                             Text("Cek Shell", color = textMain, fontSize = 15.sp,

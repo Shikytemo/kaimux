@@ -509,10 +509,10 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     private void setMargins() {
+        // Full-bleed terminal (Kaii 2026-12-18): no margin box around the
+        // buffer; header/prompt/extra-keys carry their own insets in XML.
         RelativeLayout relativeLayout = findViewById(R.id.activity_termux_root_relative_layout);
-        int marginHorizontal = mProperties.getTerminalMarginHorizontal();
-        int marginVertical = mProperties.getTerminalMarginVertical();
-        ViewUtils.setLayoutMarginsInDp(relativeLayout, marginHorizontal, marginVertical, marginHorizontal, marginVertical);
+        ViewUtils.setLayoutMarginsInDp(relativeLayout, 0, 0, 0, 0);
     }
 
 
