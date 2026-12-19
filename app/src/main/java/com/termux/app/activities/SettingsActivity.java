@@ -809,6 +809,29 @@ public class SettingsActivity extends AppCompatActivity {
         android.view.View restoreRow = findViewById(R.id.set_restore);
         if (restoreRow != null) restoreRow.setOnClickListener(v ->
             restoreLauncher.launch(new String[]{"application/json", "*/*"}));
+        // Crash/bug reports to Adit (Kaii 2026-12-19): toggle, status, report.
+        android.widget.Switch crashAutoSwitch = findViewById(R.id.set_crash_auto_switch);
+        if (crashAutoSwitch != null) {
+            crashAutoSwitch.setChecked(
+                com.termux.app.home.CrashReporter.autoSendEnabled(this));
+            crashAutoSwitch.setOnCheckedChangeListener((button, checked) -> {
+                com.termux.app.home.CrashReporter.setAutoSendEnabled(this, checked);
+                updateCrashStatusSub();
+                if (checked) {
+                    com.termux.app.home.CrashReporter.flushAsync(this, false,
+                        (sent, remaining, url, message) -> updateCrashStatusSub());
+                }
+            });
+        }
+        updateCrashStatusSub();
+        android.view.View crashStatusRow = findViewById(R.id.set_crash_status);
+        if (crashStatusRow != null) crashStatusRow.setOnClickListener(v ->
+            com.termux.app.home.CrashReporter.showQueueDialog(this,
+                this::updateCrashStatusSub));
+        android.view.View laporBugRow = findViewById(R.id.set_lapor_bug);
+        if (laporBugRow != null) laporBugRow.setOnClickListener(v ->
+            com.termux.app.home.CrashReporter.showBugDialog(this,
+                this::updateCrashStatusSub));
         // Reset with glass confirmation.
         android.view.View resetRow = findViewById(R.id.set_reset);
         if (resetRow != null) resetRow.setOnClickListener(v ->
@@ -825,5 +848,12 @@ public class SettingsActivity extends AppCompatActivity {
                 })
                 .setNegativeButton("Batal", null)
                 .show());
+    }
+
+    private void updateCrashStatusSub() {
+        android.widget.TextView sub = findViewById(R.id.set_crash_status_sub);
+        if (sub != null) {
+            sub.setText(com.termux.app.home.CrashReporter.statusText(this));
+        }
     }
 }

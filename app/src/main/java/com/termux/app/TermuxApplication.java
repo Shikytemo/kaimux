@@ -35,6 +35,19 @@ public class TermuxApplication extends Application {
         // Set crash handler for the app
         TermuxCrashUtils.setDefaultCrashHandler(this);
 
+        // Crash/bug reports to Adit (Kaii 2026-12-19): queue crashes on top
+        // of the Termux handler, then flush anything queued from a previous
+        // crash now that the app is alive again.
+        com.termux.app.home.CrashReporter.installHandler(this);
+        com.termux.app.home.CrashReporter.flushAsync(this, false,
+            (sent, remaining, url, message) -> {
+                if (sent > 0) {
+                    android.widget.Toast.makeText(this,
+                        "Laporan crash terkirim ke Adit",
+                        android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+
         // Set log config for the app
         setLogConfig(context);
 

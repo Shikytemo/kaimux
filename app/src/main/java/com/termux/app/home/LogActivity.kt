@@ -80,6 +80,7 @@ class LogActivity : AppCompatActivity() {
     private var mDetail by mutableStateOf<LogLine?>(null)
     private var mMoreOpen by mutableStateOf(false)
     private var mError by mutableStateOf<String?>(null)
+    private var mCrashStatus by mutableStateOf("")
     private var mNoiseHidden by mutableStateOf(0)
     // Crash-report grouping state (main thread only, inside append posts).
     private var mCrashOpen = false
@@ -95,6 +96,7 @@ class LogActivity : AppCompatActivity() {
         val remote = activeRemoteProfile()
         if (remote != null) mSource = remote.name.ifEmpty { remote.host }.uppercase()
         intent.getStringExtra(EXTRA_FILTER)?.let { mSearch = it }
+        mCrashStatus = CrashReporter.statusText(this)
         setContent { Screen() }
         BlurFocus.enter(this)
         startStream()
@@ -427,6 +429,45 @@ class LogActivity : AppCompatActivity() {
                     mError?.let {
                         Text(it, color = Kaimux2026.Danger, fontSize = 13.sp,
                             fontFamily = Kaimux2026.Mono)
+                    }
+
+                    // Crash/bug reports to Adit (Kaii 2026-12-19).
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .glassSurface(RoundedCornerShape(24.dp), cornerRadius = 24.dp)
+                            .clickable(role = Role.Button) {
+                                CrashReporter.showQueueDialog(this@LogActivity) {
+                                    mCrashStatus = CrashReporter.statusText(this@LogActivity)
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(painterResource(R.drawable.ic_kaimux_bug_report),
+                            contentDescription = null, tint = Color.White,
+                            modifier = Modifier.size(22.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Laporan ke Adit", color = textMain, fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(mCrashStatus, color = textDim, fontSize = 12.sp,
+                                fontFamily = Kaimux2026.Mono, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(
+                            Modifier.clip(RoundedCornerShape(999.dp))
+                                .background(Color.White)
+                                .clickable(role = Role.Button) {
+                                    CrashReporter.showBugDialog(this@LogActivity) {
+                                        mCrashStatus =
+                                            CrashReporter.statusText(this@LogActivity)
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text("Lapor Bug", color = Color(0xFF141313), fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
                     }
 
                     val shown = mLines.filter { line ->
