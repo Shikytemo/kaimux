@@ -212,16 +212,24 @@ public final class OpenCodeManager {
 
     public static String detectArch() {
         String[] abis = Build.SUPPORTED_ABIS;
+        if (abis != null && abis.length > 0) {
+            String primary = abis[0];
+            if ("arm64-v8a".equalsIgnoreCase(primary)) return "arm64";
+            if ("x86_64".equalsIgnoreCase(primary)) return "x64";
+        }
+        String osArch = System.getProperty("os.arch", "");
+        if (osArch != null) {
+            String lower = osArch.toLowerCase(Locale.US);
+            if (lower.contains("aarch64") || lower.contains("arm64")) return "arm64";
+            if (lower.contains("x86_64") || lower.contains("amd64")) return "x64";
+        }
         if (abis != null) {
             for (String abi : abis) {
                 if ("arm64-v8a".equalsIgnoreCase(abi)) return "arm64";
-            }
-            for (String abi : abis) {
                 if ("x86_64".equalsIgnoreCase(abi)) return "x64";
             }
         }
-        String primary = abis != null && abis.length > 0 ? abis[0] : "unknown";
-        return primary;
+        return (abis != null && abis.length > 0) ? abis[0] : "unknown";
     }
 
     public static boolean isAbiSupported(String arch) {

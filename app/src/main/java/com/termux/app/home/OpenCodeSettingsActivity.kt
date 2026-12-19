@@ -250,20 +250,23 @@ class OpenCodeSettingsActivity : AppCompatActivity() {
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
                             Text(
                                 "PORTINGAN OPENCODE",
                                 color = Kaimux2026.TextDim,
-                                fontSize = 11.sp,
-                                letterSpacing = 1.4.sp,
-                                fontFamily = Kaimux2026.Mono
+                                fontSize = 10.5.sp,
+                                letterSpacing = 1.2.sp,
+                                fontFamily = Kaimux2026.Mono,
+                                maxLines = 1
                             )
                             Text(
                                 "OpenCode CLI",
                                 color = Kaimux2026.TextMain,
-                                fontSize = 26.sp,
+                                fontSize = 21.sp,
+                                lineHeight = 26.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                fontFamily = Kaimux2026.Sans
+                                fontFamily = Kaimux2026.Sans,
+                                maxLines = 1
                             )
                         }
                         Box(
@@ -271,14 +274,15 @@ class OpenCodeSettingsActivity : AppCompatActivity() {
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(badgeBg)
                                 .border(1.dp, badgeColor.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 badgeText,
                                 color = badgeColor,
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                fontFamily = Kaimux2026.Mono
+                                fontFamily = Kaimux2026.Mono,
+                                maxLines = 1
                             )
                         }
                     }
@@ -358,7 +362,7 @@ class OpenCodeSettingsActivity : AppCompatActivity() {
                                     if (mBusy) {
                                         if (progress.percent >= 0) {
                                             LinearProgressIndicator(
-                                                progress = progress.percent / 100f,
+                                                progress = { progress.percent / 100f },
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(6.dp)
