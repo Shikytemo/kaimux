@@ -158,21 +158,26 @@ class LogActivity : AppCompatActivity() {
         return LogLine(level, mSource.lowercase(), "", redact(line))
     }
 
-    private fun isSystemNoise(parsed: LogLine): Boolean {
-        // Vendor/system renderer noise that floods the local log on real
-        // phones (Kaii 2026-12-18: 168 error rows, mostly this). Filtered
-        // out and counted honestly in the header, never shown as app errors.
-        val svc = parsed.service
-        val msg = parsed.message
-        return svc.contains("SettingsProviderUtils") ||
-            (svc.contains("OpenGLRenderer") && msg.contains("swap behavior")) ||
-            svc.contains("TranChoreographer") ||
-            svc.contains("GraphicBufferAllocator") ||
-            (svc.contains("Choreographer") && msg.contains("skipped", true))
-    }
+    private fun isSystemNoise(parsed: LogLine): Boolean =
+        // Framework/vendor chatter that floods the local log on real phones
+        // (Kaii 2026-12-18: 168 error rows; 2026-12-19 issues #5/#6:
+        // "140 baris bug" / "49 bug", almost all buffer-queue / input /
+        // autofill / IME noise). One shared list with CrashReporter so the
+        // screen and bug reports agree; filtered lines are counted honestly
+        // in the header, never shown as app errors. Exceptions/FATAL are
+        // never hidden (guard lives in CrashReporter.isSystemNoise).
+        CrashReporter.isSystemNoise(parsed.service, parsed.message)
+
+    // Same line with different hex addresses / object hashes / long numbers
+    // is one repeated line, not dozens of distinct "bugs".
+    private fun normalizeForDedupe(message: String): String = message
+        .replace(Regex("0x[0-9a-fA-F]+"), "0x…")
+        .replace(Regex("@[0-9a-fA-F]+"), "@…")
+        .replace(Regex("\\b\\d{6,}\\b"), "N")
 
     private fun append(line: String) {
         if (line.isBlank()) return
+        if (line.startsWith("--------- beginning of")) return
         val parsed = parse(line)
         if (parsed.message.isBlank()) return
         mMain.post {
@@ -218,9 +223,10 @@ class LogActivity : AppCompatActivity() {
                 mCrashOpen = false
                 mCrashAwaitMessage = false
             }
+            val normalized = normalizeForDedupe(parsed.message)
             val idx = mLines.indexOfLast {
                 it.level == parsed.level && it.service == parsed.service &&
-                    it.message == parsed.message
+                    normalizeForDedupe(it.message) == normalized
             }
             mLines = if (idx >= 0) {
                 val merged = mLines[idx].copy(
@@ -482,10 +488,16 @@ class LogActivity : AppCompatActivity() {
                             line.service.contains(mSearch, true)
                         levelOk && searchOk
                     }
-                    Text("${shown.size} baris" + if (shown.any { it.count > 1 })
-                            " · baris berulang digabung ×N" else "" +
-                            if (mNoiseHidden > 0)
-                                " · $mNoiseHidden noise sistem disaring" else "",
+                    // Parenthesised on purpose: without them the noise count
+                    // vanished whenever repeated lines existed (else-branch
+                    // swallowed it), so the screen looked full of "bugs"
+                    // with no sign anything had been filtered.
+                    Text("${shown.size} baris" +
+                            " · ${mLines.count { it.level == "ERR" }} error" +
+                            (if (shown.any { it.count > 1 })
+                                " · baris berulang digabung ×N" else "") +
+                            (if (mNoiseHidden > 0)
+                                " · $mNoiseHidden noise sistem disaring" else ""),
                         color = textDim, fontSize = 12.sp,
                         fontFamily = Kaimux2026.Mono)
 
@@ -501,8 +513,13 @@ class LogActivity : AppCompatActivity() {
                                 contentDescription = null, tint = textDim,
                                 modifier = Modifier.size(28.dp))
                             Text(
-                                if (mLines.isEmpty()) "Menunggu log masuk…"
-                                else "Tidak ada baris yang cocok dengan filter.",
+                                when {
+                                    mLines.isEmpty() && mNoiseHidden > 0 ->
+                                        "Tidak ada baris aplikasi — " +
+                                            "$mNoiseHidden noise sistem disaring."
+                                    mLines.isEmpty() -> "Menunggu log masuk…"
+                                    else -> "Tidak ada baris yang cocok dengan filter."
+                                },
                                 color = textDim, fontSize = 14.sp)
                         }
                     } else {

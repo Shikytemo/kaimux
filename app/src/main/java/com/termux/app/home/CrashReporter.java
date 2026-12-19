@@ -144,6 +144,104 @@ public final class CrashReporter {
         return out;
     }
 
+    // ---- system noise filter ------------------------------------------------
+
+    /**
+     * Framework/vendor chatter that floods this process's logcat on real
+     * phones and is never an app bug (Kaii 2026-12-19, issues #5/#6:
+     * "140 baris bug" / "49 bug" in Log Sistem were almost entirely these
+     * tags — buffer queues, input transport, autofill, IME, scroll
+     * identification). Shared by LogActivity (display) and captureLogTail
+     * (reports) so both agree on what counts as a bug line.
+     * Exceptions, FATAL and AndroidRuntime are never hidden.
+     */
+    public static boolean isSystemNoise(String tag, String message) {
+        if (tag == null) return false;
+        String svc = tag.trim();
+        String msg = message == null ? "" : message;
+        if ("AndroidRuntime".equals(svc)
+                || msg.contains("Exception") || msg.contains("FATAL")
+                || msg.contains("Throwable")) {
+            return false;
+        }
+        switch (svc) {
+            case "BLASTBufferQueue":
+            case "BufferQueueConsumer":
+            case "BufferQueueProducer":
+            case "InputTransport":
+            case "InputEventReceiver":
+            case "ViewRootImpl":
+            case "AutofillManager":
+            case "WindowOnBackDispatcher":
+            case "ImeBackDispatcher":
+            case "InputMethodManager":
+            case "ImeTracker":
+            case "InsetsController":
+            case "ScrollIdentify":
+            case "config_debug":
+            case "OpenGLRenderer":
+            case "TranChoreographer":
+            case "GraphicBufferAllocator":
+            case "AHardwareBuffer":
+            case "cutils-trace":
+            case "libEGL":
+            case "SettingsProviderUtils":
+                return true;
+            case "Choreographer":
+                return msg.toLowerCase(Locale.US).contains("skipped");
+            case "View":
+                return msg.contains("assignParent");
+            default:
+                return svc.startsWith("VRI[") || svc.startsWith("DecorView");
+        }
+    }
+
+    /**
+     * Drops system-noise lines from a raw logcat tail (threadtime or time
+     * format). Honest when everything was noise: says so with the count
+     * instead of attaching dozens of framework lines as if they were bugs.
+     */
+    static String filterNoiseLines(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return "";
+        StringBuilder kept = new StringBuilder();
+        int hidden = 0;
+        for (String line : raw.split("\n")) {
+            if (line.trim().isEmpty()) continue;
+            if (line.startsWith("--------- beginning of")) continue;
+            String tag = null;
+            String msg = line;
+            // threadtime: MM-DD HH:MM:SS.mmm PID TID LEVEL TAG: message
+            java.util.regex.Matcher threadtime = java.util.regex.Pattern.compile(
+                "^\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d+\\s+\\d+\\s+\\d+\\s+[VDIWEF]\\s+([^:]+):\\s?(.*)$")
+                .matcher(line);
+            // time: MM-DD HH:MM:SS.mmm LEVEL/TAG(PID): message
+            java.util.regex.Matcher time = java.util.regex.Pattern.compile(
+                "^\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d+\\s+[VDIWEF]/([^(:]+)(?:\\(\\s*\\d+\\))?:\\s?(.*)$")
+                .matcher(line);
+            if (threadtime.matches()) {
+                tag = threadtime.group(1);
+                msg = threadtime.group(2);
+            } else if (time.matches()) {
+                tag = time.group(1);
+                msg = time.group(2);
+            }
+            if (tag != null && isSystemNoise(tag, msg)) {
+                hidden++;
+            } else {
+                kept.append(line).append('\n');
+            }
+        }
+        if (kept.length() == 0 && hidden > 0) {
+            return "(" + hidden + " baris noise sistem disaring"
+                + " — tidak ada baris error aplikasi di ekor log)";
+        }
+        if (hidden > 0) {
+            kept.append("(").append(hidden)
+                .append(" baris noise sistem disaring)\n");
+        }
+        return kept.toString().trim();
+    }
+
     // ---- dedupe ------------------------------------------------------------
 
     /** Hash of exception class + top app frame: same crash, one issue. */
@@ -235,11 +333,15 @@ public final class CrashReporter {
         return out;
     }
 
-    /** Last lines of this process's logcat, redacted and capped. */
+    /**
+     * Last lines of this process's logcat, system noise filtered out,
+     * redacted and capped. Reads deeper than before (400 lines) because
+     * most of a real phone's tail is framework chatter (issues #5/#6).
+     */
     static String captureLogTail() {
         try {
             Process process = new ProcessBuilder(
-                "logcat", "-d", "-t", "120", "--pid=" + android.os.Process.myPid())
+                "logcat", "-d", "-t", "400", "--pid=" + android.os.Process.myPid())
                 .redirectErrorStream(true).start();
             StringBuilder sb = new StringBuilder();
             try (BufferedReader reader = new BufferedReader(
@@ -248,9 +350,12 @@ public final class CrashReporter {
                 while ((line = reader.readLine()) != null) sb.append(line).append('\n');
             }
             process.destroy();
-            String tail = redact(sb.toString());
+            String tail = redact(filterNoiseLines(sb.toString()));
             if (tail.length() > MAX_LOG_CHARS) {
                 tail = tail.substring(tail.length() - MAX_LOG_CHARS);
+                // Drop the partial first line left by the cut.
+                int nl = tail.indexOf('\n');
+                if (nl >= 0) tail = tail.substring(nl + 1);
             }
             return tail;
         } catch (Exception e) {

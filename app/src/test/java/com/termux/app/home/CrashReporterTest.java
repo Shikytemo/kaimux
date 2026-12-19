@@ -125,6 +125,58 @@ public class CrashReporterTest {
     }
 
     @Test
+    public void systemNoiseFromPhoneReportsIsFiltered() {
+        // Exact tags/messages from Kaii's phone reports (issues #5/#6,
+        // 2026-12-19): these filled Log Sistem as "140 baris bug"/"49 bug".
+        assertTrue(CrashReporter.isSystemNoise("BLASTBufferQueue",
+            "(f:0,a:4) destructor()"));
+        assertTrue(CrashReporter.isSystemNoise("BufferQueueConsumer",
+            "[](id:396700000015,api:0,p:-1,c:14695) disconnect"));
+        assertTrue(CrashReporter.isSystemNoise("InputTransport",
+            "Destroy ARC handle: 0x7662bb46c0"));
+        assertTrue(CrashReporter.isSystemNoise("AutofillManager",
+            "view not autofillable - has multiline input type"));
+        assertTrue(CrashReporter.isSystemNoise("WindowOnBackDispatcher",
+            "sendCancelIfRunning: isInProgress=falsecallback=x"));
+        assertTrue(CrashReporter.isSystemNoise("ImeBackDispatcher",
+            "Ime callback not found. Ignoring unregisterReceivedCallback."));
+        assertTrue(CrashReporter.isSystemNoise("OpenGLRenderer",
+            "Unable to match the desired swap behavior."));
+        assertTrue(CrashReporter.isSystemNoise("ScrollIdentify", "on fling"));
+        assertTrue(CrashReporter.isSystemNoise("VRI[LogActivity]",
+            "hardware acceleration = true"));
+        assertTrue(CrashReporter.isSystemNoise("View",
+            "[Warning] assignParent to null: this = DecorView@60cdc51[LogActivity]"));
+        // Real problems are never hidden.
+        assertFalse(CrashReporter.isSystemNoise("AndroidRuntime",
+            "FATAL EXCEPTION: main"));
+        assertFalse(CrashReporter.isSystemNoise("OpenGLRenderer",
+            "java.lang.RuntimeException: gl boom"));
+        assertFalse(CrashReporter.isSystemNoise("com.kaimux",
+            "Background young concurrent mark compact GC freed 12MB"));
+        assertFalse(CrashReporter.isSystemNoise("View", "real view problem"));
+    }
+
+    @Test
+    public void filterNoiseLinesKeepsOnlyAppLines() {
+        String raw = "12-19 11:47:04.757 14695 14695 W WindowOnBackDispatcher: sendCancelIfRunning\n"
+            + "12-19 11:47:04.995 14695 15969 E OpenGLRenderer: Unable to match the desired swap behavior.\n"
+            + "12-19 11:47:42.674 14695 15945 I com.kaimux: Background GC freed 12MB\n"
+            + "12-19 11:47:43.000 14695 14695 E AndroidRuntime: FATAL EXCEPTION: main\n";
+        String filtered = CrashReporter.filterNoiseLines(raw);
+        assertFalse(filtered.contains("WindowOnBackDispatcher"));
+        assertFalse(filtered.contains("swap behavior"));
+        assertTrue(filtered.contains("Background GC"));
+        assertTrue(filtered.contains("FATAL EXCEPTION"));
+        assertTrue(filtered.contains("2 baris noise sistem disaring"));
+        // All-noise tail says so honestly instead of listing framework lines.
+        String onlyNoise = CrashReporter.filterNoiseLines(
+            "12-19 11:47:04.758 14695 14695 D AutofillManager: view not autofillable\n");
+        assertTrue(onlyNoise.contains("tidak ada baris error aplikasi"));
+        assertFalse(onlyNoise.contains("AutofillManager"));
+    }
+
+    @Test
     public void statusHonestWhenNotLoggedIn() {
         CrashReporter.enqueue(context, "bug", "[Bug] x", "body", "h1");
         assertTrue(CrashReporter.statusText(context).contains("menunggu"));
