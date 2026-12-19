@@ -233,6 +233,9 @@ public class SettingsActivity extends AppCompatActivity {
         findViewById(R.id.set_agent_settings).setOnClickListener(v ->
             startActivity(new android.content.Intent(this,
                 com.termux.app.home.AgentSettingsActivity.class)));
+        findViewById(R.id.set_opencode).setOnClickListener(v ->
+            startActivity(new android.content.Intent(this,
+                com.termux.app.home.OpenCodeSettingsActivity.class)));
         findViewById(R.id.set_agent_name).setOnClickListener(v -> {
             android.widget.EditText input = new android.widget.EditText(this);
             input.setSingleLine(true);
@@ -290,6 +293,20 @@ public class SettingsActivity extends AppCompatActivity {
         ((android.widget.TextView) findViewById(R.id.set_apikey_sub)).setText(
             key.isEmpty() ? "belum ada API key"
                 : "••••" + key.substring(Math.max(0, key.length() - 4)));
+        android.widget.TextView ocSub = findViewById(R.id.set_opencode_sub);
+        if (ocSub != null) {
+            com.termux.app.home.OpenCodeManager.Status oc =
+                com.termux.app.home.OpenCodeManager.getStatus(this);
+            if (!oc.abiSupported) {
+                ocSub.setText("ABI " + oc.arch + " tidak didukung");
+            } else if (oc.isReadyToRun()) {
+                ocSub.setText("v" + (oc.version.isEmpty() ? "?" : oc.version) + " · siap dipakai");
+            } else if (oc.installed) {
+                ocSub.setText("v" + (oc.version.isEmpty() ? "?" : oc.version) + " · perlu glibc runtime");
+            } else {
+                ocSub.setText("Belum diunduh · ketuk untuk unduh");
+            }
+        }
     }
 
     @Override

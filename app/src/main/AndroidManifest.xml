@@ -124,6 +124,12 @@
             android:exported="false"
             android:label="Pengaturan Agent"
             android:theme="@style/Theme.Kaimux.Music" />
+        <activity
+            android:name=".app.home.OpenCodeSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false"
+            android:label="OpenCode CLI"
+            android:theme="@style/Theme.Kaimux.Music" />
         <service
             android:name=".app.home.AgentForegroundService"
             android:exported="false" />

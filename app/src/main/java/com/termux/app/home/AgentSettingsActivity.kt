@@ -228,6 +228,24 @@ class AgentSettingsActivity : AppCompatActivity() {
                         }
                     }
 
+                    GroupLabel("OPENCODE CLI")
+                    GroupCard {
+                        val oc = OpenCodeManager.getStatus(this@AgentSettingsActivity)
+                        val ocSubtitle = when {
+                            !oc.abiSupported -> "ABI ${oc.arch} tidak didukung"
+                            oc.isReadyToRun() -> "v${oc.version.ifBlank { "?" }} · siap dipakai · ${OpenCodeManager.formatBytes(oc.sizeBytes)}"
+                            oc.installed -> "v${oc.version.ifBlank { "?" }} · perlu glibc runtime"
+                            else -> "Binary belum diunduh · ketuk untuk unduh"
+                        }
+                        SettingRow(
+                            icon = R.drawable.ic_kaimux_deployed_code,
+                            title = "OpenCode Binary",
+                            subtitle = ocSubtitle
+                        ) {
+                            startActivity(Intent(this@AgentSettingsActivity, OpenCodeSettingsActivity::class.java))
+                        }
+                    }
+
                     GroupLabel("INGATAN & IZIN")
                     GroupCard {
                         SwitchRow(
