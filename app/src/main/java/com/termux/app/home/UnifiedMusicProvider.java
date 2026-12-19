@@ -101,15 +101,15 @@ public class UnifiedMusicProvider extends MusicProvider {
             for (int i = 0; i < 4 && i < CHART_SEEDS.length; i++) seeds.add(CHART_SEEDS[i]);
         }
 
-        // Agnes AI seeds (user's own key) or local taste lanes come first,
+        // Agent AI seeds (user's own key) or local taste lanes come first,
         // adapted to Indo/western/DJ/boxing/breakbeat picks and history.
         // Every lane carries the honest reason its tracks were picked, so
         // the card can say why instead of pretending to be personal.
         List<String> tasteSeeds = AgnesAi.homeSeeds(context, loved, history);
-        boolean agnesSeeds = !tasteSeeds.isEmpty();
-        if (!agnesSeeds) tasteSeeds = AgnesAi.localTasteSeeds(context);
-        String tasteReason = agnesSeeds
-            ? context.getString(R.string.kaimux_music_reason_agnes)
+        boolean agentSeeds = !tasteSeeds.isEmpty();
+        if (!agentSeeds) tasteSeeds = AgnesAi.localTasteSeeds(context);
+        String tasteReason = agentSeeds
+            ? context.getString(R.string.kaimux_music_reason_agent)
             : context.getString(R.string.kaimux_music_reason_taste,
                 titleCase(String.join(", ", AgnesAi.tastes(context))));
         List<String> allSeeds = new ArrayList<>();
@@ -226,39 +226,71 @@ public class UnifiedMusicProvider extends MusicProvider {
 
     /**
      * Autoplay radio: more like the seed track, from SoundCloud's related
-     * graph plus same-artist tracks from both catalogs. Queue keys are
-     * excluded so radio never repeats what is already queued.
+     * graph, same-artist tracks, style-matched queries and the user's
+     * loved/history artists. Candidates are ranked by MusicVibe so a
+     * DJ/drill remix stays in the remix lane instead of drifting into
+     * unrelated pop songs; queue keys are excluded so nothing repeats.
      */
     public List<Track> radio(Context context, Track seed, Set<String> excludeKeys)
             throws Exception {
         List<Callable<List<Track>>> tasks = new ArrayList<>();
+        final List<Track>[] relatedHolder = new List[1];
         if (MusicProviders.SOUNDCLOUD.equals(seed.provider)) {
-            tasks.add(() -> mSoundCloud.related(context, seed.id, 25));
+            tasks.add(() -> {
+                List<Track> related = mSoundCloud.related(context, seed.id, 40);
+                relatedHolder[0] = related;
+                return related;
+            });
         }
         String artist = seed.displayArtist();
         if (!artist.isEmpty()) {
             tasks.add(() -> monoSearch(context, artist, 12));
             tasks.add(() -> mSoundCloud.searchTracks(context, artist, 12));
         }
+        String title = seed.displayTitle();
+        if (!title.isEmpty()) {
+            tasks.add(() -> mSoundCloud.searchTracks(context, title, 15));
+        }
+        // Style queries inferred from the seed's own tags (drill remix,
+        // slowed reverb, dj remix, breakbeat, ...) keep the lane coherent.
+        for (String vibeQuery : MusicVibe.vibeQueries(seed)) {
+            tasks.add(() -> mSoundCloud.searchTracks(context, vibeQuery, 20));
+            tasks.add(() -> monoSearch(context, vibeQuery, 10));
+        }
         for (String aiSeed : AgnesAi.radioSeeds(context, seed)) {
             tasks.add(() -> mSoundCloud.searchTracks(context, aiSeed, 10));
             tasks.add(() -> monoSearch(context, aiSeed, 10));
         }
         if (tasks.isEmpty()) {
-            tasks.add(() -> monoSearch(context, seed.displayTitle(), 12));
+            tasks.add(() -> monoSearch(context, title, 12));
         }
         List<List<Track>> results = parallel(tasks);
         List<Track> merged = dedupe(concat(results));
-        List<Track> radio = new ArrayList<>();
-        for (Track track : merged) {
-            if (excludeKeys.contains(track.stableKey())) continue;
-            if (key(track).equals(key(seed))) continue;
-            radio.add(track);
+        Set<String> relatedKeys = new HashSet<>();
+        if (relatedHolder[0] != null) {
+            for (Track track : relatedHolder[0]) relatedKeys.add(track.stableKey());
         }
-        // radio must feel shuffled, not a same-artist block from one search
-        java.util.Collections.shuffle(radio, new java.util.Random());
-        List<Track> mixed = diversify(radio);
-        return mixed.size() > 25 ? new ArrayList<>(mixed.subList(0, 25)) : mixed;
+        Map<String, Double> affinity = artistAffinity(
+            MusicFavorites.all(context), MusicHistory.all(context));
+        return MusicVibe.rankRadio(seed, merged, excludeKeys, relatedKeys, affinity, 25);
+    }
+
+    /** Artist weight from loved songs (stronger) and recent history. */
+    static Map<String, Double> artistAffinity(List<Track> loved, List<Track> history) {
+        Map<String, Double> affinity = new HashMap<>();
+        if (loved != null) {
+            for (Track t : loved) {
+                String a = MusicVibe.normalize(t.displayArtist());
+                if (!a.isEmpty()) affinity.merge(a, 2.0, Double::sum);
+            }
+        }
+        if (history != null) {
+            for (Track t : history) {
+                String a = MusicVibe.normalize(t.displayArtist());
+                if (!a.isEmpty()) affinity.merge(a, 1.0, Double::sum);
+            }
+        }
+        return affinity;
     }
 
     /**
@@ -299,27 +331,6 @@ public class UnifiedMusicProvider extends MusicProvider {
         List<Track> tracks = holder[0];
         return tracks.size() > limit
             ? new ArrayList<>(tracks.subList(0, limit)) : tracks;
-    }
-
-    private Map<String, Double> artistAffinity(List<Track> loved, List<Track> history) {
-        Map<String, Double> affinity = new HashMap<>();
-        for (Track track : loved) addAffinity(affinity, track, 3.0);
-        int rank = 0;
-        for (Track track : history) {
-            // recent plays weigh more than old ones
-            addAffinity(affinity, track, Math.max(0.2, 1.0 - rank * 0.03));
-            rank++;
-        }
-        return affinity;
-    }
-
-    private void addAffinity(Map<String, Double> affinity, Track track, double weight) {
-        String artist = track.displayArtist().toLowerCase(Locale.US);
-        if (artist.isEmpty()) return;
-        // collaborations count for the first named artist
-        int comma = artist.indexOf(',');
-        if (comma > 0) artist = artist.substring(0, comma).trim();
-        affinity.merge(artist, weight, Double::sum);
     }
 
     private List<String> topArtists(Map<String, Double> affinity, int limit) {

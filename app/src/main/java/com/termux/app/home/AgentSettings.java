@@ -17,11 +17,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * User-facing agent settings (Kaii 2026-12-18): the agent is no longer
- * hard-coded "Agnes AI Agent". Its default name is "<user name> Agent"
- * from the Setup profile name and can be overridden in Settings;
- * clearing the override returns to the default, which keeps following
- * the profile name. Provider/model names (e.g. Agnes) are untouched.
+ * User-facing agent settings: the assistant name is generic and follows
+ * the user's Setup profile ("<user name> Agent") or a custom override.
+ * Provider/model names are configured separately in AiProviderStore.
  */
 public final class AgentSettings {
 
@@ -33,9 +31,12 @@ public final class AgentSettings {
     private static final String KEY_APPROVAL = "approval_mode";
     private static final String KEY_DISABLED_SKILLS = "disabled_skills";
 
-    public static final String APPROVAL_ASK = "ask";     // Tanya Dulu (tool berisiko)
+    public static final String APPROVAL_ASK = "ask";     // Tanya Dulu (edit + tool berisiko)
+    public static final String APPROVAL_EDIT = "edit";   // Terima Edit (edit file otomatis)
     public static final String APPROVAL_SAFE = "safe";   // Aman Saja (semua non-readonly)
-    public static final String APPROVAL_AUTO = "auto";   // Otomatis
+    public static final String APPROVAL_YOLO = "yolo";   // YOLO (tanpa tanya, tolak tetap)
+    /** Legacy value from older builds, mapped to YOLO. */
+    public static final String APPROVAL_AUTO = "auto";
 
     public static final int DEFAULT_CONTEXT_LIMIT = 9000;
     public static final int[] CONTEXT_CHOICES = {4000, 9000, 16000, 32000, 64000};
@@ -134,18 +135,36 @@ public final class AgentSettings {
 
     public static String approvalMode(Context context) {
         String v = prefs(context).getString(KEY_APPROVAL, APPROVAL_ASK);
-        if (APPROVAL_SAFE.equals(v) || APPROVAL_AUTO.equals(v)) return v;
+        if (APPROVAL_AUTO.equals(v) || APPROVAL_YOLO.equals(v)) return APPROVAL_YOLO;
+        if (APPROVAL_EDIT.equals(v) || APPROVAL_SAFE.equals(v)) return v;
         return APPROVAL_ASK;
     }
 
     public static void setApprovalMode(Context context, String mode) {
+        if (APPROVAL_AUTO.equals(mode)) mode = APPROVAL_YOLO;
+        if (!APPROVAL_EDIT.equals(mode) && !APPROVAL_SAFE.equals(mode)
+                && !APPROVAL_YOLO.equals(mode)) {
+            mode = APPROVAL_ASK;
+        }
         prefs(context).edit().putString(KEY_APPROVAL, mode).apply();
     }
 
     public static String approvalModeLabel(String mode) {
+        if (APPROVAL_EDIT.equals(mode)) return "Terima Edit";
         if (APPROVAL_SAFE.equals(mode)) return "Aman Saja";
-        if (APPROVAL_AUTO.equals(mode)) return "Otomatis";
+        if (APPROVAL_YOLO.equals(mode) || APPROVAL_AUTO.equals(mode)) return "YOLO";
         return "Tanya Dulu";
+    }
+
+    public static String approvalModeDescription(String mode) {
+        if (APPROVAL_EDIT.equals(mode)) {
+            return "Edit/tulis file otomatis; perintah berisiko tetap minta izin";
+        }
+        if (APPROVAL_SAFE.equals(mode)) return "Minta izin untuk semua tool selain baca";
+        if (APPROVAL_YOLO.equals(mode) || APPROVAL_AUTO.equals(mode)) {
+            return "Jalan tanpa tanya; aturan tolak tetap berlaku";
+        }
+        return "Tanya dulu sebelum edit file atau perintah berisiko";
     }
 
     // ---- Skills on/off -----------------------------------------------------

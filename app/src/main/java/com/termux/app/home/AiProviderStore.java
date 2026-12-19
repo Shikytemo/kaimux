@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Multi-provider AI profile manager. Migrates legacy AgnesAi preferences
+ * Multi-provider AI profile manager. Migrates legacy AI preferences
  * automatically and keeps them synced with the active profile.
  */
 public final class AiProviderStore {
@@ -147,15 +147,6 @@ public final class AiProviderStore {
     /** Built-in provider templates for quick setup in UI. */
     public static List<AiProfile> presets() {
         List<AiProfile> list = new ArrayList<>();
-
-        AiProfile agnes = new AiProfile();
-        agnes.id = "preset-agnes";
-        agnes.name = "Agent Flash";
-        agnes.assistantName = "Agent";
-        agnes.protocol = AiProfile.PROTO_OPENAI;
-        agnes.baseUrl = AgnesAi.DEFAULT_BASE_URL;
-        agnes.model = AgnesAi.DEFAULT_MODEL;
-        list.add(agnes);
 
         // Bansos (Kaii 2026-12-18): OpenAI-compatible gateway from a
         // friend. No key is bundled; Kaii enters his own in the app.

@@ -28,4 +28,14 @@ public class TermuxTerminalSessionServiceClient extends TermuxTerminalSessionCli
             termuxSession.getExecutionCommand().mPid = pid;
     }
 
+    @Override
+    public void onSessionFinished(@NonNull TerminalSession finishedSession) {
+        // Agent-owned tabs are transient: drop them as soon as they exit so
+        // killed/finished agent sessions never linger in the session drawer.
+        if (finishedSession.mSessionName != null
+                && finishedSession.mSessionName.startsWith("Agent: ")) {
+            mService.removeTermuxSession(finishedSession);
+        }
+    }
+
 }

@@ -13,7 +13,7 @@ import java.util.Iterator;
 import java.util.List;
 
 /**
- * Persistent memory for the Agnes agent, kept in the app-private files dir:
+ * Persistent memory for the Kaimux Agent, kept in the app-private files dir:
  * long-term facts the agent saves itself, the conversation transcript, and a
  * compacted summary of older turns so long chats fit the context window.
  */
@@ -136,7 +136,7 @@ public final class AgentMemory {
 
     // ---- Conversation transcript + compaction ----------------------------
 
-    /** One stored turn. Role is user, assistant, or summary. */
+    /** One stored turn. Role is user, assistant, summary, or UI-only step/diff. */
     public static final class Turn {
         public final String role;
         public final String text;
@@ -230,7 +230,8 @@ public final class AgentMemory {
             JSONObject item = array.optJSONObject(i);
             if (item == null) continue;
             String role = item.optString("role");
-            if (!"user".equals(role) && !"assistant".equals(role) && !"summary".equals(role)) continue;
+            if (!"user".equals(role) && !"assistant".equals(role) && !"summary".equals(role)
+                    && !"step".equals(role) && !"diff".equals(role)) continue;
             turns.add(new Turn(role, item.optString("text")));
         }
         return turns;
@@ -264,10 +265,18 @@ public final class AgentMemory {
         saveChat(context, new ArrayList<>());
     }
 
+    /** True for transcript entries that are rendered but never sent to the model. */
+    public static boolean isUiOnly(String role) {
+        return "step".equals(role) || "diff".equals(role);
+    }
+
     /** Rough token estimate: about four characters per token. */
     public static int estimateTokens(List<Turn> turns) {
         long chars = 0;
-        for (Turn turn : turns) chars += turn.text.length();
+        for (Turn turn : turns) {
+            if (isUiOnly(turn.role)) continue;
+            chars += turn.text.length();
+        }
         return (int) (chars / 4);
     }
 }

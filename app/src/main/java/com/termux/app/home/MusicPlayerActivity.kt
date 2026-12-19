@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -134,6 +135,7 @@ class MusicPlayerActivity : AppCompatActivity() {
     private var mTranslatedLyrics by mutableStateOf<List<String>>(emptyList())
     private var mTranslatingLyrics by mutableStateOf(false)
     private var mShowLyricCard by mutableStateOf(false)
+    private var mShowLyricsSheet by mutableStateOf(false)
 
     // lyrics state
     private var mLyricsLines by mutableStateOf<List<LyricsParser.Line>>(emptyList())
@@ -468,10 +470,13 @@ class MusicPlayerActivity : AppCompatActivity() {
                             listOf(Color(0xFFC9C6C5).copy(alpha = 0.05f), Color.Transparent)))
                 )
 
+                // Header, artwork, transport and utility row share one
+                // viewport; the artwork shrinks to fit so play/pause/next are
+                // always visible without scrolling on 360x640dp phones.
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    Modifier.fillMaxSize()
+                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // header: chevron-down glass, source center, more_vert glass
                     Row(
@@ -502,27 +507,34 @@ class MusicPlayerActivity : AppCompatActivity() {
                         }
                     }
 
-                    // artwork square, glass radius 24
-                    Box(
-                        Modifier.fillMaxWidth().aspectRatio(1f)
-                            .glassSurface(RoundedCornerShape(24.dp), 24.dp),
+                    // artwork square, glass radius 24, sized to the space
+                    // left after the fixed controls below it.
+                    BoxWithConstraints(
+                        Modifier.fillMaxWidth().weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        val bitmap = mCover
-                        if (bitmap != null) {
-                            Image(
-                                bitmap = bitmap.asImageBitmap(),
-                                contentDescription = getString(R.string.kaimux_music_artwork),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Icon(
-                                painterResource(R.drawable.ic_kaimux_art_note),
-                                contentDescription = null,
-                                tint = variant,
-                                modifier = Modifier.size(72.dp)
-                            )
+                        val artSize = min(maxWidth.value, maxHeight.value).coerceAtLeast(96f).dp
+                        Box(
+                            Modifier.size(artSize)
+                                .glassSurface(RoundedCornerShape(24.dp), 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val bitmap = mCover
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = getString(R.string.kaimux_music_artwork),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    painterResource(R.drawable.ic_kaimux_art_note),
+                                    contentDescription = null,
+                                    tint = variant,
+                                    modifier = Modifier.size(72.dp)
+                                )
+                            }
                         }
                     }
 
@@ -691,6 +703,14 @@ class MusicPlayerActivity : AppCompatActivity() {
                             modifier = Modifier.padding(start = 4.dp).weight(1f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
+                        IconButton(onClick = { mShowLyricsSheet = true },
+                            modifier = Modifier.size(40.dp)) {
+                            Icon(
+                                painterResource(R.drawable.ic_kaimux_lyrics),
+                                contentDescription = getString(R.string.kaimux_music_lyrics_title),
+                                tint = variant, modifier = Modifier.size(20.dp)
+                            )
+                        }
                         IconButton(onClick = { shareTrack() }, modifier = Modifier.size(40.dp)) {
                             Icon(
                                 painterResource(R.drawable.ic_kaimux_share),
@@ -698,7 +718,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                                 tint = variant, modifier = Modifier.size(20.dp)
                             )
                         }
-                        Spacer(Modifier.width(16.dp))
+                        Spacer(Modifier.width(4.dp))
                         IconButton(onClick = { showQueue() }, modifier = Modifier.size(40.dp)) {
                             Icon(
                                 painterResource(R.drawable.ic_kaimux_queue),
@@ -707,8 +727,6 @@ class MusicPlayerActivity : AppCompatActivity() {
                             )
                         }
                     }
-
-                    LyricsPanel()
                 }
             }
 
@@ -716,6 +734,7 @@ class MusicPlayerActivity : AppCompatActivity() {
             if (mShowQueue) QueueSheet()
             if (mShowSleepSheet) SleepTimerSheet()
             if (mShowAudioLab) AudioLabSheet()
+            if (mShowLyricsSheet) LyricsSheet()
             if (mShowLyricCard) LyricCardDialog()
         }
     }
@@ -1200,6 +1219,24 @@ class MusicPlayerActivity : AppCompatActivity() {
                 }
                 if (mRepeat != MusicPlayerService.REPEAT_OFF) Box(
                     Modifier.size(4.dp).clip(CircleShape).background(Color.White))
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun LyricsSheet() {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { mShowLyricsSheet = false },
+            sheetState = sheetState,
+            containerColor = Color(0xFF141313)
+        ) {
+            BlurBehindWindow()
+            Column(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 24.dp)
+            ) {
+                LyricsPanel()
             }
         }
     }

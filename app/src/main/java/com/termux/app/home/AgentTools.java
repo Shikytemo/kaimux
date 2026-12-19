@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Tools the Agnes agent can call: terminal sessions it can open, read, drive
+ * Tools the Kaimux Agent can call: terminal sessions it can open, read, drive
  * and close; one-shot shell commands; files; its own long-term memory; and
  * MCP servers (stdio or Streamable HTTP) from ~/.kaimux-agent/mcp.json.
  * Every result is capped so a huge output cannot blow up the context.
@@ -44,6 +44,9 @@ public final class AgentTools {
     /** Live progress for parallel tasks, wired to the agent ThoughtLine. */
     public static volatile java.util.function.Consumer<String> progressListener;
     static final int MAX_PARALLEL = 4;
+    /** Agent-created terminal tabs all live under this prefix and are reused. */
+    static final String AGENT_SESSION_PREFIX = "Agent: ";
+    static final int MAX_AGENT_SESSIONS = 2;
 
     public AgentTools(Context context, TermuxService service) {
         this(context, service, 0);
@@ -215,6 +218,7 @@ public final class AgentTools {
                 default: return "error: tool tidak dikenal: " + tool;
             }
         } catch (Exception e) {
+            android.util.Log.e("KaimuxAgent", "tool " + tool + " failed", e);
             return "error: " + e.getClass().getSimpleName() + ": " + e.getMessage();
         }
     }
@@ -227,6 +231,37 @@ public final class AgentTools {
     }
 
     // ---- Terminal sessions ------------------------------------------------
+
+    /**
+     * TermuxService session creation/removal touches the live Terminal
+     * activity/drawer, so it must run on the main thread. Agent tools execute
+     * on a worker thread, so marshal those calls over and wait for the result.
+     */
+    private static <T> T callOnMain(java.util.concurrent.Callable<T> task) throws Exception {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            return task.call();
+        }
+        final java.util.concurrent.atomic.AtomicReference<T> value =
+            new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicReference<Exception> error =
+            new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.CountDownLatch latch =
+            new java.util.concurrent.CountDownLatch(1);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try {
+                value.set(task.call());
+            } catch (Exception e) {
+                error.set(e);
+            } finally {
+                latch.countDown();
+            }
+        });
+        if (!latch.await(20, TimeUnit.SECONDS)) {
+            throw new RuntimeException("timeout menunggu main thread");
+        }
+        if (error.get() != null) throw error.get();
+        return value.get();
+    }
 
     private List<TermuxSession> sessions() {
         if (mService == null) return new ArrayList<>();
@@ -253,22 +288,114 @@ public final class AgentTools {
         return out.toString().trim();
     }
 
+    /**
+     * Reuse the existing agent-owned terminal tab instead of piling up new
+     * tabs on every call. Only opens a new tab when none exists and the
+     * agent tab cap has not been reached; names are capped and prefixed so
+     * Kaimux can recognise and clean up agent tabs at the end of a run.
+     */
     private String openSession(String name) {
         if (mService == null) return noService();
-        TermuxSession created = mService.createTermuxSession(
-            null, null, null, TermuxConstants.TERMUX_HOME_DIR_PATH, false,
-            name == null || name.trim().isEmpty() ? null : name.trim());
+        String label = name == null ? "" : name.trim();
+        if (label.length() > 32) label = label.substring(0, 32);
+        if (label.isEmpty()) label = "utama";
+        List<TermuxSession> list = sessions();
+        TermuxSession firstAgent = null;
+        TermuxSession sameName = null;
+        int agentCount = 0;
+        for (TermuxSession s : list) {
+            String sn = s.getTerminalSession().mSessionName;
+            if (sn != null && sn.startsWith(AGENT_SESSION_PREFIX)) {
+                agentCount++;
+                if (firstAgent == null) firstAgent = s;
+                if (sn.substring(AGENT_SESSION_PREFIX.length())
+                        .equalsIgnoreCase(label)) sameName = s;
+            }
+        }
+        TermuxSession reuse = sameName != null ? sameName : firstAgent;
+        if (reuse != null) {
+            int index = list.indexOf(reuse);
+            return "memakai ulang sesi agent yang ada, index=" + index
+                + ", nama=" + reuse.getTerminalSession().mSessionName
+                + " (tidak membuka tab baru)";
+        }
+        if (agentCount >= MAX_AGENT_SESSIONS) {
+            return "error: batas sesi agent (" + MAX_AGENT_SESSIONS
+                + ") tercapai; pakai sesi yang ada lewat list_sessions/send_command "
+                + "atau close_session dulu\n" + listSessions();
+        }
+        final String sessionName = AGENT_SESSION_PREFIX + label;
+        TermuxSession created;
+        try {
+            created = callOnMain(() -> mService.createTermuxSession(
+                null, null, null, TermuxConstants.TERMUX_HOME_DIR_PATH, false, sessionName));
+        } catch (Exception e) {
+            return "error: gagal membuka sesi: " + e.getMessage();
+        }
         if (created == null) return "error: gagal membuka sesi";
+        try {
+            ensureSessionSized(created.getTerminalSession());
+        } catch (Exception ignored) {
+        }
         int index = sessions().indexOf(created);
-        return "sesi dibuka, index=" + index
-            + (name == null || name.trim().isEmpty() ? "" : ", nama=" + name.trim());
+        return "sesi dibuka, index=" + index + ", nama=" + sessionName;
+    }
+
+    /**
+     * Close every terminal tab created by the agent (prefix "Agent: ").
+     * Called at the start/end of a top-level run so tabs never pile up.
+     * User-created tabs are never touched. Returns how many were closed.
+     */
+    public static int closeAgentSessions(final TermuxService service) {
+        if (service == null) return 0;
+        try {
+            return callOnMain(() -> {
+                int closed = 0;
+                List<TermuxSession> copy = new ArrayList<>(service.getTermuxSessions());
+                for (TermuxSession s : copy) {
+                    TerminalSession ts = s == null ? null : s.getTerminalSession();
+                    String sn = ts == null ? null : ts.mSessionName;
+                    if (sn == null || !sn.startsWith(AGENT_SESSION_PREFIX)) continue;
+                    // TermuxService.removeTermuxSession() only cleans up an
+                    // already-exited session; a live tab must be killed first.
+                    // The exit callback (Activity/Service client) then removes
+                    // it from the session list.
+                    if (ts.isRunning()) ts.finishIfRunning();
+                    else service.removeTermuxSession(ts);
+                    closed++;
+                }
+                return closed;
+            });
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Background sessions have no TerminalView; size them so the shell starts. */
+    private static void ensureSessionSized(final TerminalSession session) throws Exception {
+        if (session == null || session.getEmulator() != null) return;
+        callOnMain(() -> {
+            try {
+                session.updateSize(100, 40, 10, 20);
+            } catch (Exception ignored) {
+            }
+            return null;
+        });
     }
 
     private String closeSession(int index) {
         if (mService == null) return noService();
         List<TermuxSession> list = sessions();
         if (index < 0 || index >= list.size()) return "error: index sesi tidak ada: " + index;
-        mService.removeTermuxSession(list.get(index).getTerminalSession());
+        final TerminalSession target = list.get(index).getTerminalSession();
+        try {
+            callOnMain(() -> {
+                mService.removeTermuxSession(target);
+                return null;
+            });
+        } catch (Exception e) {
+            return "error: gagal menutup sesi: " + e.getMessage();
+        }
         return "sesi " + index + " ditutup";
     }
 
@@ -421,7 +548,12 @@ public final class AgentTools {
         } else {
             Files.write(file.toPath(), bytes);
         }
-        return "tertulis " + bytes.length + " byte ke " + file.getAbsolutePath();
+        String preview = content == null ? "" : content;
+        if (preview.length() > 1200) preview = preview.substring(0, 1200) + "\n…";
+        String diffLines = preview.isEmpty() ? "+ (kosong)"
+            : "+ " + preview.replace("\n", "\n+ ");
+        return "tertulis " + bytes.length + " byte ke " + file.getAbsolutePath()
+            + "\n--- diff ---\n" + diffLines;
     }
 
     private String listDir(String path) {
@@ -514,6 +646,10 @@ public final class AgentTools {
                 item.put("stamp", stamp);
                 item.put("existed", existed);
                 mTurnBackups.put(item);
+                // Keep the on-disk checkpoint current during the turn so the
+                // live diff card's Undo is already usable mid-run.
+                Files.write(agentHomeFile("turn-checkpoint.json").toPath(),
+                    mTurnBackups.toString().getBytes(StandardCharsets.UTF_8));
             }
         } catch (Exception ignored) {
         }
@@ -871,14 +1007,13 @@ public final class AgentTools {
     // ---- Sub-agents -----------------------------------------------------------
 
     /**
-     * Run up to MAX_PARALLEL shell tasks at once, each in its own visible
-     * terminal session named "Agent: <task>" (drawer shows them), extra
-     * tasks queue. Stop (AgnesAgent.cancelRequested) Ctrl-Cs every session.
-     * Approval for risky commands happens in AgnesAgent before this runs;
-     * catastrophic commands stay blocked per task here too.
+     * Run up to MAX_PARALLEL shell tasks at once as background processes
+     * (no terminal tabs opened), extra tasks queue. Stop
+     * (AgnesAgent.cancelRequested) kills running processes. Approval for
+     * risky commands happens in the agent loop before this runs; catastrophic
+     * commands stay blocked per task here too.
      */
     private String runParallel(JSONArray tasks, int timeoutSeconds) throws Exception {
-        if (mService == null) return noService();
         if (tasks == null || tasks.length() == 0) return "error: daftar tugas paralel kosong";
         int count = tasks.length();
         int timeout = Math.max(5, Math.min(timeoutSeconds, MAX_TIMEOUT_SEC));
@@ -935,104 +1070,22 @@ public final class AgentTools {
 
     private String runParallelTask(String name, String command, int timeoutSeconds)
             throws Exception {
-        String sessionName = "Agent: " + name.trim();
-        // Session creation builds a Handler: must run on the main thread.
-        final TermuxSession[] createdBox = new TermuxSession[1];
-        final Exception[] createError = new Exception[1];
-        java.util.concurrent.CountDownLatch latch =
-            new java.util.concurrent.CountDownLatch(1);
-        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-            try {
-                createdBox[0] = mService.createTermuxSession(
-                    null, null, null, TermuxConstants.TERMUX_HOME_DIR_PATH,
-                    false, sessionName);
-            } catch (Exception e) {
-                createError[0] = e;
-            }
-            latch.countDown();
-        });
-        latch.await(15, TimeUnit.SECONDS);
-        if (createError[0] != null) throw createError[0];
-        TermuxSession created = createdBox[0];
-        if (created == null) return "error: gagal membuka sesi terminal";
-        TerminalSession session = created.getTerminalSession();
-        // Background sessions have no TerminalView to size the emulator;
-        // without this the shell never starts and transcript stays empty.
-        if (session.getEmulator() == null) {
-            final java.util.concurrent.CountDownLatch sizeLatch =
-                new java.util.concurrent.CountDownLatch(1);
-            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                try { session.updateSize(100, 40, 10, 20); }
-                catch (Exception ignored) { }
-                sizeLatch.countDown();
-            });
-            sizeLatch.await(10, TimeUnit.SECONDS);
-        }
-        String marker = "__KAIMUX_PAR_DONE_" + System.nanoTime() + "__";
         if (progressListener != null)
             progressListener.accept("\u2699 paralel mulai: " + name);
-        // Wait for the shell prompt, then send command + done marker.
-        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
-        long promptDeadline = System.currentTimeMillis() + 15000;
-        while (System.currentTimeMillis() < promptDeadline
-                && !AgnesAgent.cancelRequested) {
-            if (session.getEmulator() != null) {
-                String screen = session.getEmulator().getScreen().getTranscriptText();
-                if (screen.contains("$") || screen.contains("#")) break;
-            }
-            Thread.sleep(150);
+        boolean stopped = AgnesAgent.cancelRequested;
+        String result;
+        try {
+            result = runCommand(command, null, timeoutSeconds);
+        } catch (Exception e) {
+            result = "error: " + e.getMessage();
         }
-        Thread.sleep(300);
-        // Split marker in the echoed command so transcript parsing can
-        // tell the command line apart from the real done line.
-        String nano = marker.substring("__KAIMUX_PAR_DONE_".length(),
-            marker.length() - 2);
-        String line = command.trim()
-            + "; echo '__KAIMUX_PAR_''DONE_" + nano + "__':$?\n";
-        byte[] bytes = line.getBytes(StandardCharsets.UTF_8);
-        session.write(bytes, 0, bytes.length);
-        String transcript = "";
-        boolean done = false;
-        boolean stopped = false;
-        while (System.currentTimeMillis() < deadline) {
-            if (AgnesAgent.cancelRequested) {
-                session.write(new byte[]{3}, 0, 1); // Ctrl-C
-                stopped = true;
-                Thread.sleep(300);
-                break;
-            }
-            if (session.getEmulator() != null) {
-                transcript = session.getEmulator().getScreen().getTranscriptText();
-                if (java.util.regex.Pattern.compile(
-                        java.util.regex.Pattern.quote(marker) + ":\\d+")
-                        .matcher(transcript).find()) { done = true; break; }
-            }
-            Thread.sleep(200);
-        }
-        if (session.getEmulator() != null)
-            transcript = session.getEmulator().getScreen().getTranscriptText();
+        boolean cancelled = stopped || AgnesAgent.cancelRequested
+            || result.startsWith("error: perintah dibatalkan pengguna");
         if (progressListener != null)
-            progressListener.accept((done ? "\u2713" : "\u2717") + " paralel "
-                + (stopped ? "dihentikan: " : "selesai: ") + name);
-        // Keep only this task's output: after the echoed command line,
-        // before the done marker.
-        String output = transcript;
-        int markerAt = output.indexOf(marker);
-        if (markerAt >= 0) output = output.substring(0, markerAt);
-        String[] lines = output.split("\n", -1);
-        StringBuilder clean = new StringBuilder();
-        boolean pastCommand = false;
-        for (String l : lines) {
-            if (!pastCommand) {
-                if (l.contains("DONE_" + nano)) pastCommand = true;
-                continue;
-            }
-            clean.append(l).append("\n");
-        }
-        String body = clean.toString().trim();
-        if (stopped) return "(dihentikan pengguna)\n" + body;
-        if (!done) return "(timeout " + timeoutSeconds + " dtk, sesi tetap terbuka)\n" + body;
-        return body.isEmpty() ? "(tanpa output)" : body;
+            progressListener.accept((cancelled ? "\u2717" : "\u2713") + " paralel "
+                + (cancelled ? "dihentikan: " : "selesai: ") + name);
+        if (cancelled) return "(dihentikan pengguna)\n" + result;
+        return result;
     }
 
     private String spawnSubagent(String task) throws Exception {
@@ -1367,14 +1420,15 @@ public final class AgentTools {
             new String[]{"pattern", "path"}, new String[]{"pattern"});
         addToolSchema(tools, "list_sessions", "Daftar sesi terminal Termux yang aktif",
             new String[]{}, new String[]{});
-        addToolSchema(tools, "open_session", "Buka sesi terminal baru",
+        addToolSchema(tools, "open_session",
+            "Buka atau pakai ulang sesi terminal agent (tidak menumpuk tab baru; tab agent otomatis ditutup di akhir run). Untuk perintah sekali jalan pakai run_command.",
             new String[]{"name"}, new String[]{});
         addToolSchema(tools, "read_terminal", "Baca output layar sesi terminal",
             new String[]{"index", "lines"}, new String[]{});
         addToolSchema(tools, "send_command", "Kirim perintah ke sesi terminal yang sedang berjalan",
             new String[]{"index", "command", "wait_seconds"}, new String[]{"index", "command"});
         addToolSchema(tools, "run_parallel",
-            "Jalankan beberapa perintah shell BERSAMAAN, tiap tugas di sesi terminalnya sendiri (maks 4 sekaligus, sisanya antre). tasks: array objek {name, command}. Pakai untuk tugas independen yang bisa paralel.",
+            "Jalankan beberapa perintah shell BERSAMAAN di latar belakang tanpa membuka tab terminal (maks 4 sekaligus, sisanya antre). tasks: array objek {name, command}. Pakai untuk tugas independen yang bisa paralel.",
             new String[]{"tasks", "timeout_seconds"}, new String[]{"tasks"});
         addToolSchema(tools, "git_status", "Cek git status & branch",
             new String[]{"cwd"}, new String[]{});

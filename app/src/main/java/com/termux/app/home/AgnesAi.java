@@ -19,8 +19,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Agnes AI with the user's own API key, entered in the app and kept in
- * private preferences. It picks recommendation seeds (artists and search
+ * AI provider with the user's own API key, entered in the app and kept in
+ * private preferences. No provider or model is bundled; the user chooses
+ * both. It picks recommendation seeds (artists and search
  * queries) adapted to the user's taste: Indonesian or western artists, DJ,
  * boxing/workout, breakbeat, phonk, and whatever the play history shows.
  * Every call is cached and optional; without a key or on any error the
@@ -28,8 +29,9 @@ import java.util.Set;
  */
 public final class AgnesAi {
 
-    public static final String DEFAULT_BASE_URL = "https://apihub.agnes-ai.com/v1";
-    public static final String DEFAULT_MODEL = "agnes-3.0-flash";
+    /** No bundled provider: the user enters a base URL and model in the app. */
+    public static final String DEFAULT_BASE_URL = "";
+    public static final String DEFAULT_MODEL = "";
 
     private static final String KEY_API_KEY = "agnes_api_key";
     private static final String KEY_MODEL = "agnes_model";

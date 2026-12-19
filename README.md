@@ -3,7 +3,7 @@
 Kaimux is a Termux fork for Android with a redesigned interface and a dashboard around the
 terminal. The shell, packages, plugins, and hardware keyboard behaviour come from upstream
 Termux; Kaimux adds a home screen, file browser and editor, a music player over one merged
-Monochrome + SoundCloud catalog, Agnes AI assistance, and GitHub access.
+Monochrome + SoundCloud catalog, a configurable Kaimux Agent, and GitHub access.
 
 - Package name: `com.kaimux`
 - Version: `0.118.0`, based on Termux `0.118.0`
@@ -12,9 +12,9 @@ Monochrome + SoundCloud catalog, Agnes AI assistance, and GitHub access.
 
 ## Screenshots
 
-| Home | Music | Agnes AI |
+| Home | Music | Kaimux Agent |
 | --- | --- | --- |
-| ![Kaimux Home](docs/screenshots/home.png) | ![Kaimux Music](docs/screenshots/music.png) | ![Agnes AI empty state](docs/screenshots/ai.png) |
+| ![Kaimux Home](docs/screenshots/home.png) | ![Kaimux Music](docs/screenshots/music.png) | ![Kaimux Agent empty state](docs/screenshots/ai.png) |
 
 ## Features
 
@@ -34,15 +34,17 @@ Monochrome + SoundCloud catalog, Agnes AI assistance, and GitHub access.
   artists, and albums across both, with loved tracks, history, downloads, queue, background
   playback with notification controls, and synced lyrics. Recommendation cards show the
   title, artist, and the honest reason the track was picked (for example because of an
-  artist you love, your chosen taste, or an Agnes pick); when there is no personal reason,
+  artist you love, your chosen taste, or an Agent pick); when there is no personal reason,
   the shelf is labelled as plain picks instead of pretending. Empty states explain the
   next step (loved, history, downloads, lyrics, radio), stale saved state is pruned
   instead of shown broken, and partial downloads are never claimed as finished. Visual language inspired by
   [Mochy Music](https://github.com/realidkroo/Mochy-Music) (GPL-3.0).
-- **Agnes AI**: chat, exact terminal commands, error explanations, summaries, and
-  translation, answering in Indonesian, using your own Agnes API key kept on the device.
-  The first screen leads with tappable example prompts; connecting a key is the second
-  step, and music keeps working without one. Agnes is a dark stage like Music.
+- **Kaimux Agent**: chat, exact terminal commands, error explanations, summaries,
+  translation, a read-only Plan mode, approval policies (Tanya Dulu / Terima Edit /
+  Aman Saja / YOLO), diff review and undo, memory, skills, MCP, and parallel tools.
+  Answers come in Indonesian and use your own configurable provider API key kept on
+  the device; the first screen leads with tappable example prompts, and music keeps
+  working without a key. The Agent screen is a dark stage like Music.
 - **Accessibility and loading**: primary touch targets are at least 48dp, selected state
   is never colour alone, and every loading screen (catalog, AI, GitHub, Files, editor,
   bootstrap) has an honest Indonesian label plus a watchdog timeout into a retryable
@@ -97,22 +99,26 @@ check before it streams; Kaimux keeps that session afterwards.
 
 The home feed mixes lanes such as popular artists, picks related to your loved tracks and
 recent plays, and discovery. Every recommendation card carries the reason its lane picked
-it, in Indonesian, such as "Karena kamu suka …" (because you like …) or "Pilihan Agnes
-buatmu" (an Agnes pick for you). Starter picks on a fresh install are labelled plainly as
+it, in Indonesian, such as "Karena kamu suka …" (because you like …) or "Pilihan Agent
+buatmu" (an Agent pick for you). Starter picks on a fresh install are labelled plainly as
 "Lagu pilihan" rather than dressed up as personal.
 
 Loved, History, and Downloads sit above the feed. Playback continues in the background
 with notification controls, and the player shows synced lyrics when they are available.
 
-## Agnes AI
+## Kaimux Agent
 
-Open Agnes AI from Home. Modes cover chat (Ngobrol), terminal commands (Perintah), error
-explanations (Jelaskan error), summaries (Ringkas), and translation (Terjemah), and answers
-come back in Indonesian. Terminal mode gives the exact command first, then the explanation.
+Open Kaimux Agent from Home or Lainnya. Modes cover Agent (full tool loop), Plan
+(read-only investigation and a written plan), chat (Ngobrol), terminal commands
+(Perintah), error explanations (Jelaskan error), summaries (Ringkas), and translation
+(Terjemah), and answers come back in Indonesian. Terminal mode gives the exact command
+first, then the explanation. Runs keep going in the background while you open other
+pages, and agent terminal tabs are reused and cleaned up automatically.
 
-Agnes uses your own API key. The empty state shows example prompts first; paste your key
-in the card below them when you are ready. The key stays on the device, and everything
-else, music included, works without one.
+Kaimux Agent uses your own API key for any OpenAI-, Anthropic-, or Gemini-compatible
+provider configured in Provider & Model AI. The empty state shows example prompts first;
+set your provider when you are ready. The key stays on the device, and everything else,
+music included, works without one.
 
 ## GitHub
 

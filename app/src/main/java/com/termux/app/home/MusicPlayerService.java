@@ -103,8 +103,8 @@ public class MusicPlayerService extends Service {
     private boolean mShuffle;
     private boolean mForeground;
     private String mArtworkKey = "";
-    private boolean mRadioLoading;
     private String mRadioSeedKey = "";
+    private int mRadioGen = 0;
     private float mPlaybackSpeed = 1.0f;
     private long mSleepDeadlineMs = 0L;
     private String mFormatBadge = "";
@@ -546,9 +546,10 @@ public class MusicPlayerService extends Service {
             MusicHistory.record(getApplicationContext(), track);
             MusicStats.recordPlay(getApplicationContext(), track);
         });
-        // Spotify-style autoplay: reaching the last queued track quietly
-        // extends the queue with radio picks so playback never just stops.
-        if (mIndex == mTracks.size() - 1 && mRepeat == REPEAT_OFF && !mShuffle) {
+        // Spotify-style autoplay: once the queue is nearly through, quietly
+        // extend it with same-vibe radio picks so playback never drifts into
+        // an unrelated song or just stops at the last queued track.
+        if (mRepeat == REPEAT_OFF && mIndex >= Math.max(0, mTracks.size() - 2)) {
             prefetchRadio(track);
         }
         if (MusicProviders.SOUNDCLOUD.equals(track.provider)) {
@@ -635,29 +636,48 @@ public class MusicPlayerService extends Service {
         }
     }
 
-    /** Append radio picks after the seed track, once per seed. */
-    private void prefetchRadio(Track seed) {
-        if (mRadioLoading || seed == null) return;
-        String seedKey = seed.stableKey();
+    /**
+     * Append vibe-matched radio picks after the seed track, once per seed.
+     * A stale response for a track the user already skipped is dropped, and
+     * new picks keep the queue within the seed's lane (remix stays remix).
+     */
+    private void prefetchRadio(final Track seed) {
+        if (seed == null) return;
+        final String seedKey = seed.stableKey();
         if (seedKey.equals(mRadioSeedKey)) return;
         mRadioSeedKey = seedKey;
-        mRadioLoading = true;
-        java.util.Set<String> exclude = new java.util.HashSet<>();
+        final int generation = ++mRadioGen;
+        final java.util.Set<String> exclude = new java.util.HashSet<>();
         for (Track queued : mTracks) exclude.add(queued.stableKey());
         mCacheExecutor.execute(() -> {
+            List<Track> radio = null;
             try {
-                List<Track> radio = MusicProviders.unified()
+                radio = MusicProviders.unified()
                     .radio(getApplicationContext(), seed, exclude);
-                mHandler.post(() -> {
-                    mRadioLoading = false;
-                    if (!radio.isEmpty()) {
-                        mTracks.addAll(radio);
-                        notifyListeners();
-                    }
-                });
             } catch (Exception ignored) {
-                mHandler.post(() -> mRadioLoading = false);
             }
+            final List<Track> picks = radio;
+            mHandler.post(() -> {
+                if (generation != mRadioGen) return;
+                Track current = getCurrentTrack();
+                if (current == null || !seedKey.equals(current.stableKey())) return;
+                if (picks == null || picks.isEmpty()) {
+                    // let the next playIndex near the end retry instead of
+                    // permanently remembering a failed seed
+                    if (seedKey.equals(mRadioSeedKey)) mRadioSeedKey = "";
+                    return;
+                }
+                java.util.Set<String> existing = new java.util.HashSet<>();
+                for (Track queued : mTracks) existing.add(queued.stableKey());
+                int added = 0;
+                for (Track pick : picks) {
+                    if (existing.add(pick.stableKey())) {
+                        mTracks.add(pick);
+                        added++;
+                    }
+                }
+                if (added > 0) notifyListeners();
+            });
         });
     }
 

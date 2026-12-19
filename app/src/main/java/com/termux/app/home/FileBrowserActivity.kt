@@ -1618,12 +1618,12 @@ class FileBrowserActivity : AppCompatActivity() {
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        Modifier.weight(1f).clip(CircleShape).background(Color.White, CircleShape)
+                        Modifier.weight(0.85f).clip(CircleShape).background(Color.White, CircleShape)
                             .clickable(role = Role.Button) {
                                 if (preview.isText) openEditor(preview.file)
                                 else openInTerminal(preview.file.parentFile ?: preview.file)
                             }
-                            .padding(vertical = 10.dp),
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1632,14 +1632,15 @@ class FileBrowserActivity : AppCompatActivity() {
                             modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Edit di Shell", color = Color(0xFF141313), fontSize = 12.sp,
-                            fontFamily = Kaimux2026.Mono)
+                            fontFamily = Kaimux2026.Mono, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
                     }
                     Row(
-                        Modifier.weight(1f).clip(CircleShape)
+                        Modifier.weight(1.15f).clip(CircleShape)
                             .background(surfaceContainer, CircleShape)
                             .border(1.dp, outlineVariant, CircleShape)
                             .clickable(role = Role.Button) { askAgnes(preview) }
-                            .padding(vertical = 10.dp),
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1648,7 +1649,8 @@ class FileBrowserActivity : AppCompatActivity() {
                             modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Tanya " + AgentSettings.agentName(this@FileBrowserActivity), color = onSurface, fontSize = 12.sp,
-                            fontFamily = Kaimux2026.Mono)
+                            fontFamily = Kaimux2026.Mono, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

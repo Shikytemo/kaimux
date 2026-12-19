@@ -9,8 +9,8 @@ provider errors no longer reach the UI.
 - Dynamic island removed (owner decision): every screen, terminal included, uses the
   same floating pill bottom navbar with always-visible labels.
 - First-run Indonesian onboarding (name, entry points, storage permission); existing
-  users skip it. Agnes AI empty state leads with tappable example prompts, key second.
-- Music and Agnes AI are dark stages; the rest follows the system theme.
+  users skip it. The Agent empty state leads with tappable example prompts, key second.
+- Music and Agent are dark stages; the rest follows the system theme.
 - Recommendation cards show title, artist, and the honest reason for the pick.
 - Empty states explain the next step; stale saved state (loved, history, downloads,
   search history, taste, profile name, theme, wallpaper, lyrics/artwork/seed caches)

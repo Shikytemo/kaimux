@@ -11,34 +11,92 @@ import android.os.Build;
 import android.os.IBinder;
 
 /**
- * Keeps an agent run alive with the screen off or the app backgrounded,
- * with a Stop action in the ongoing notification.
+ * Keeps an agent/AI run alive while the user opens other Kaimux screens,
+ * backgrounds the app, or turns the screen off. The ongoing notification
+ * opens AiActivity and carries a Stop action. Its text updates when the
+ * agent is waiting for a tool approval.
  */
 public final class AgentForegroundService extends Service {
 
     public static final String ACTION_STOP = "com.kaimux.agent.STOP";
+    public static final String ACTION_UPDATE = "com.kaimux.agent.UPDATE";
+    public static final String EXTRA_TITLE = "title";
+    public static final String EXTRA_TEXT = "text";
     private static final String CHANNEL = "kaimux-agent-run";
+    private static final int NOTIFICATION_ID = 4711;
+    private static final String DEFAULT_TITLE = "Agent lagi kerja";
+    private static final String DEFAULT_TEXT = "Ketuk untuk membuka, atau berhenti dari sini.";
+
+    private static volatile boolean sRunning = false;
+    private static volatile String sTitle = DEFAULT_TITLE;
+    private static volatile String sText = DEFAULT_TEXT;
 
     public static void start(Context context) {
-        Intent intent = new Intent(context, AgentForegroundService.class);
-        if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent);
-        else context.startService(intent);
+        start(context, DEFAULT_TITLE, DEFAULT_TEXT);
+    }
+
+    public static void start(Context context, String title, String text) {
+        Context app = context.getApplicationContext();
+        sRunning = true;
+        sTitle = title == null ? DEFAULT_TITLE : title;
+        sText = text == null ? DEFAULT_TEXT : text;
+        Intent intent = new Intent(app, AgentForegroundService.class);
+        intent.putExtra(EXTRA_TITLE, sTitle);
+        intent.putExtra(EXTRA_TEXT, sText);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(intent);
+            else app.startService(intent);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Update the ongoing notification text while a run is active. */
+    public static void update(Context context, String title, String text) {
+        if (!sRunning) return;
+        Context app = context.getApplicationContext();
+        sTitle = title == null ? DEFAULT_TITLE : title;
+        sText = text == null ? DEFAULT_TEXT : text;
+        Intent intent = new Intent(app, AgentForegroundService.class);
+        intent.setAction(ACTION_UPDATE);
+        intent.putExtra(EXTRA_TITLE, sTitle);
+        intent.putExtra(EXTRA_TEXT, sText);
+        try {
+            app.startService(intent);
+        } catch (Exception ignored) {
+        }
     }
 
     public static void stop(Context context) {
-        context.stopService(new Intent(context, AgentForegroundService.class));
+        sRunning = false;
+        try {
+            context.getApplicationContext().stopService(
+                new Intent(context.getApplicationContext(), AgentForegroundService.class));
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            sRunning = false;
             AgnesAgent.cancelRequested = true;
             stopSelf();
             return START_NOT_STICKY;
         }
+        // OS restarted a sticky service after process death: nothing to keep.
+        if (intent == null && !sRunning) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        String title = intent != null && intent.hasExtra(EXTRA_TITLE)
+            ? intent.getStringExtra(EXTRA_TITLE) : sTitle;
+        String text = intent != null && intent.hasExtra(EXTRA_TEXT)
+            ? intent.getStringExtra(EXTRA_TEXT) : sText;
+        if (title == null || title.isEmpty()) title = DEFAULT_TITLE;
+        if (text == null || text.isEmpty()) text = DEFAULT_TEXT;
         NotificationManager manager = (NotificationManager)
             getSystemService(Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26) {
+        if (Build.VERSION.SDK_INT >= 26 && manager != null) {
             manager.createNotificationChannel(new NotificationChannel(
                 CHANNEL, "Agent bekerja", NotificationManager.IMPORTANCE_LOW));
         }
@@ -47,19 +105,34 @@ public final class AgentForegroundService extends Service {
         PendingIntent stopPending = PendingIntent.getService(this, 1, stopIntent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Intent openIntent = new Intent(this, AiActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPending = PendingIntent.getActivity(this, 2, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification notification = new Notification.Builder(this, CHANNEL)
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(this, CHANNEL)
+            : new Notification.Builder(this);
+        Notification notification = builder
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Agent lagi kerja")
-            .setContentText("Ketuk untuk membuka, atau berhenti dari sini.")
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(openPending)
             .addAction(new Notification.Action.Builder(
-                null, "Berhenti", stopPending).build())
+                android.R.drawable.ic_menu_close_clear_cancel, "Berhenti", stopPending).build())
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .build();
-        startForeground(4711, notification);
+        startForeground(NOTIFICATION_ID, notification);
         return START_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        if (!sRunning) {
+            NotificationManager manager = (NotificationManager)
+                getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.cancel(NOTIFICATION_ID);
+        }
     }
 
     @Override

@@ -512,7 +512,10 @@ class SshManagerActivity : AppCompatActivity() {
                     }
 
                     // Filters
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf("Semua", "Terhubung", "Ed25519").forEach { filter ->
                             val active = mFilter == filter
                             Box(
@@ -521,21 +524,22 @@ class SshManagerActivity : AppCompatActivity() {
                                         else Modifier.glassSurface(
                                             RoundedCornerShape(999.dp), cornerRadius = 999.dp))
                                     .clickable(role = Role.Button) { mFilter = filter }
-                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(filter,
                                     color = if (active) Color(0xFF141313) else textDim,
-                                    fontSize = 12.sp, fontFamily = Kaimux2026.Mono)
+                                    fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
+                                    maxLines = 1, softWrap = false)
                             }
                         }
                         Box(
                             Modifier.clip(RoundedCornerShape(999.dp))
                                 .glassSurface(RoundedCornerShape(999.dp), cornerRadius = 999.dp)
                                 .clickable(role = Role.Button) { checkStatuses() }
-                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text("Cek status", color = textMain, fontSize = 12.sp,
-                                fontFamily = Kaimux2026.Mono)
+                                fontFamily = Kaimux2026.Mono, maxLines = 1, softWrap = false)
                         }
                     }
 

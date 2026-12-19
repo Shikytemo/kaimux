@@ -831,7 +831,7 @@
     <string name="kaimux_music_reason_because_artist">Karena kamu suka %1$s</string>
     <string name="kaimux_music_reason_taste">Dari selera yang kamu pilih: %1$s</string>
     <string name="kaimux_music_reason_frequent">Sering kamu putar minggu ini</string>
-    <string name="kaimux_music_reason_agnes">Pilihan Agent buatmu</string>
+    <string name="kaimux_music_reason_agent">Pilihan Agent buatmu</string>
     <string name="kaimux_music_picks_honest">Lagu pilihan</string>
     <string name="kaimux_music_greeting_late_id">Belum tidur?</string>
     <string name="kaimux_music_search_hint_id">Cari lagu, artis, album</string>

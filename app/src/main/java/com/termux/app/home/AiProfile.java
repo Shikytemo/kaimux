@@ -61,6 +61,7 @@ public final class AiProfile {
     }
 
     public boolean isConfigured() {
+        if (baseUrl == null || !baseUrl.trim().startsWith("http")) return false;
         if (PROTO_OPENAI.equals(protocol) && isLocalUrl(baseUrl)) {
             return model != null && !model.trim().isEmpty();
         }
@@ -78,8 +79,8 @@ public final class AiProfile {
     /**
      * User-visible label for a provider/model name. The real API model ID
      * and base URL stay untouched in config; only the display text drops
-     * the provider brand (Kaii 2026-12-19: hapus kata Agnes, jadi Agent).
-     * e.g. "agnes-3.0-flash" displays as "Agent 3.0 Flash".
+     * the provider brand (Kaii 2026-12-19: brand provider diganti Agent).
+     * e.g. legacy provider model ids display as a neutral Agent label.
      */
     public static String displayLabel(String raw) {
         if (raw == null) return "";

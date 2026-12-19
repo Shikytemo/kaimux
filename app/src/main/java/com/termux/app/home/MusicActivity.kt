@@ -705,15 +705,21 @@ class MusicActivity : AppCompatActivity() {
         mStateActionText = if (actionVisible) mStateActionText else null
     }
 
-    private fun play(queue: List<Track>, index: Int) {
+    private fun play(queue: List<Track>, index: Int, keepOrder: Boolean = false) {
         if (queue.isEmpty()) return
-        val shuffled = ArrayList<Track>()
-        shuffled.add(queue[index.coerceIn(0, queue.size - 1)])
-        val rest = ArrayList(queue)
-        rest.removeAt(index.coerceIn(0, queue.size - 1))
-        rest.shuffle()
-        shuffled.addAll(rest)
-        playQueue(shuffled, 0)
+        val safe = index.coerceIn(0, queue.size - 1)
+        val ordered = if (keepOrder) {
+            // Playlists keep their authored order, starting at the tapped row.
+            val rotated = ArrayList<Track>(queue.size)
+            rotated.addAll(queue.subList(safe, queue.size))
+            rotated.addAll(queue.subList(0, safe))
+            rotated
+        } else {
+            // Search/home rows are mixed lanes: queue the same vibe right
+            // after the tapped track instead of shuffling in random pop.
+            MusicVibe.orderQueue(queue, safe)
+        }
+        playQueue(ordered, 0)
     }
 
     private fun playQueue(queue: List<Track>, index: Int) {
@@ -1991,7 +1997,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             Text("${pl.tracks.size} lagu", color = Color(0xFFA1A1AA), fontSize = 12.sp)
                         }
                         TextButton(onClick = {
-                            if (pl.tracks.isNotEmpty()) play(pl.tracks, 0)
+                            if (pl.tracks.isNotEmpty()) play(pl.tracks, 0, keepOrder = true)
                         }) {
                             Text("Putar", color = Kaimux2026.AccentContainer, fontSize = 12.sp)
                         }
@@ -2010,7 +2016,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     }
                     Spacer(Modifier.weight(1f))
                     if (selected.tracks.isNotEmpty()) {
-                        TextButton(onClick = { play(selected.tracks, 0) }) {
+                        TextButton(onClick = { play(selected.tracks, 0, keepOrder = true) }) {
                             Text("Putar Semua", color = Kaimux2026.TextMain, fontSize = 13.sp)
                         }
                     }
@@ -2023,7 +2029,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         Modifier.fillMaxWidth().padding(bottom = 6.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Kaimux2026.SurfaceLow)
-                            .clickable { play(selected.tracks, idx) }
+                            .clickable { play(selected.tracks, idx, keepOrder = true) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

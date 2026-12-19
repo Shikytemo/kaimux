@@ -332,7 +332,7 @@ launcher icons are viewed at 48dp on a busy home screen.
   The scrim keeps text contrast independent of the chosen image.
 - **One merged catalog instead of a source switcher**: Monochrome and SoundCloud answer
   the same search box; provider names never appear in the UI.
-- **Music and Agnes AI always dark**: both are listening/thinking stages, so artwork,
+- **Music and Agent always dark**: both are listening/thinking stages, so artwork,
   controls, and example prompts stay stable; the rest of the app follows the system
   light/dark theme with the locked palette. (AI dark stage recorded 2026-12-17.)
 - **No dynamic island**: removed by owner decision 2026-12-17. Every screen, terminal

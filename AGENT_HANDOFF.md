@@ -12,7 +12,7 @@
 - **Local Termux Rule:** **JANGAN PERNAH jalankan `./gradlew` build secara lokal di Termux HP.** Selalu commit & push ke `origin/beta`, lalu build & test di **InstaBox Android VM (`ki`)** atau **GitHub Actions**.
 
 ### Modul yang Sudah Diimplementasikan
-1. **AI Agentic (`Agnes`) — Multi-Provider & Full Tool Loop**
+1. **AI Agentic (`Agent`) — Multi-Provider & Full Tool Loop**
    - File utama: [AiActivity.kt](app/src/main/java/com/termux/app/home/AiActivity.kt), [AgnesAgent.java](app/src/main/java/com/termux/app/home/AgnesAgent.java), [AgentTools.java](app/src/main/java/com/termux/app/home/AgentTools.java), [AiProfile.java](app/src/main/java/com/termux/app/home/AiProfile.java), [AiProviderStore.java](app/src/main/java/com/termux/app/home/AiProviderStore.java), [AiStreamClient.java](app/src/main/java/com/termux/app/home/AiStreamClient.java), [AgentMemory.java](app/src/main/java/com/termux/app/home/AgentMemory.java).
    - Mendukung multi-provider custom, streaming, mode `Agent / Plan / Chat / Command`, approval gates, undo checkpoint (`undo_last_edit`), subagent paralel (`spawn_subagent`, `spawn_subagents`), terminal session control (`list_sessions`, `open_session`, `read_terminal`, `send_command`), file/git/web/background tools, serta context pills (`@terminal`, `/...`).
 2. **Music Suite (Mochy-Music Parity)**
@@ -90,7 +90,7 @@ Referensi desain Google Stitch 2026 (file HTML & PNG hasil generate Stitch MCP t
 3. **[GitHubActivity.java](app/src/main/java/com/termux/app/home/GitHubActivity.java), [GitHubConnectActivity.java](app/src/main/java/com/termux/app/home/GitHubConnectActivity.java), [FileBrowserActivity.java](app/src/main/java/com/termux/app/home/FileBrowserActivity.java), [TextEditorActivity.java](app/src/main/java/com/termux/app/home/TextEditorActivity.java):**
    - [GitHubRepoActivity.kt](app/src/main/java/com/termux/app/home/GitHubRepoActivity.kt) sudah memakai `Kaimux2026`. Cek layout XML (`activity_kaimux_github.xml`, `activity_kaimux_github_connect.xml`, `activity_kaimux_file_browser.xml`, `activity_kaimux_text_editor.xml`) dan pastikan semuanya memakai `@drawable/bg_kaimux_ambient`, card glass `#1D201E`, hairline `#404942`, dan font `kaimux_sans`/`kaimux_mono` agar konsisten 100% dengan Home/AI/Music.
 4. **[activity_kaimux_home.xml](app/src/main/res/layout/activity_kaimux_home.xml):**
-   - Saat ini Home sudah bagus (`ss_home.png`), tapi cek tombol/chips di Home (`pkg update`, `git status`, `ls -la`, `df -h`) apakah memakai `@font/kaimux_mono` dan apakah kartu GitHub / Files / Music / Agnes bisa dibuat lebih mirip bento layout Stitch (`stitch_home.png`) jika user menginginkan penyempurnaan visual lebih jauh.
+   - Saat ini Home sudah bagus (`ss_home.png`), tapi cek tombol/chips di Home (`pkg update`, `git status`, `ls -la`, `df -h`) apakah memakai `@font/kaimux_mono` dan apakah kartu GitHub / Files / Music / Agent bisa dibuat lebih mirip bento layout Stitch (`stitch_home.png`) jika user menginginkan penyempurnaan visual lebih jauh.
 
 ---
 
@@ -104,7 +104,7 @@ Pada sesi sebelumnya, baru **2 screen** yang sudah difoto & diverifikasi langsun
 1. **`MusicActivity` & `MusicPlayerActivity`**:
    - Perlu catatan: di `AndroidManifest.xml`, `MusicActivity`, `MusicPlayerActivity`, `GitHubActivity`, `GitHubConnectActivity`, `FileBrowserActivity`, dan `TextEditorActivity` berstatus `android:exported="false"`.
    - Karena `exported="false"`, **`adb shell am start` langsung ke activity tersebut akan terkena `SecurityException`**.
-   - **Cara test di emulator:** Buka `KaimuxHomeActivity` (exported) -> gunakan `adb shell uiautomator dump /sdcard/ui.xml` atau extra intent / tap koordinat di dock bawah (`Music`, `Files`, `GitHub`, atau card `Tanya Agnes`) -> tunggu 3s -> ambil screenshot -> cek pakai tool gambar (`read_file`) untuk memastikan **tidak ada teks terpotong, overlap, atau kontras rusak** (seperti bug placeholder composer di `AiActivity` yang sempat tertangkap lewat screenshot!).
+   - **Cara test di emulator:** Buka `KaimuxHomeActivity` (exported) -> gunakan `adb shell uiautomator dump /sdcard/ui.xml` atau extra intent / tap koordinat di dock bawah (`Music`, `Files`, `GitHub`, atau card `Tanya Agent`) -> tunggu 3s -> ambil screenshot -> cek pakai tool gambar (`read_file`) untuk memastikan **tidak ada teks terpotong, overlap, atau kontras rusak** (seperti bug placeholder composer di `AiActivity` yang sempat tertangkap lewat screenshot!).
 2. **Simulasi Alur Chat Agentic (`AiActivity`):** Verifikasi tampilan bubble pesan, `DiffRow` bernomor baris, `StepRow`, dan `ApproveCard` secara visual.
 3. **Verifikasi Alur OTA End-to-End:**
    - Install APK commit sebelumnya di emulator VM, lalu biarkan aplikasi mengecek GitHub Releases (`Shikytemo/kaimux`) -> pastikan dialog `"Pembaruan Kaimux"` muncul untuk release `v0.118.0+<latest_sha>`, tes download ke cache, dan verifikasi intent installer `PackageInstaller` terbuka tanpa crash `FileUriExposedException` / permission error!

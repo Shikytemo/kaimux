@@ -50,7 +50,7 @@ import com.termux.R
 import java.io.File
 
 /**
- * Pengaturan Agent (Stitch "Kaimux — Pengaturan Agnes AI", Kaii 2026-12-18).
+ * Pengaturan Agent (glass UI, Kaii 2026-12-18).
  * Every row is real: agent name, provider/model/key (masked), context
  * limit, auto-compact, instructions file, MCP servers, skills, memory,
  * approval mode. No dummy servers/skills/paths.
@@ -79,6 +79,7 @@ class AgentSettingsActivity : AppCompatActivity() {
         var nameDialog by remember { mutableStateOf(false) }
         var contextDialog by remember { mutableStateOf(false) }
         var approvalDialog by remember { mutableStateOf(false) }
+        var yoloConfirm by remember { mutableStateOf(false) }
         var deleteMemoryDialog by remember { mutableStateOf(false) }
         var skillsOpen by remember { mutableStateOf(false) }
 
@@ -236,11 +237,12 @@ class AgentSettingsActivity : AppCompatActivity() {
                             checked = AgentSettings.memoryEnabled(this@AgentSettingsActivity)
                         ) { AgentSettings.setMemoryEnabled(this@AgentSettingsActivity, it); mVersion++ }
                         Divider()
+                        val approvalMode = AgentSettings.approvalMode(this@AgentSettingsActivity)
                         SettingRow(
                             icon = R.drawable.ic_kaimux_terminal,
                             title = "Izin eksekusi perintah",
-                            subtitle = AgentSettings.approvalModeLabel(
-                                AgentSettings.approvalMode(this@AgentSettingsActivity))
+                            subtitle = AgentSettings.approvalModeLabel(approvalMode) +
+                                " · " + AgentSettings.approvalModeDescription(approvalMode)
                         ) { approvalDialog = true }
                         Divider()
                         Row(
@@ -268,17 +270,59 @@ class AgentSettingsActivity : AppCompatActivity() {
                 onPick = { AgentSettings.setContextLimit(this, it); mVersion++ },
                 onDismiss = { contextDialog = false }
             )
-            if (approvalDialog) ChoiceDialog(
-                title = "Izin eksekusi perintah",
-                choices = listOf(
-                    "Tanya Dulu" to AgentSettings.APPROVAL_ASK,
-                    "Aman Saja" to AgentSettings.APPROVAL_SAFE,
-                    "Otomatis" to AgentSettings.APPROVAL_AUTO
-                ),
-                selected = AgentSettings.approvalMode(this),
-                onPick = { AgentSettings.setApprovalMode(this, it); mVersion++ },
-                onDismiss = { approvalDialog = false }
-            )
+            if (approvalDialog) {
+                val modes = listOf(
+                    AgentSettings.APPROVAL_ASK,
+                    AgentSettings.APPROVAL_EDIT,
+                    AgentSettings.APPROVAL_SAFE,
+                    AgentSettings.APPROVAL_YOLO
+                )
+                ChoiceDialog(
+                    title = "Izin eksekusi perintah",
+                    choices = modes.map { AgentSettings.approvalModeLabel(it) to it },
+                    descriptions = modes.map { AgentSettings.approvalModeDescription(it) },
+                    selected = AgentSettings.approvalMode(this),
+                    onPick = {
+                        if (it == AgentSettings.APPROVAL_YOLO &&
+                            AgentSettings.approvalMode(this) != AgentSettings.APPROVAL_YOLO
+                        ) {
+                            yoloConfirm = true
+                        } else {
+                            AgentSettings.setApprovalMode(this, it)
+                            mVersion++
+                        }
+                    },
+                    onDismiss = { approvalDialog = false }
+                )
+            }
+            if (yoloConfirm) {
+                AlertDialog(
+                    onDismissRequest = { yoloConfirm = false },
+                    containerColor = Kaimux2026.Surface,
+                    title = { Text("Aktifkan mode YOLO?", color = textMain) },
+                    text = {
+                        Text("Agent akan menjalankan tool dan perintah tanpa bertanya lagi. " +
+                            "Aturan tolak (deny) di permissions.json tetap berlaku, " +
+                            "tapi perintah berisiko bisa langsung jalan. Aktifkan hanya " +
+                            "kalau kamu percaya tugasnya.",
+                            color = textDim, fontSize = 13.sp, lineHeight = 19.sp)
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            AgentSettings.setApprovalMode(this, AgentSettings.APPROVAL_YOLO)
+                            yoloConfirm = false
+                            mVersion++
+                            Toast.makeText(this@AgentSettingsActivity,
+                                "Mode YOLO aktif", Toast.LENGTH_SHORT).show()
+                        }) { Text("Aktifkan YOLO", color = Kaimux2026.Danger) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { yoloConfirm = false }) {
+                            Text("Batal", color = textDim)
+                        }
+                    }
+                )
+            }
             if (deleteMemoryDialog) {
                 AlertDialog(
                     onDismissRequest = { deleteMemoryDialog = false },
@@ -377,27 +421,35 @@ class AgentSettingsActivity : AppCompatActivity() {
         choices: List<Pair<String, T>>,
         selected: T,
         onPick: (T) -> Unit,
-        onDismiss: () -> Unit
+        onDismiss: () -> Unit,
+        descriptions: List<String>? = null
     ) {
         AlertDialog(
             onDismissRequest = onDismiss,
             containerColor = Kaimux2026.Surface,
             title = { Text(title, color = textMain) },
             text = {
-                Column {
-                    choices.forEach { (label, value) ->
-                        Row(
-                            Modifier.fillMaxWidth()
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    choices.forEachIndexed { index, (label, value) ->
+                        val active = value == selected
+                        val desc = descriptions?.getOrNull(index).orEmpty()
+                        Column(
+                            Modifier.fillMaxWidth().padding(bottom = 6.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (value == selected) Color.White else Color.Transparent)
+                                .background(if (active) Color.White else Color(0x14FFFFFF))
                                 .clickable(role = Role.Button) { onPick(value); onDismiss() }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Text(label,
-                                color = if (value == selected) Color(0xFF141313) else textMain,
-                                fontSize = 14.sp, fontFamily = Kaimux2026.Mono)
+                                color = if (active) Color(0xFF141313) else textMain,
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                fontFamily = Kaimux2026.Mono)
+                            if (desc.isNotEmpty()) {
+                                Text(desc,
+                                    color = if (active) Color(0xFF3A3838) else textDim,
+                                    fontSize = 12.sp, lineHeight = 16.sp,
+                                    fontFamily = Kaimux2026.Mono)
+                            }
                         }
                     }
                 }
@@ -448,8 +500,9 @@ class AgentSettingsActivity : AppCompatActivity() {
                 modifier = Modifier.size(18.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(title, color = textMain, fontSize = 14.sp, fontFamily = Kaimux2026.Sans)
-                Text(subtitle, color = textDim, fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
-                    maxLines = 1)
+                Text(subtitle, color = textDim, fontSize = 12.sp, lineHeight = 16.sp,
+                    fontFamily = Kaimux2026.Mono, maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             Text(chevron, color = textDim, fontSize = 14.sp)
         }
@@ -471,8 +524,9 @@ class AgentSettingsActivity : AppCompatActivity() {
                 modifier = Modifier.size(18.dp))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(title, color = textMain, fontSize = 14.sp, fontFamily = Kaimux2026.Sans)
-                Text(subtitle, color = textDim, fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
-                    maxLines = 1)
+                Text(subtitle, color = textDim, fontSize = 12.sp, lineHeight = 16.sp,
+                    fontFamily = Kaimux2026.Mono, maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             GlassSwitch(checked) { onChange(it) }
         }

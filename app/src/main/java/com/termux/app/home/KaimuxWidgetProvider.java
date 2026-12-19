@@ -10,7 +10,7 @@ import android.widget.RemoteViews;
 import com.termux.R;
 import com.termux.app.TermuxActivity;
 
-/** Home-screen widget: one tap to Terminal, Musik, or Agnes AI. */
+/** Home-screen widget: one tap to Terminal, Musik, or the Agent. */
 public class KaimuxWidgetProvider extends AppWidgetProvider {
 
     @Override

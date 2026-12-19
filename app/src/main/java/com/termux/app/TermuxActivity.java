@@ -894,7 +894,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         }).start();
     }
 
-    /** AI command palette: describe it, Agnes writes the command. */
+    /** AI command palette: describe it, the Agent writes the command. */
     private void showAiCommandPalette() {
         if (!com.termux.app.home.AgnesAi.isConfigured(this)) {
             android.widget.Toast.makeText(this,

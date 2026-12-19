@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Full agentic loop for Agnes inside Kaimux. The model answers with one JSON
+ * Full agentic loop for the configured Kaimux Agent. The model answers with one JSON
  * object per step: either a tool call or the final answer. Tool results are
  * fed back as observations until the model finishes, the provider errors,
  * or the user presses Stop. There is deliberately NO step/iteration budget
@@ -56,7 +56,9 @@ public final class AgnesAgent {
             "mcp_list_prompts", "mcp_get_prompt", "check_background"));
     private static final java.util.Set<String> RISKY = new java.util.HashSet<>(
         java.util.Arrays.asList("close_session", "kill_background", "memory_delete",
-            "undo_last_edit"));
+            "undo_last_edit", "edit_file", "write_file"));
+    private static final java.util.Set<String> EDIT_TOOLS = new java.util.HashSet<>(
+        java.util.Arrays.asList("edit_file", "write_file"));
 
     private AgnesAgent() {}
 
@@ -80,7 +82,8 @@ public final class AgnesAgent {
             + proto
             + "TOOL:\n"
             + "- list_sessions {} daftar sesi terminal\n"
-            + "- open_session {name} buka sesi terminal baru\n"
+            + "- open_session {name} buka ATAU pakai ulang satu sesi terminal agent "
+              + "(jangan buka tab baru berulang; tab agent otomatis ditutup di akhir run)\n"
             + "- close_session {index} tutup sesi\n"
             + "- read_terminal {index, lines} baca isi layar terminal\n"
             + "- send_command {index, command, wait_seconds} ketik perintah ke sesi "
@@ -101,9 +104,9 @@ public final class AgnesAgent {
             + "- spawn_subagents {tasks:[...]} sampai 3 sub-agent paralel untuk "
             + "tugas yang tidak saling tergantung\n"
             + "- run_parallel {tasks:[{name,command}], timeout_seconds} jalankan "
-            + "beberapa perintah shell BERSAMAAN, tiap tugas di sesi terminalnya "
-            + "sendiri (maks 4 sekaligus). Pakai ini kalau tugas bisa dipecah jadi "
-            + "perintah independen, jangan jalankan berurutan satu-satu\n"
+            + "beberapa perintah shell BERSAMAAN di latar belakang tanpa membuka "
+            + "tab terminal (maks 4 sekaligus). Pakai ini kalau tugas bisa dipecah "
+            + "jadi perintah independen, jangan jalankan berurutan satu-satu\n"
             + "- todo_write {items:[{text,status}]} / todo_list {} rencana kerja, "
             + "update status pending/doing/done\n"
             + "- edit_file {path, old_text, new_text, replace_all} edit presisi "
@@ -122,12 +125,18 @@ public final class AgnesAgent {
             + "mcp_get_prompt\n"
             + "- mcp_list_servers {} / mcp_list_tools {server} / "
             + "mcp_call {server, tool, arguments} server MCP dari ~/.kaimux-agent/mcp.json\n\n"
-            + (planMode ? "MODE PLAN: hanya tool baca yang boleh. Akhiri dengan "
-                + "rencana tertulis yang rinci, jangan mengubah apa pun.\n" : "")
+            + (planMode ? "MODE PLAN (read-only): jangan mengubah file, menjalankan "
+                + "perintah yang mengubah state, atau memanggil tool tulis. Gunakan "
+                + "tool baca untuk investigasi, lalu akhiri dengan rencana bernomor: "
+                + "tujuan, langkah, file/perintah yang akan dipakai, dan risiko. "
+                + "Pengguna bisa menyetujui rencana itu untuk dieksekusi.\n" : "")
             + "ATURAN: buat todo dulu untuk tugas kompleks, update statusnya. "
             + "Kumpulkan bukti dulu, bertindak, lalu verifikasi. Kerjakan sampai tuntas. "
             + "hasil dengan tool sebelum bilang selesai. Path relatif dari home. "
-            + "Jangan menebak isi file/terminal, baca dulu. Simpan fakta penting "
+            + "Jangan menebak isi file/terminal, baca dulu. Untuk perintah shell "
+            + "sekali jalan pakai run_command, untuk paralel pakai run_parallel; "
+            + "jangan menumpuk tab terminal baru dan tutup sesi yang tidak dipakai. "
+            + "Simpan fakta penting "
             + "tentang pengguna/proyek ke memory_save. Jawaban akhir Bahasa Indonesia "
             + "santai, singkat, sebut bukti hasil (output/exit code/file yang berubah). "
             + "Jangan pernah menampilkan API key/token pengguna.\n\n"
@@ -199,15 +208,19 @@ public final class AgnesAgent {
     }
 
     /**
-     * Approval mode from Pengaturan Agent: "auto" never asks (deny rules
-     * still apply), "safe" asks for every non-read-only tool, "ask" (the
-     * default) asks for risky tools or permissions.json "ask" rules.
+     * Approval modes from Pengaturan Agent:
+     * - Tanya Dulu (ask): ask before file edits and risky tools/rules.
+     * - Terima Edit (edit): auto-accept edit_file/write_file, ask for risky
+     *   shell/tools (and explicit "ask" rules in permissions.json).
+     * - Aman Saja (safe): ask for every non-read-only tool.
+     * - YOLO (yolo): never ask; deny rules still block before this call.
      */
     private static boolean needsApproval(Context context, String tool, JSONObject args) {
         String mode = AgentSettings.approvalMode(context);
-        if (AgentSettings.APPROVAL_AUTO.equals(mode)) return false;
+        if (AgentSettings.APPROVAL_YOLO.equals(mode)) return false;
         if ("ask".equals(permissionFor(context, tool))) return true;
         if (AgentSettings.APPROVAL_SAFE.equals(mode)) return !READ_ONLY.contains(tool);
+        if (AgentSettings.APPROVAL_EDIT.equals(mode) && EDIT_TOOLS.contains(tool)) return false;
         return isRisky(tool, args);
     }
 
@@ -322,13 +335,29 @@ public final class AgnesAgent {
     public static String run(Context context, TermuxService service,
                              List<AgentMemory.Turn> history, String prompt,
                              Listener listener) throws Exception {
-        return run(context, service, history, prompt, listener, 0);
+        return run(context, service, history, prompt, listener, 0, null);
+    }
+
+    /** Run in a specific chat even if the user later switches chats while it works. */
+    public static String runInChat(Context context, TermuxService service,
+                                   List<AgentMemory.Turn> history, String prompt,
+                                   Listener listener, String chatId) throws Exception {
+        return run(context, service, history, prompt, listener, 0, chatId);
     }
 
     static String run(Context context, TermuxService service,
                       List<AgentMemory.Turn> history, String prompt,
                       Listener listener, int depth) throws Exception {
-        if (depth == 0) maybeCompact(context, history, listener);
+        return run(context, service, history, prompt, listener, depth, null);
+    }
+
+    static String run(Context context, TermuxService service,
+                      List<AgentMemory.Turn> history, String prompt,
+                      Listener listener, int depth, String chatId) throws Exception {
+        final String targetChatId = depth == 0
+            ? (chatId != null && !chatId.isEmpty() ? chatId : AgentMemory.activeChatId(context))
+            : null;
+        if (depth == 0) maybeCompact(context, history, listener, targetChatId);
         AiProfile profile = AiProviderStore.active(context);
         AgentTools tools = new AgentTools(context, service, depth);
         if (depth == 0) tools.beginTurnCheckpoint();
@@ -337,6 +366,7 @@ public final class AgnesAgent {
         JSONArray messages = new JSONArray();
         messages.put(message("system", systemPrompt(context, profile)));
         for (AgentMemory.Turn turn : history) {
+            if (AgentMemory.isUiOnly(turn.role)) continue;
             if ("summary".equals(turn.role)) {
                 messages.put(message("system",
                     "Ringkasan percakapan sebelumnya:\n" + turn.text));
@@ -350,9 +380,7 @@ public final class AgnesAgent {
         JSONArray nativeToolSchemas = profile.supportsTools ? AgentTools.toolDefinitionsJson() : null;
         final StreamListener sl = listener instanceof StreamListener ? (StreamListener) listener : null;
 
-        final String targetChatId = depth == 0 ? AgentMemory.activeChatId(context) : null;
         if (depth == 0) {
-            cancelRequested = false;
             AgentTools.progressListener = listener == null ? null
                 : text -> listener.onStep(text);
         }
@@ -386,6 +414,12 @@ public final class AgnesAgent {
                 };
             AiStreamClient.Response res = AiStreamClient.complete(
                 profile, messages, nativeToolSchemas, streamCb);
+            // Stop pressed mid-stream: the SSE reader returns the partial
+            // text instead of throwing, so don't persist a dangling prefix.
+            if (cancelRequested) {
+                finalAnswer = "Dihentikan. Bilang \"lanjut\" kalau mau diteruskan.";
+                break;
+            }
 
             String tool = null;
             JSONObject args = null;
@@ -418,15 +452,16 @@ public final class AgnesAgent {
             boolean repeatNudge = repeatCount >= 2;
             if (listener != null) listener.onStep(tool + " " + summarizeArgs(args));
             String observation;
-            if (planMode && depth == 0 && !READ_ONLY.contains(tool)) {
-                observation = "error: mode plan, tool " + tool
-                    + " dilarang. Selesaikan dengan rencana tertulis.";
+            if (planMode && !READ_ONLY.contains(tool)) {
+                observation = "error: MODE PLAN read-only, tool " + tool
+                    + " tidak dijalankan. Akhiri dengan rencana tertulis; "
+                    + "pengguna bisa menyetujui rencana untuk eksekusi.";
             } else if ("deny".equals(permissionFor(context, tool))) {
                 observation = "error: tool " + tool + " ditolak aturan permissions.json";
             } else if (depth == 0 && approvalHandler != null
                     && !"allow".equals(permissionFor(context, tool))
                     && needsApproval(context, tool, args)
-                    && !approvalHandler.approve(tool, summarizeArgs(args))) {
+                    && !approvalHandler.approve(tool, approvalSummary(tool, args))) {
                 observation = "error: pengguna menolak " + tool;
             } else {
                 runHook("pre", tool);
@@ -436,7 +471,12 @@ public final class AgnesAgent {
             if (sl != null && ("edit_file".equals(tool) || "write_file".equals(tool))
                     && !observation.startsWith("error")) {
                 String path = args == null ? "" : args.optString("path");
-                sl.onDiff(path, observation);
+                String diff = observation;
+                int markerAt = observation.indexOf("--- diff ---\n");
+                if (markerAt >= 0) {
+                    diff = observation.substring(markerAt + "--- diff ---\n".length());
+                }
+                sl.onDiff(path, diff);
             }
             if (depth == 0) saveRunState(context, prompt, step, tool);
             audit(context, "tool " + tool + " -> "
@@ -468,7 +508,10 @@ public final class AgnesAgent {
         }
         history.add(new AgentMemory.Turn("user", prompt));
         history.add(new AgentMemory.Turn("assistant", finalAnswer));
-        if (depth == 0) AgentMemory.saveChat(context, targetChatId, history);
+        if (depth == 0) {
+            AgentMemory.saveChat(context, targetChatId, history);
+            AgentTools.progressListener = null;
+        }
         return finalAnswer;
     }
 
@@ -509,14 +552,26 @@ public final class AgnesAgent {
     /** Compact older turns into one summary turn when over budget. */
     static void maybeCompact(Context context, List<AgentMemory.Turn> history,
                              Listener listener) {
+        maybeCompact(context, history, listener, null);
+    }
+
+    static void maybeCompact(Context context, List<AgentMemory.Turn> history,
+                             Listener listener, String chatId) {
         int budget = (int) (AgentSettings.contextLimit(context) * 0.85);
+        List<AgentMemory.Turn> convo = new ArrayList<>();
+        for (AgentMemory.Turn turn : history) {
+            if (!AgentMemory.isUiOnly(turn.role)) convo.add(turn);
+        }
         if (!AgentSettings.autoCompact(context)
-                || history.size() <= KEEP_RECENT_TURNS
-                || AgentMemory.estimateTokens(history) <= budget) return;
-        int cut = history.size() - KEEP_RECENT_TURNS;
+                || convo.size() <= KEEP_RECENT_TURNS
+                || AgentMemory.estimateTokens(convo) <= budget) return;
+        int cutConvo = convo.size() - KEEP_RECENT_TURNS;
+        AgentMemory.Turn cutTurn = convo.get(cutConvo);
+        int cut = history.indexOf(cutTurn);
+        if (cut < 0) cut = Math.max(0, history.size() - KEEP_RECENT_TURNS);
         StringBuilder old = new StringBuilder();
-        for (int i = 0; i < cut; i++) {
-            AgentMemory.Turn turn = history.get(i);
+        for (int i = 0; i < cutConvo; i++) {
+            AgentMemory.Turn turn = convo.get(i);
             old.append(turn.role).append(": ").append(turn.text).append("\n\n");
         }
         try {
@@ -534,7 +589,11 @@ public final class AgnesAgent {
             compacted.addAll(history.subList(cut, history.size()));
             history.clear();
             history.addAll(compacted);
-            AgentMemory.saveChat(context, history);
+            if (chatId != null && !chatId.isEmpty()) {
+                AgentMemory.saveChat(context, chatId, history);
+            } else {
+                AgentMemory.saveChat(context, history);
+            }
         } catch (Exception ignored) {
             // Compaction is best-effort; the raw transcript still works.
         }
@@ -604,6 +663,14 @@ public final class AgnesAgent {
         if (args == null) return "";
         String text = args.toString();
         return text.length() > 90 ? text.substring(0, 90) + "…" : text;
+    }
+
+    /** Fuller argument preview for the approval card (edits need context). */
+    private static String approvalSummary(String tool, JSONObject args) {
+        if (args == null) return "";
+        String text = args.toString();
+        int cap = ("edit_file".equals(tool) || "write_file".equals(tool)) ? 2400 : 800;
+        return text.length() > cap ? text.substring(0, cap) + "…" : text;
     }
 
     private static String firstLine(String text) {
