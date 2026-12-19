@@ -151,7 +151,8 @@ public final class CrashReporter {
      * phones and is never an app bug (Kaii 2026-12-19, issues #5/#6:
      * "140 baris bug" / "49 bug" in Log Sistem were almost entirely these
      * tags — buffer queues, input transport, autofill, IME, scroll
-     * identification). Shared by LogActivity (display) and captureLogTail
+     * identification; issue #7 added Transsion vendor Tran* tags and
+     * codec setup chatter). Shared by LogActivity (display) and captureLogTail
      * (reports) so both agree on what counts as a bug line.
      * Exceptions, FATAL and AndroidRuntime are never hidden.
      */
@@ -159,9 +160,19 @@ public final class CrashReporter {
         if (tag == null) return false;
         String svc = tag.trim();
         String msg = message == null ? "" : message;
-        if ("AndroidRuntime".equals(svc)
-                || msg.contains("Exception") || msg.contains("FATAL")
-                || msg.contains("Throwable")) {
+        if ("AndroidRuntime".equals(svc) || msg.contains("FATAL")) {
+            return false;
+        }
+        // Transsion/Infinix vendor tags (Kaii 2026-12-19, issue #7 on
+        // 643806c: "56baris error" was TranClassInfo stack lines for a
+        // missing com.transsion class plus TranChoreographerImpl
+        // skippedFrames at level E). Vendor stack traces mention
+        // Exception, so this must run before the exception guard below;
+        // anything naming our own package is never hidden.
+        if (svc.startsWith("Tran")) {
+            return !msg.contains("com.kaimux") && !msg.contains("com.termux");
+        }
+        if (msg.contains("Exception") || msg.contains("Throwable")) {
             return false;
         }
         switch (svc) {
@@ -186,7 +197,24 @@ public final class CrashReporter {
             case "cutils-trace":
             case "libEGL":
             case "SettingsProviderUtils":
+            case "BufferPoolAccessor2.0":
+            case "CompatibilityChangeReporter":
+            case "DMABUFHEAPS":
+            case "hw-BpHwBinder":
                 return true;
+            // Codec setup chatter from issue #7; real decode failures
+            // carry different messages and stay visible.
+            case "Codec2Client":
+                return msg.contains("query -- param skipped")
+                    || msg.contains("Available Codec2 services");
+            case "CCodecConfig":
+                return msg.contains("query failed");
+            case "CCodec":
+                return msg.contains("setting up") || msg.contains("Created component");
+            case "CCodecBufferChannel":
+                return msg.contains("Created output block pool");
+            case "SoundPool":
+                return msg.contains("native_release");
             case "Choreographer":
                 return msg.toLowerCase(Locale.US).contains("skipped");
             case "View":

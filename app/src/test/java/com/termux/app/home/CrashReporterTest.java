@@ -177,6 +177,53 @@ public class CrashReporterTest {
     }
 
     @Test
+    public void transsionVendorNoiseFromIssue7IsFiltered() {
+        // Exact lines from Kaii's phone report (issue #7, build 643806c):
+        // "56baris error" was vendor Tran* noise, no app exception.
+        assertTrue(CrashReporter.isSystemNoise("TranClassInfo",
+            "Caused by: java.lang.ClassNotFoundException: Didn't find class "
+                + "\"com.transsion.display.multidisplay.core.MultiDisplayCoreComponentImpl\""));
+        assertTrue(CrashReporter.isSystemNoise("TranClassInfo",
+            "\tat android.app.Activity.attach(Activity.java:8562)"));
+        assertTrue(CrashReporter.isSystemNoise("TranClassInfo",
+            "instance successfully. com.transsion.hubcore.app.TranAppImpl@168d2e6"));
+        assertTrue(CrashReporter.isSystemNoise("TranChoreographerImpl",
+            "skippedFrames: 118"));
+        assertTrue(CrashReporter.isSystemNoise("Codec2Client",
+            "query -- param skipped: index = 1107298332."));
+        assertTrue(CrashReporter.isSystemNoise("CCodecConfig",
+            "query failed after returning 7 values (BAD_INDEX)"));
+        assertTrue(CrashReporter.isSystemNoise("CompatibilityChangeReporter",
+            "Compat change id reported: 289878283; UID 10313; state: DISABLED"));
+        // Never over-filter: our own package and real failures stay.
+        assertFalse(CrashReporter.isSystemNoise("TranClassInfo",
+            "java.lang.RuntimeException at com.kaimux.app.Main"));
+        assertFalse(CrashReporter.isSystemNoise("com.kaimux",
+            "E playback failed: decoder error"));
+        assertFalse(CrashReporter.isSystemNoise("AndroidRuntime",
+            "FATAL EXCEPTION: main"));
+        assertFalse(CrashReporter.isSystemNoise("Codec2Client",
+            "decode failed: ERROR_IO"));
+        assertFalse(CrashReporter.isSystemNoise("Kaimux Crash",
+            "Crash: java.lang.IllegalStateException"));
+    }
+
+    @Test
+    public void filterNoiseLinesIssue7TailKeepsAppAndCrashLines() {
+        String raw = "12-19 13:26:22.109 13983 13983 W TranClassInfo: "
+                + "Caused by: java.lang.ClassNotFoundException: com.transsion.X\n"
+            + "12-19 13:26:24.638 13983 13983 E TranChoreographerImpl: skippedFrames: 118\n"
+            + "12-19 13:26:29.410 13983 17469 I com.kaimux: Compiler allocated 4329KB\n"
+            + "12-19 13:26:30.000 13983 13983 E AndroidRuntime: FATAL EXCEPTION: main\n";
+        String filtered = CrashReporter.filterNoiseLines(raw);
+        assertFalse(filtered.contains("TranClassInfo"));
+        assertFalse(filtered.contains("skippedFrames"));
+        assertTrue(filtered.contains("Compiler allocated"));
+        assertTrue(filtered.contains("FATAL EXCEPTION"));
+        assertTrue(filtered.contains("2 baris noise sistem disaring"));
+    }
+
+    @Test
     public void statusHonestWhenNotLoggedIn() {
         CrashReporter.enqueue(context, "bug", "[Bug] x", "body", "h1");
         assertTrue(CrashReporter.statusText(context).contains("menunggu"));
