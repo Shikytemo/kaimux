@@ -233,6 +233,12 @@ public final class CrashReporter {
         if (raw == null || raw.trim().isEmpty()) return "";
         StringBuilder kept = new StringBuilder();
         int hidden = 0;
+        // A logcat message can itself contain newlines, so only its first
+        // line carries a timestamp and tag. Continuation lines belong to the
+        // entry above them: when that entry was noise they are hidden too
+        // (issues #5/#6 leaked fragments like "xy@251ed78" and
+        // "s=falsecallback=..." after filtered Transsion/framework lines).
+        boolean lastNoise = false;
         for (String line : raw.split("\n")) {
             if (line.trim().isEmpty()) continue;
             if (line.startsWith("--------- beginning of")) continue;
@@ -253,7 +259,11 @@ public final class CrashReporter {
                 tag = time.group(1);
                 msg = time.group(2);
             }
-            if (tag != null && isSystemNoise(tag, msg)) {
+            if (tag != null) {
+                lastNoise = isSystemNoise(tag, msg);
+                if (lastNoise) hidden++;
+                else kept.append(line).append('\n');
+            } else if (lastNoise) {
                 hidden++;
             } else {
                 kept.append(line).append('\n');

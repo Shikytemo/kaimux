@@ -224,6 +224,50 @@ public class CrashReporterTest {
     }
 
     @Test
+    public void filterNoiseLinesIssue8TailLeavesNoAppErrors() {
+        // Raw lines from Kaii's phone report issue #8 (build fe164a9).
+        String raw = "12-19 13:48:52.590 26416 26416 W TranClassInfo: instance failed. "
+                + "com.transsion.display.multidisplay.core.MultiDisplayCoreComponentImpl\n"
+            + "12-19 13:48:52.590 26416 26416 W TranClassInfo: java.lang.ClassNotFoundException: "
+                + "com.transsion.display.multidisplay.core.MultiDisplayCoreComponentImpl\n"
+            + "12-19 13:48:52.590 26416 26416 W TranClassInfo: \tat android.app.Activity.attach(Activity.java:8562)\n"
+            + "12-19 13:48:52.590 26416 26416 W TranClassInfo: Caused by: java.lang.ClassNotFoundException: "
+                + "Didn't find class \"com.transsion.X\"\n"
+            + "12-19 13:48:53.405 26416 26416 E TranChoreographerImpl: skippedFrames: 34\n"
+            + "12-19 13:49:37.561 26416 26416 D CompatibilityChangeReporter: Compat change id reported: "
+                + "163400105; UID 10313; state: DISABLED\n";
+        String filtered = CrashReporter.filterNoiseLines(raw);
+        assertTrue(filtered.contains("tidak ada baris error aplikasi"));
+        assertFalse(filtered.contains("TranClassInfo"));
+        assertFalse(filtered.contains("skippedFrames"));
+        assertFalse(filtered.contains("Compat change"));
+    }
+
+    @Test
+    public void filterNoiseLinesDropsContinuationOfNoiseFromIssues5And6() {
+        // Issues #5/#6 tails contained headerless fragments ("xy@251ed78",
+        // "s=falsecallback=...") that slipped past the filter because the
+        // raw logcat message had newlines and only the first line carried
+        // the noise tag. A continuation belongs to the line before it.
+        String raw = "12-19 11:47:04.757 14695 14695 W WindowOnBackDispatcher: "
+                + "sendCancelIfRunning: isInProgress=falsecallback="
+                + "android.view.ViewRootImpl$$ExternalSyntheticLambda20@d96645f\n"
+            + "xy@251ed78\n"
+            + "12-19 11:47:42.674 14695 15945 I com.kaimux: Background GC freed 12MB\n"
+            + "12-19 11:47:44.000 14695 14695 E OpenGLRenderer: Unable to match the desired swap behavior.\n"
+            + "s=falsecallback=android.view.ViewRootImpl$$ExternalSyntheticLambda20@a21a7\n"
+            + "12-19 11:47:45.000 14695 14695 E com.kaimux: real app failure\n"
+            + "continuation of an app error stays\n";
+        String filtered = CrashReporter.filterNoiseLines(raw);
+        assertFalse(filtered.contains("xy@251ed78"));
+        assertFalse(filtered.contains("s=falsecallback"));
+        assertFalse(filtered.contains("swap behavior"));
+        assertTrue(filtered.contains("Background GC freed"));
+        assertTrue(filtered.contains("real app failure\ncontinuation of an app error stays"));
+        assertTrue(filtered.contains("4 baris noise sistem disaring"));
+    }
+
+    @Test
     public void statusHonestWhenNotLoggedIn() {
         CrashReporter.enqueue(context, "bug", "[Bug] x", "body", "h1");
         assertTrue(CrashReporter.statusText(context).contains("menunggu"));

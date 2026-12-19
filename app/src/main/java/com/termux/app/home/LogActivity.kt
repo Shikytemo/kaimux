@@ -85,6 +85,9 @@ class LogActivity : AppCompatActivity() {
     // Crash-report grouping state (main thread only, inside append posts).
     private var mCrashOpen = false
     private var mCrashAwaitMessage = false
+    // Whether the previous local logcat entry was filtered as system noise;
+    // headerless continuation lines inherit that verdict (see append()).
+    private var mLastLineNoise = false
     @Volatile private var mAlive = true
     @Volatile private var mStreamGen = 0
 
@@ -123,7 +126,7 @@ class LogActivity : AppCompatActivity() {
         return out
     }
 
-    private fun parse(line: String): LogLine {
+    private fun parse(line: String): LogLine? {
         // logcat -v time: MM-DD HH:MM:SS.mmm LEVEL/TAG(PID): message
         val logcat = Regex("""^(\d\d-\d\d \d\d:\d\d:\d\d)\.\d+ ([VDIWEF])/([^(:]+)(?:\(\s*\d+\))?: (.*)$""")
             .find(line)
@@ -137,6 +140,9 @@ class LogActivity : AppCompatActivity() {
                 logcat.groupValues[1].substringAfter(' '),
                 redact(logcat.groupValues[4]))
         }
+        // Local logcat with no header on the line: the previous entry's
+        // message contained a newline, so this is its continuation.
+        if (mSource == "LOKAL") return null
         // journalctl short: Mon DD HH:MM:SS host service[pid]: message
         val journal = Regex("""^\w{3} +\d+ (\d\d:\d\d:\d\d) \S+ ([^:\s\[]+)(?:\[\d+\])?: (.*)$""")
             .find(line)
@@ -179,13 +185,30 @@ class LogActivity : AppCompatActivity() {
         if (line.isBlank()) return
         if (line.startsWith("--------- beginning of")) return
         val parsed = parse(line)
-        if (parsed.message.isBlank()) return
+        if (parsed != null && parsed.message.isBlank()) return
         mMain.post {
             if (!mLive) return@post
+            if (parsed == null) {
+                // Headerless continuation line: hide it when its parent was
+                // noise, otherwise keep it in the detail of the entry above.
+                if (mLastLineNoise) {
+                    mNoiseHidden++
+                    return@post
+                }
+                val idx = mLines.lastIndex
+                if (idx >= 0) {
+                    val cur = mLines[idx]
+                    val merged = cur.copy(detail = cur.detail + "\n" + redact(line))
+                    mLines = mLines.toMutableList().also { it[idx] = merged }
+                }
+                return@post
+            }
             if (isSystemNoise(parsed)) {
+                mLastLineNoise = true
                 mNoiseHidden++
                 return@post
             }
+            mLastLineNoise = false
             // One crash report is written line-by-line by the crash handler;
             // fold the whole block into a single tappable entry with the
             // full stack trace in its detail instead of dozens of rows.
@@ -243,6 +266,7 @@ class LogActivity : AppCompatActivity() {
         mLines = emptyList()
         mNoiseHidden = 0
         mCrashOpen = false
+        mLastLineNoise = false
         mError = null
         val remote = if (mSource == "LOKAL") null else activeRemoteProfile()
         if (remote != null) {
