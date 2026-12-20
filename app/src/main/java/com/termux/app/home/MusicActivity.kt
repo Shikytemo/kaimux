@@ -1,5 +1,6 @@
 package com.termux.app.home
 
+import androidx.activity.OnBackPressedCallback
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
@@ -183,6 +184,7 @@ class MusicActivity : AppCompatActivity() {
     private var mRecentChips by mutableStateOf<List<String>>(emptyList())
     private var mPopularChips by mutableStateOf<List<String>>(emptyList())
     private var mShowSources by mutableStateOf(false)
+    private var mSettingsTick by mutableStateOf(0)
     private var mShowNavidrome by mutableStateOf(false)
     private var mLoveTick by mutableStateOf(0)
     private var mCollection by mutableStateOf("")
@@ -198,6 +200,9 @@ class MusicActivity : AppCompatActivity() {
     private var mAiBaseUrl by mutableStateOf("")
     private var mTastes by mutableStateOf<Set<String>>(emptySet())
     private var mSelectedPlaylist by mutableStateOf<MusicPlaylists.Playlist?>(null)
+    private var mAddToPlaylistTrack by mutableStateOf<Track?>(null)
+    private var mAddTracksPlaylistId by mutableStateOf<String?>(null)
+    private var mRenamePlaylist by mutableStateOf<MusicPlaylists.Playlist?>(null)
     private var mShowNewPlaylist by mutableStateOf(false)
     private var mPlaylistTick by mutableStateOf(0)
     private var mOptionTrack by mutableStateOf<Track?>(null)
@@ -276,23 +281,26 @@ class MusicActivity : AppCompatActivity() {
         loadAvatar()
         mGreeting = greetingForHour()
         setContent { MusicScreen() }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                // Back peels one layer: collection, then search, then leave.
+                when {
+                    mMoreOpen -> mMoreOpen = false
+                    mCollection.isNotEmpty() -> {
+                        mCollection = ""
+                        applyFilter(currentQuery())
+                    }
+                    currentQuery().isNotEmpty() -> clearSearch()
+                    else -> {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            }
+        })
         BlurFocus.enter(this)
         showState(getString(R.string.kaimux_music_loading), "", false)
         loadLibrary()
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        // Back peels one layer: collection, then search, then leave.
-        when {
-            mMoreOpen -> mMoreOpen = false
-            mCollection.isNotEmpty() -> {
-                mCollection = ""
-                applyFilter(currentQuery())
-            }
-            currentQuery().isNotEmpty() -> clearSearch()
-            else -> super.onBackPressed()
-        }
     }
 
     override fun onStart() {
@@ -1055,6 +1063,24 @@ class MusicActivity : AppCompatActivity() {
         else -> ""
     }
 
+    private fun collectionCountText(): String {
+        if (mCollection == "playlists" && currentQuery().trim().isEmpty()) {
+            val sel = mSelectedPlaylist
+            if (sel == null) {
+                val total = MusicPlaylists.all(this).size
+                return "$total playlist"
+            }
+            val count = MusicPlaylists.all(this).firstOrNull { it.id == sel.id }?.tracks?.size ?: sel.tracks.size
+            return resources.getQuantityString(
+                R.plurals.kaimux_music_song_count, count, IdFormat.number(count.toLong())
+            )
+        }
+        if (mCollection == "stats" && currentQuery().trim().isEmpty()) return ""
+        return resources.getQuantityString(
+            R.plurals.kaimux_music_song_count, mShown.size, IdFormat.number(mShown.size.toLong())
+        )
+    }
+
     private fun collectionEmptyHint(): String = when (mCollection) {
         "loved" -> if (MusicFavorites.lastPrunedCount > 0)
             getString(R.string.kaimux_music_loved_stale_empty)
@@ -1165,12 +1191,15 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 if (mMoreOpen) MusicMoreSheet()
                 MusicBottomNav()
             }
-            if (mShowSources) SourcesSheet()
+            if (mShowSources) MusicSettingsSheet()
             if (mShowNavidrome) NavidromeDialog()
             if (mShowNameDialog) NameDialog()
             if (mShowAi) AiDialog()
             if (mShowNewPlaylist) NewPlaylistDialog()
             mOptionTrack?.let { TrackOptionsSheet(it) }
+            mAddToPlaylistTrack?.let { PlaylistPickerDialog(it) }
+            mAddTracksPlaylistId?.let { AddTracksDialog(it) }
+            mRenamePlaylist?.let { RenamePlaylistDialog(it) }
         }
     }
 
@@ -1178,13 +1207,13 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     @Composable
     private fun TopBar() {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val avatar = mAvatar
             Box(
-                Modifier.size(32.dp).clip(CircleShape)
+                Modifier.size(44.dp).clip(CircleShape)
                     .background(glassBrush())
                     .border(1.dp, Color(0xFF353434), CircleShape)
                     .combinedClickable(
@@ -1211,34 +1240,38 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 } else {
                     Text(
                         text = mUserName.trim().firstOrNull()?.uppercase() ?: "K",
-                        color = Color(0xFFF4F0EF), fontSize = 13.sp,
+                        color = Color(0xFFF4F0EF), fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
-            MusicPill("Semua", mSourceFilter.isEmpty() && mCollection.isEmpty()) { selectPill("") }
-            MusicPill("Monochrome", mSourceFilter == MusicProviders.MONOCHROME) {
-                selectPill(MusicProviders.MONOCHROME)
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MusicPill("Semua", mSourceFilter.isEmpty() && mCollection.isEmpty()) { selectPill("") }
+                if (MusicProviders.isMonochromeEnabled(this@MusicActivity)) {
+                    MusicPill("Monochrome", mSourceFilter == MusicProviders.MONOCHROME) {
+                        selectPill(MusicProviders.MONOCHROME)
+                    }
+                }
+                if (MusicProviders.isSoundCloudEnabled(this@MusicActivity)) {
+                    MusicPill("SoundCloud", mSourceFilter == MusicProviders.SOUNDCLOUD) {
+                        selectPill(MusicProviders.SOUNDCLOUD)
+                    }
+                }
+                MusicPill("Disukai", mCollection == "loved") { selectPill("loved") }
             }
-            MusicPill("SoundCloud", mSourceFilter == MusicProviders.SOUNDCLOUD) {
-                selectPill(MusicProviders.SOUNDCLOUD)
-            }
-            MusicPill("Disukai", mCollection == "loved") { selectPill("loved") }
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = { openAiDialog() }, modifier = Modifier.size(36.dp)) {
+            IconButton(
+                onClick = { mShowSources = true },
+                modifier = Modifier.size(48.dp).semantics { contentDescription = "Pengaturan Musik" }
+            ) {
                 Icon(
-                    painterResource(R.drawable.ic_kaimux_sparkles),
-                    contentDescription = getString(R.string.kaimux_music_ai_title),
+                    painterResource(R.drawable.ic_kaimux_equalizer),
+                    contentDescription = null,
                     tint = Color(0xFFF4F0EF),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            IconButton(onClick = { rescan() }, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_kaimux_refresh),
-                    contentDescription = getString(R.string.kaimux_music_refresh),
-                    tint = Color(0xFFF4F0EF),
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
@@ -1254,7 +1287,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 )
                 .semantics { selected = active }
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -1354,7 +1388,8 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     Triple(R.drawable.ic_kaimux_terminal, "SSH", false),
                     Triple(R.drawable.ic_kaimux_key, "Brankas", false),
                     Triple(R.drawable.ic_kaimux_article, "Log", false),
-                    Triple(R.drawable.ic_settings, "Setelan", false)
+                    Triple(R.drawable.ic_settings, "Setelan", false),
+                    Triple(R.drawable.ic_kaimux_equalizer, "Audio", false)
                 )
                 tiles.chunked(3).forEach { rowTiles ->
                     Row(
@@ -1382,6 +1417,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                                             "SFTP" -> startActivity(Intent(this@MusicActivity, SftpActivity::class.java))
                                             "SSH" -> startActivity(Intent(this@MusicActivity, SshManagerActivity::class.java))
                                             "Brankas" -> startActivity(Intent(this@MusicActivity, VaultActivity::class.java))
+                                            "Audio" -> mShowSources = true
                                             "Log" -> startActivity(Intent(this@MusicActivity, LogActivity::class.java))
                                             "Setelan" -> startActivity(Intent(
                                                 this@MusicActivity,
@@ -1430,7 +1466,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                 singleLine = true,
                 textStyle = TextStyle(color = Kaimux2026.TextMain, fontSize = 15.sp),
                 cursorBrush = SolidColor(Kaimux2026.TextMain),
-                keyboardOptions = KeyboardOptions(autoCorrect = false, imeAction = ImeAction.Search),
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { commitSearch() }),
                 modifier = Modifier.weight(1f).padding(start = 10.dp)
                     .semantics {
@@ -1728,10 +1764,9 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f).semantics { heading() }
                     )
+                    val headerCount = collectionCountText()
                     Text(
-                        text = resources.getQuantityString(
-                            R.plurals.kaimux_music_song_count, mShown.size, IdFormat.number(mShown.size.toLong())
-                        ),
+                        text = headerCount,
                         color = Color(0xFFC4C4CC),
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
@@ -1958,9 +1993,14 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             }
             IconButton(
                 onClick = { mOptionTrack = track },
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(44.dp)
             ) {
-                Text("⋯", color = Color(0xFFA1A1AA), fontSize = 18.sp)
+                Icon(
+                    painterResource(R.drawable.ic_kaimux_more_vert),
+                    contentDescription = "Opsi lagu: putar berikutnya, antrean, playlist",
+                    tint = Color(0xFFC4C7C7),
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
@@ -1969,7 +2009,9 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
     private fun PlaylistsSection() {
         mPlaylistTick
         val playlists = MusicPlaylists.all(this@MusicActivity)
-        val selected = mSelectedPlaylist
+        val selected = mSelectedPlaylist?.let { sel ->
+            playlists.firstOrNull { it.id == sel.id } ?: sel
+        }
         Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
             if (selected == null) {
                 Row(
@@ -1977,49 +2019,88 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         .clip(RoundedCornerShape(14.dp))
                         .background(glassBrush())
                         .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
-                        .clickable { mShowNewPlaylist = true }
+                        .clickable(role = Role.Button) { mShowNewPlaylist = true }
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("+ Buat Playlist Baru", color = Kaimux2026.AccentContainer, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_add_circle), contentDescription = null,
+                        tint = Kaimux2026.AccentContainer, modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        "Buat Playlist Baru", color = Kaimux2026.AccentContainer,
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
                 }
                 if (playlists.isEmpty()) {
                     Text(
-                        "Belum ada playlist. Buat playlist lalu tambahkan lagu dari menu ⋯.",
+                        "Belum ada playlist. Buat playlist dulu, lalu tap tombol titik tiga di samping lagu dan pilih \"Tambah ke Playlist\".",
                         color = Color(0xFFA1A1AA), fontSize = 13.sp, lineHeight = 19.sp
                     )
                 }
                 playlists.forEach { pl ->
-                    Row(
+                    Column(
                         Modifier.fillMaxWidth().padding(bottom = 8.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Kaimux2026.SurfaceLow)
                             .border(1.dp, glassBorder, RoundedCornerShape(14.dp))
-                            .clickable { mSelectedPlaylist = pl }
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(14.dp)
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(pl.name, color = Kaimux2026.TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text("${pl.tracks.size} lagu", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(
+                                Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                    .clickable(role = Role.Button) { mSelectedPlaylist = pl }
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Text(pl.name, color = Kaimux2026.TextMain, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text("${pl.tracks.size} lagu \u00b7 tap untuk buka", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+                            }
+                            val hasTracks = pl.tracks.isNotEmpty()
+                            Row(
+                                Modifier.clip(RoundedCornerShape(999.dp))
+                                    .background(if (hasTracks) Color.White else Color(0xFF2B2A2A))
+                                    .clickable(role = Role.Button) {
+                                        if (hasTracks) play(pl.tracks, 0, keepOrder = true)
+                                    }
+                                    .heightIn(min = 44.dp)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_kaimux_play), contentDescription = null,
+                                    tint = if (hasTracks) Color(0xFF141313) else Color(0xFFA1A1AA),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    "Putar",
+                                    color = if (hasTracks) Color(0xFF141313) else Color(0xFFA1A1AA),
+                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(start = 4.dp)
+                                )
+                            }
                         }
-                        TextButton(onClick = {
-                            if (pl.tracks.isNotEmpty()) play(pl.tracks, 0, keepOrder = true)
-                        }) {
-                            Text("Putar", color = Kaimux2026.AccentContainer, fontSize = 12.sp)
-                        }
-                        TextButton(onClick = {
-                            MusicPlaylists.delete(this@MusicActivity, pl.id)
-                            mPlaylistTick++
-                        }) {
-                            Text("Hapus", color = Color(0xFFFCA5A5), fontSize = 12.sp)
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { mRenamePlaylist = pl }) {
+                                Text("Ubah nama", color = Kaimux2026.AccentContainer, fontSize = 12.sp)
+                            }
+                            TextButton(onClick = { mSelectedPlaylist = null; mAddTracksPlaylistId = pl.id }) {
+                                Text("Tambah lagu", color = Kaimux2026.TextMain, fontSize = 12.sp)
+                            }
+                            TextButton(onClick = {
+                                if (mSelectedPlaylist?.id == pl.id) mSelectedPlaylist = null
+                                MusicPlaylists.delete(this@MusicActivity, pl.id)
+                                mPlaylistTick++
+                            }) {
+                                Text("Hapus", color = Color(0xFFFCA5A5), fontSize = 12.sp)
+                            }
                         }
                     }
                 }
             } else {
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { mSelectedPlaylist = null }) {
-                        Text("← Semua Playlist", color = Kaimux2026.AccentContainer, fontSize = 13.sp)
+                        Text("\u2190 Semua Playlist", color = Kaimux2026.AccentContainer, fontSize = 13.sp)
                     }
                     Spacer(Modifier.weight(1f))
                     if (selected.tracks.isNotEmpty()) {
@@ -2028,15 +2109,38 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         }
                     }
                 }
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(glassBrush())
+                        .border(1.dp, glassBorder, RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button) { mAddTracksPlaylistId = selected.id }
+                        .heightIn(min = 48.dp)
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_add_circle), contentDescription = null,
+                        tint = Kaimux2026.AccentContainer, modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        "Tambah Lagu ke Playlist Ini", color = Kaimux2026.AccentContainer,
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
                 if (selected.tracks.isEmpty()) {
-                    Text("Playlist ini masih kosong.", color = Color(0xFFA1A1AA), fontSize = 13.sp)
+                    Text(
+                        "Playlist ini masih kosong. Tap \"Tambah Lagu ke Playlist Ini\" di atas, atau buka titik tiga di samping lagu mana pun.",
+                        color = Color(0xFFA1A1AA), fontSize = 13.sp, lineHeight = 19.sp
+                    )
                 }
                 selected.tracks.forEachIndexed { idx, track ->
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 6.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(Kaimux2026.SurfaceLow)
-                            .clickable { play(selected.tracks, idx, keepOrder = true) }
+                            .clickable(role = Role.Button) { play(selected.tracks, idx, keepOrder = true) }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -2049,7 +2153,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                             mSelectedPlaylist = MusicPlaylists.all(this@MusicActivity).firstOrNull { it.id == selected.id }
                             mPlaylistTick++
                         }) {
-                            Text("×", color = Color(0xFFFCA5A5), fontSize = 15.sp)
+                            Text("Hapus", color = Color(0xFFFCA5A5), fontSize = 12.sp)
                         }
                     }
                 }
@@ -2144,69 +2248,294 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
 
     @Composable
     private fun TrackOptionsSheet(track: Track) {
-        mPlaylistTick
-        val playlists = MusicPlaylists.all(this@MusicActivity)
         AlertDialog(
             onDismissRequest = { mOptionTrack = null },
             containerColor = Kaimux2026.SurfaceLow,
-            title = { Text(track.displayTitle(), color = Kaimux2026.TextMain, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            title = {
+                Column {
+                    Text("OPSI LAGU", color = Color(0xFFA1A1AA), fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace)
+                    Text(track.displayTitle(), color = Kaimux2026.TextMain,
+                        fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    listOf(
-                        "Putar Berikutnya" to {
-                            mService?.addNext(track)
-                            Toast.makeText(this@MusicActivity, "Ditambahkan ke Putar Berikutnya", Toast.LENGTH_SHORT).show()
-                        },
-                        "Tambah ke Antrean" to {
-                            mService?.addToQueue(track)
-                            Toast.makeText(this@MusicActivity, "Ditambahkan ke Antrean", Toast.LENGTH_SHORT).show()
-                        },
-                        "Unduh Offline" to {
-                            MusicDownloads.download(this@MusicActivity, track)
-                        }
-                    ).forEach { (label, act) ->
-                        Text(
-                            label, color = Kaimux2026.TextMain, fontSize = 14.sp,
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                mOptionTrack = null
-                                act()
-                            }.padding(vertical = 11.dp)
-                        )
+                    mLoveTick
+                    SheetActionRow(
+                        R.drawable.ic_kaimux_play, "Putar Berikutnya",
+                        "Langsung setelah lagu yang sedang diputar"
+                    ) {
+                        mOptionTrack = null
+                        mService?.addNext(track)
+                        Toast.makeText(this@MusicActivity, "Ditambahkan ke Putar Berikutnya", Toast.LENGTH_SHORT).show()
                     }
-                    if (playlists.isNotEmpty()) {
-                        Text("TAMBAH KE PLAYLIST", color = Color(0xFFA1A1AA), fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
-                        playlists.forEach { pl ->
-                            Text(
-                                "+ ${pl.name}", color = Kaimux2026.AccentContainer, fontSize = 14.sp,
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    val added = MusicPlaylists.addTrack(this@MusicActivity, pl.id, track)
-                                    mPlaylistTick++
-                                    mOptionTrack = null
-                                    Toast.makeText(
-                                        this@MusicActivity,
-                                        if (added) "Ditambahkan ke ${pl.name}" else "Sudah ada di ${pl.name}",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }.padding(vertical = 9.dp)
-                            )
-                        }
-                    } else {
-                        Text(
-                            "+ Buat Playlist Baru & Tambah", color = Kaimux2026.AccentContainer, fontSize = 14.sp,
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                val pl = MusicPlaylists.create(this@MusicActivity, "Favorit Ku")
-                                MusicPlaylists.addTrack(this@MusicActivity, pl.id, track)
-                                mPlaylistTick++
-                                mOptionTrack = null
-                                Toast.makeText(this@MusicActivity, "Ditambahkan ke ${pl.name}", Toast.LENGTH_SHORT).show()
-                            }.padding(vertical = 11.dp)
-                        )
+                    SheetActionRow(R.drawable.ic_kaimux_queue, "Tambah ke Antrean", "Masuk ke akhir antrean") {
+                        mOptionTrack = null
+                        mService?.addToQueue(track)
+                        Toast.makeText(this@MusicActivity, "Ditambahkan ke Antrean", Toast.LENGTH_SHORT).show()
+                    }
+                    SheetActionRow(R.drawable.ic_kaimux_add_circle, "Tambah ke Playlist",
+                        "Pilih playlist atau buat baru") {
+                        mOptionTrack = null
+                        mAddToPlaylistTrack = track
+                    }
+                    SheetActionRow(R.drawable.ic_kaimux_download, "Unduh Offline", "Simpan lagu di perangkat") {
+                        mOptionTrack = null
+                        MusicDownloads.download(this@MusicActivity, track)
+                    }
+                    val loved = MusicFavorites.isLoved(this@MusicActivity, track)
+                    SheetActionRow(
+                        if (loved) R.drawable.ic_kaimux_heart_filled else R.drawable.ic_kaimux_heart,
+                        if (loved) "Hapus dari Disukai" else "Simpan ke Disukai", ""
+                    ) {
+                        mOptionTrack = null
+                        MusicFavorites.toggle(this@MusicActivity, track)
+                        if (mCollection == "loved") showCollection() else mLoveTick++
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { mOptionTrack = null }) { Text("Tutup", color = Color(0xFFA1A1AA)) }
+                TextButton(onClick = { mOptionTrack = null }) {
+                    Text("Tutup", color = Color(0xFFA1A1AA))
+                }
+            }
+        )
+    }
+
+    @Composable
+    private fun SheetActionRow(iconRes: Int, label: String, hint: String, onClick: () -> Unit) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 4.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painterResource(iconRes), contentDescription = null,
+                tint = Kaimux2026.TextMain, modifier = Modifier.size(18.dp)
+            )
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(label, color = Kaimux2026.TextMain, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                if (hint.isNotEmpty()) {
+                    Text(hint, color = Color(0xFFA1A1AA), fontSize = 11.sp)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun PlaylistPickerDialog(track: Track) {
+        mPlaylistTick
+        val playlists = MusicPlaylists.all(this@MusicActivity)
+        var newName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { mAddToPlaylistTrack = null },
+            containerColor = Kaimux2026.SurfaceLow,
+            title = {
+                Column {
+                    Text("TAMBAH KE PLAYLIST", color = Color(0xFFA1A1AA), fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace)
+                    Text(track.displayTitle(), color = Kaimux2026.TextMain,
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    if (playlists.isEmpty()) {
+                        Text(
+                            "Belum ada playlist. Buat yang pertama di kolom bawah.",
+                            color = Color(0xFFA1A1AA), fontSize = 12.sp,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
+                    playlists.forEach { pl ->
+                        val inPlaylist = pl.tracks.any { it.stableKey() == track.stableKey() }
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button) {
+                                    if (inPlaylist) {
+                                        MusicPlaylists.removeTrack(this@MusicActivity, pl.id, track.stableKey())
+                                        Toast.makeText(this@MusicActivity, "Dihapus dari ${pl.name}", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        MusicPlaylists.addTrack(this@MusicActivity, pl.id, track)
+                                        Toast.makeText(this@MusicActivity, "Ditambahkan ke ${pl.name}", Toast.LENGTH_SHORT).show()
+                                    }
+                                    mPlaylistTick++
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painterResource(
+                                    if (inPlaylist) R.drawable.ic_kaimux_check_circle
+                                    else R.drawable.ic_kaimux_add_circle
+                                ),
+                                contentDescription = if (inPlaylist) "Hapus dari ${pl.name}" else "Tambah ke ${pl.name}",
+                                tint = if (inPlaylist) Kaimux2026.TextMain else Color(0xFFA1A1AA),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(pl.name, color = Kaimux2026.TextMain, fontSize = 14.sp)
+                                Text(
+                                    if (inPlaylist) "Sudah ada \u00b7 tap untuk hapus" else "${pl.tracks.size} lagu \u00b7 tap untuk tambah",
+                                    color = Color(0xFFA1A1AA), fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                    Text("BUAT PLAYLIST BARU", color = Color(0xFFA1A1AA), fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                    OutlinedTextField(
+                        value = newName, onValueChange = { newName = it },
+                        label = { Text("Nama playlist") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextButton(
+                        onClick = {
+                            val pl = MusicPlaylists.create(this@MusicActivity, newName)
+                            MusicPlaylists.addTrack(this@MusicActivity, pl.id, track)
+                            newName = ""
+                            mPlaylistTick++
+                            Toast.makeText(this@MusicActivity, "Ditambahkan ke ${pl.name}", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        Text("+ Buat & Tambahkan", color = Kaimux2026.AccentContainer, fontSize = 13.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { mAddToPlaylistTrack = null }) {
+                    Text("Selesai", color = Kaimux2026.TextMain)
+                }
+            }
+        )
+    }
+
+    @Composable
+    private fun AddTracksDialog(playlistId: String) {
+        mPlaylistTick
+        val playlist = MusicPlaylists.all(this@MusicActivity).firstOrNull { it.id == playlistId }
+        val catalog = mAll.ifEmpty { mCardTracks }
+        var query by remember { mutableStateOf("") }
+        val needle = query.trim().lowercase()
+        val results = if (needle.isEmpty()) catalog.take(40) else catalog.filter {
+            it.displayTitle().lowercase().contains(needle) ||
+                it.displayArtist().lowercase().contains(needle)
+        }.take(40)
+        AlertDialog(
+            onDismissRequest = { mAddTracksPlaylistId = null },
+            containerColor = Kaimux2026.SurfaceLow,
+            title = {
+                Column {
+                    Text("TAMBAH LAGU", color = Color(0xFFA1A1AA), fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace)
+                    Text(playlist?.name ?: "Playlist", color = Kaimux2026.TextMain,
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it },
+                        label = { Text("Cari lagu") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (catalog.isEmpty()) {
+                        Text(
+                            "Katalog masih kosong. Cari lagu dulu di layar Musik, lalu kembali ke sini.",
+                            color = Color(0xFFA1A1AA), fontSize = 12.sp, lineHeight = 18.sp,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                    } else if (results.isEmpty()) {
+                        Text(
+                            "Tidak ada lagu yang cocok dengan \"${query.trim()}\".",
+                            color = Color(0xFFA1A1AA), fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                    }
+                    Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(top = 6.dp)) {
+                        results.forEach { track ->
+                            val already = playlist?.tracks?.any { it.stableKey() == track.stableKey() } == true
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(role = Role.Button) {
+                                        if (!already) {
+                                            MusicPlaylists.addTrack(this@MusicActivity, playlistId, track)
+                                            mPlaylistTick++
+                                            Toast.makeText(this@MusicActivity, "Ditambahkan ke ${playlist?.name ?: "Playlist"}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(track.displayTitle(), color = Kaimux2026.TextMain,
+                                        fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(track.displayArtist(), color = Color(0xFFA1A1AA),
+                                        fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Icon(
+                                    painterResource(
+                                        if (already) R.drawable.ic_kaimux_check_circle
+                                        else R.drawable.ic_kaimux_add_circle
+                                    ),
+                                    contentDescription = if (already) "Sudah ada di playlist" else "Tambah ke playlist",
+                                    tint = if (already) Color(0xFFA1A1AA) else Kaimux2026.AccentContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { mAddTracksPlaylistId = null }) {
+                    Text("Selesai", color = Kaimux2026.TextMain)
+                }
+            }
+        )
+    }
+
+    @Composable
+    private fun RenamePlaylistDialog(playlist: MusicPlaylists.Playlist) {
+        var name by remember(playlist.id) { mutableStateOf(playlist.name) }
+        AlertDialog(
+            onDismissRequest = { mRenamePlaylist = null },
+            containerColor = Kaimux2026.SurfaceLow,
+            title = { Text("Ubah Nama Playlist", color = Kaimux2026.TextMain) },
+            text = {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it },
+                    label = { Text("Nama playlist") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (MusicPlaylists.rename(this@MusicActivity, playlist.id, name)) {
+                        mSelectedPlaylist = MusicPlaylists.all(this@MusicActivity)
+                            .firstOrNull { it.id == playlist.id }
+                    }
+                    mPlaylistTick++
+                    mRenamePlaylist = null
+                }) {
+                    Text("Simpan", color = Kaimux2026.AccentContainer)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { mRenamePlaylist = null }) {
+                    Text("Batal", color = Color(0xFFA1A1AA))
+                }
             }
         )
     }
@@ -2356,7 +2685,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Words,
-                        autoCorrect = false, imeAction = ImeAction.Done),
+                        autoCorrectEnabled = false, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { saveName() }),
                     placeholder = { Text(getString(R.string.kaimux_music_name_hint)) }
                 )
@@ -2452,8 +2781,11 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    private fun SourcesSheet() {
+    private fun MusicSettingsSheet() {
+        mSettingsTick
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val monoOn = MusicProviders.isMonochromeEnabled(this@MusicActivity)
+        val scOn = MusicProviders.isSoundCloudEnabled(this@MusicActivity)
         ModalBottomSheet(
             onDismissRequest = { mShowSources = false },
             sheetState = sheetState,
@@ -2461,82 +2793,170 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
         ) {
             BlurBehindWindow()
             Column(
-                Modifier.fillMaxWidth().selectableGroup().verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 28.dp, top = 6.dp)
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 28.dp, top = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = getString(R.string.kaimux_music_sources_title),
-                    color = Kaimux2026.TextMain,
-                    fontSize = 20.sp,
+                    text = "Pengaturan Musik",
+                    color = Kaimux2026.TextMain, fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.semantics { heading() }
                 )
                 Text(
-                    text = getString(R.string.kaimux_music_sources_body),
-                    color = Color(0xFFA1A1AA),
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    text = "Sumber lagu dan audio. Semua pengaturan tersimpan di perangkat ini.",
+                    color = Color(0xFFA1A1AA), fontSize = 12.sp, lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 4.dp)
                 )
-                for (provider in MusicProviders.all()) {
-                    SourceRow(provider)
+
+                SettingsSectionLabel("SUMBER")
+                SourceToggleRow(
+                    id = MusicProviders.MONOCHROME,
+                    title = getString(R.string.kaimux_music_provider_monochrome),
+                    summary = getString(R.string.kaimux_music_provider_monochrome_summary),
+                    enabled = monoOn
+                ) { on ->
+                    MusicProviders.setMonochromeEnabled(this@MusicActivity, on)
+                    if (!on && mSourceFilter == MusicProviders.MONOCHROME) mSourceFilter = ""
+                    mSettingsTick++
+                    rescan()
                 }
-                OutlinedButton(
-                    onClick = {
-                        mShowSources = false
-                        openNavidrome()
-                    },
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 48.dp)
+                SourceToggleRow(
+                    id = MusicProviders.SOUNDCLOUD,
+                    title = getString(R.string.kaimux_music_provider_soundcloud),
+                    summary = getString(R.string.kaimux_music_provider_soundcloud_summary),
+                    enabled = scOn
+                ) { on ->
+                    MusicProviders.setSoundCloudEnabled(this@MusicActivity, on)
+                    if (!on && mSourceFilter == MusicProviders.SOUNDCLOUD) mSourceFilter = ""
+                    mSettingsTick++
+                    rescan()
+                }
+                if (!monoOn && !scOn) {
+                    Text(
+                        "Semua sumber mati. Aktifkan minimal satu supaya katalog bisa dicari.",
+                        color = Color(0xFFE5A94E), fontSize = 12.sp, lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
+                SettingsSectionLabel("AUDIO")
+                AudioLabPanel(mService, mSettingsTick) { mSettingsTick++ }
+
+                SettingsSectionLabel("REKOMENDASI")
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xBF201F1F))
+                        .clickable(role = Role.Button) {
+                            mShowSources = false
+                            openAiDialog()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(getString(R.string.kaimux_music_navidrome_settings))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Rekomendasi AI", color = Kaimux2026.TextMain, fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            "Pilih artis untuk Beranda dan radio otomatis",
+                            color = Color(0xFFA1A1AA), fontSize = 12.sp
+                        )
+                    }
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_sparkles),
+                        contentDescription = null, tint = Color(0xFFC4C7C7),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                SettingsSectionLabel("KATALOG")
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xBF201F1F))
+                        .clickable(role = Role.Button) {
+                            rescan()
+                            Toast.makeText(this@MusicActivity,
+                                "Memuat ulang katalog dari sumber aktif", Toast.LENGTH_SHORT).show()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Muat Ulang Katalog", color = Kaimux2026.TextMain,
+                            fontSize = 15.sp, fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            "Cari ulang lagu dari sumber yang aktif",
+                            color = Color(0xFFA1A1AA), fontSize = 12.sp
+                        )
+                    }
+                    Icon(
+                        painterResource(R.drawable.ic_kaimux_refresh),
+                        contentDescription = null, tint = Color(0xFFC4C7C7),
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
     }
 
     @Composable
-    private fun SourceRow(provider: MusicProvider) {
-        val active = provider.id() == MusicProviders.activeId(this@MusicActivity)
+    private fun SettingsSectionLabel(text: String) {
+        Text(
+            text = text, color = Color(0xFFC4C7C7), fontSize = 11.sp,
+            fontFamily = Kaimux2026.Mono,
+            modifier = Modifier.padding(top = 18.dp, bottom = 6.dp)
+        )
+    }
+
+    @Composable
+    private fun SourceToggleRow(
+        id: String,
+        title: String,
+        summary: String,
+        enabled: Boolean,
+        onChange: (Boolean) -> Unit
+    ) {
         Row(
-            Modifier.fillMaxWidth().semantics { selected = active }.clickable(role = Role.RadioButton) { switchProvider(provider.id()) }
-                .defaultMinSize(minHeight = 56.dp)
-                .padding(vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                painterResource(providerIcon(provider.id())),
+                painterResource(providerIcon(id)),
                 contentDescription = null,
-                tint = Color(0xFFA1A1AA),
+                tint = if (enabled) Kaimux2026.TextMain else Color(0xFFA1A1AA),
                 modifier = Modifier.size(24.dp)
             )
-            Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 10.dp)) {
                 Text(
-                    text = provider.label(this@MusicActivity),
-                    color = Kaimux2026.TextMain,
-                    fontSize = 16.sp,
+                    title, color = Kaimux2026.TextMain, fontSize = 15.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Text(
-                    text = provider.summary(this@MusicActivity),
-                    color = Color(0xFFA1A1AA),
-                    fontSize = 12.sp,
+                    summary, color = Color(0xFFA1A1AA), fontSize = 12.sp, lineHeight = 16.sp,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
-            if (active) {
-                Icon(
-                    painterResource(R.drawable.ic_kaimux_check),
-                    contentDescription = null,
-                    tint = Kaimux2026.TextMain,
-                    modifier = Modifier.size(20.dp)
+            Box(
+                Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(if (enabled) Kaimux2026.TextMain else Kaimux2026.SurfaceHighest)
+                    .clickable(role = Role.Switch) { onChange(!enabled) }
+                    .heightIn(min = 44.dp).widthIn(min = 68.dp)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    if (enabled) "AKTIF" else "MATI",
+                    color = if (enabled) Color.Black else Color(0xFFC4C7C7),
+                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold
                 )
-            } else {
-                Spacer(Modifier.size(20.dp))
             }
         }
     }
-
 
     private fun openAiDialog() {
         mAiKey = AgnesAi.apiKey(this)
@@ -2627,7 +3047,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         label = { Text(getString(R.string.kaimux_music_ai_model)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Ascii, autoCorrect = false,
+                            keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false,
                             imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
@@ -2683,7 +3103,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
                         label = { Text(getString(R.string.kaimux_music_navidrome_user)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
-                            autoCorrect = false, imeAction = ImeAction.Next),
+                            autoCorrectEnabled = false, imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
                     OutlinedTextField(

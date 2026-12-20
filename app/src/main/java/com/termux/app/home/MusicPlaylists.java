@@ -8,6 +8,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Custom playlists persisted locally as JSON: create, rename, delete,
@@ -81,7 +82,7 @@ public final class MusicPlaylists {
         String clean = name == null ? "" : name.trim();
         if (clean.isEmpty()) clean = "Playlist Baru";
         List<Playlist> list = all(context);
-        Playlist created = new Playlist("pl-" + System.currentTimeMillis(), clean, new ArrayList<>());
+        Playlist created = new Playlist("pl-" + UUID.randomUUID(), clean, new ArrayList<>());
         list.add(0, created);
         saveAll(context, list);
         return created;
@@ -121,5 +122,33 @@ public final class MusicPlaylists {
             saveAll(context, list);
             return;
         }
+    }
+
+    /** Rename a playlist; blank names keep the old name. */
+    public static synchronized boolean rename(Context context, String playlistId, String newName) {
+        String clean = newName == null ? "" : newName.trim();
+        if (clean.isEmpty()) return false;
+        List<Playlist> list = all(context);
+        for (int i = 0; i < list.size(); i++) {
+            Playlist p = list.get(i);
+            if (!p.id.equals(playlistId)) continue;
+            list.set(i, new Playlist(p.id, clean, p.tracks));
+            saveAll(context, list);
+            return true;
+        }
+        return false;
+    }
+
+    /** True when the track is already in that playlist (same stable key). */
+    public static synchronized boolean contains(Context context, String playlistId, Track track) {
+        if (track == null) return false;
+        for (Playlist p : all(context)) {
+            if (!p.id.equals(playlistId)) continue;
+            for (Track existing : p.tracks) {
+                if (existing.stableKey().equals(track.stableKey())) return true;
+            }
+            return false;
+        }
+        return false;
     }
 }
