@@ -138,4 +138,82 @@ public class MusicVibeTest {
         assertEquals(2, radio.size());
         assertEquals(b.stableKey(), radio.get(0).stableKey());
     }
+
+    // ---- queue theme: a search for "jj" keeps playing "jj" picks ----
+
+    private static final Track JJ_SEED = track(31, "Janji Jiwa", "JJ", "");
+    private static final Track JJ_1 = track(32, "JJ Lin - River", "JJ Lin", "");
+    private static final Track JJ_2 = track(33, "JJ - Selamanya", "JJ", "");
+    private static final Track JJ_3 = track(34, "DJ Indo - JJ Remix", "DJ Indo", "");
+    private static final Track JJ_4 = track(35, "JJ Cinta", "JJ Official", "");
+
+    @Test
+    public void matchesThemeHandlesShortQueries() {
+        assertTrue(MusicVibe.matchesTheme("jj", JJ_SEED));
+        assertTrue(MusicVibe.matchesTheme("jj", JJ_1));
+        assertTrue(MusicVibe.matchesTheme("JJ", JJ_3));
+        assertTrue(MusicVibe.matchesTheme("jj", JJ_4));
+        assertFalse(MusicVibe.matchesTheme("jj", POP_1));
+        assertFalse(MusicVibe.matchesTheme("", JJ_SEED));
+        assertFalse(MusicVibe.matchesTheme("jj", null));
+        // longer themes match anywhere in title, artist or album
+        assertTrue(MusicVibe.matchesTheme("taylor", POP_1));
+        assertTrue(MusicVibe.matchesTheme("cris taylor", DRILL_SEED));
+        assertFalse(MusicVibe.matchesTheme("taylor", DRILL_2));
+    }
+
+    @Test
+    public void orderQueueWithThemeKeepsQueryTracksRightAfterSeed() {
+        List<Track> queue = Arrays.asList(POP_1, POP_2, JJ_1, JJ_SEED, POP_3, JJ_2, JJ_3);
+        List<Track> ordered = MusicVibe.orderQueue(queue, 3, "jj");
+        assertEquals(JJ_SEED.stableKey(), ordered.get(0).stableKey());
+        // the three remaining "jj" tracks follow the seed, unrelated pop last
+        for (int i = 1; i <= 3; i++) {
+            assertTrue("off-theme track leaked at " + i + ": " + ordered.get(i).title,
+                MusicVibe.matchesTheme("jj", ordered.get(i)));
+        }
+        assertFalse(MusicVibe.matchesTheme("jj", ordered.get(ordered.size() - 1)));
+        assertEquals(queue.size(), ordered.size());
+    }
+
+    @Test
+    public void orderQueueWithoutThemeKeepsOldBehaviour() {
+        List<Track> queue = Arrays.asList(POP_1, POP_2, DRILL_SEED, SLOWED, POP_3, DRILL_2);
+        List<Track> withNull = MusicVibe.orderQueue(queue, 2, null);
+        List<Track> legacy = MusicVibe.orderQueue(queue, 2);
+        assertEquals(legacy.size(), withNull.size());
+        for (int i = 0; i < legacy.size(); i++) {
+            assertEquals(legacy.get(i).stableKey(), withNull.get(i).stableKey());
+        }
+    }
+
+    @Test
+    public void radioWithThemeStaysOnThemeEvenWithRelatedAndAffinity() {
+        // related graph and user affinity both point at unrelated pop: the
+        // search theme still wins, and no off-theme pick is mixed in.
+        List<Track> candidates = Arrays.asList(
+            POP_1, JJ_1, POP_2, JJ_2, POP_3, JJ_3, JJ_4, JJ_SEED);
+        Set<String> related = new HashSet<>();
+        related.add(POP_1.stableKey());
+        related.add(POP_2.stableKey());
+        Map<String, Double> affinity = new HashMap<>();
+        affinity.put("taylor swift", 5.0);
+        affinity.put("ed sheeran", 5.0);
+        List<Track> radio = MusicVibe.rankRadio(JJ_SEED, candidates,
+            new HashSet<String>(), related, affinity, 25, "jj");
+        assertEquals(4, radio.size());
+        for (Track t : radio) {
+            assertTrue("off-theme pick leaked: " + t.title, MusicVibe.matchesTheme("jj", t));
+            assertFalse(t.stableKey().equals(JJ_SEED.stableKey()));
+        }
+    }
+
+    @Test
+    public void radioWithThemeBorrowsFallbackOnlyWhenThemeIsBare() {
+        List<Track> candidates = Arrays.asList(POP_1, JJ_1, POP_2, POP_3);
+        List<Track> radio = MusicVibe.rankRadio(JJ_SEED, candidates,
+            new HashSet<String>(), new HashSet<String>(), null, 25, "jj");
+        assertEquals(4, radio.size());
+        assertEquals(JJ_1.stableKey(), radio.get(0).stableKey());
+    }
 }
