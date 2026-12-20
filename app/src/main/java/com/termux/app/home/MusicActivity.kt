@@ -160,6 +160,7 @@ class MusicActivity : AppCompatActivity() {
     private var mSearchSeq = 0
     private var mPendingQueue: List<Track>? = null
     private var mPendingIndex = 0
+    private var mPendingTheme = ""
     private var mPrewarmed = false
 
     private val mAll = ArrayList<Track>()
@@ -227,8 +228,10 @@ class MusicActivity : AppCompatActivity() {
                     track.uri = base + "?s=" + MusicProviders.encode(session)
                 }
                 val index = mPendingIndex.coerceIn(0, pending.size - 1)
+                val theme = mPendingTheme
                 mPendingQueue = null
-                MusicPlayerService.playQueue(this, pending, index)
+                mPendingTheme = ""
+                MusicPlayerService.playQueue(this, pending, index, theme)
                 openPlayer()
             }
             loadRemote(currentQuery())
@@ -708,6 +711,9 @@ class MusicActivity : AppCompatActivity() {
     private fun play(queue: List<Track>, index: Int, keepOrder: Boolean = false) {
         if (queue.isEmpty()) return
         val safe = index.coerceIn(0, queue.size - 1)
+        // Search results carry the typed query as their theme: the queue and
+        // autoplay radio then stay on that search instead of drifting off it.
+        val theme = if (queue === mShown) currentQuery().trim() else ""
         val ordered = if (keepOrder) {
             // Playlists keep their authored order, starting at the tapped row.
             val rotated = ArrayList<Track>(queue.size)
@@ -717,12 +723,12 @@ class MusicActivity : AppCompatActivity() {
         } else {
             // Search/home rows are mixed lanes: queue the same vibe right
             // after the tapped track instead of shuffling in random pop.
-            MusicVibe.orderQueue(queue, safe)
+            MusicVibe.orderQueue(queue, safe, theme)
         }
-        playQueue(ordered, 0)
+        playQueue(ordered, 0, theme)
     }
 
-    private fun playQueue(queue: List<Track>, index: Int) {
+    private fun playQueue(queue: List<Track>, index: Int, theme: String = "") {
         val tapped = queue.getOrNull(index)
         val queueHasMonochrome = queue.any {
             MusicProviders.MONOCHROME.equals(it.provider)
@@ -733,6 +739,7 @@ class MusicActivity : AppCompatActivity() {
             if (MusicProviders.monochromeSession(this).isEmpty()) {
                 mPendingQueue = ArrayList(queue)
                 mPendingIndex = index
+                mPendingTheme = theme
                 launchMonochromeCheck(false)
                 return
             }
@@ -746,7 +753,7 @@ class MusicActivity : AppCompatActivity() {
         if (queueHasMonochrome && MusicProviders.monochromeSession(this).isEmpty()) {
             launchMonochromeCheck(true)
         }
-        MusicPlayerService.playQueue(this, queue, index)
+        MusicPlayerService.playQueue(this, queue, index, theme)
         openPlayer()
     }
 

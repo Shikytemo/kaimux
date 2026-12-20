@@ -160,11 +160,40 @@ public final class MusicVibe {
     }
 
     /**
+     * True when the track carries the search or artist theme the queue was
+     * started from. Short themes ("jj") need a word boundary so they do not
+     * match random substrings, longer ones match anywhere in title, artist or
+     * album. The queue theme is what keeps autoplay on the query the listener
+     * actually typed instead of drifting to unrelated picks.
+     */
+    public static boolean matchesTheme(String theme, Track track) {
+        if (track == null) return false;
+        String needle = normalize(theme);
+        if (needle.isEmpty()) return false;
+        String hay = normalize(track.displayTitle() + " "
+            + track.displayArtist() + " " + track.displayAlbum());
+        if (hay.isEmpty()) return false;
+        if (needle.length() <= 2) {
+            for (String word : hay.split(" ")) {
+                if (word.startsWith(needle)) return true;
+            }
+            return false;
+        }
+        return hay.contains(needle);
+    }
+
+    /**
      * Queue order for a tapped track: the seed first, then the most similar
      * tracks from the same list, unrelated ones only at the end. Ties keep
-     * their original list order so nothing becomes randomly shuffled.
+     * their original list order so nothing becomes randomly shuffled. When a
+     * theme (the search query or artist the queue came from) is given, tracks
+     * matching it lead the queue before the similarity lane.
      */
     public static List<Track> orderQueue(List<Track> queue, int index) {
+        return orderQueue(queue, index, null);
+    }
+
+    public static List<Track> orderQueue(List<Track> queue, int index, String theme) {
         List<Track> result = new ArrayList<>();
         if (queue == null || queue.isEmpty()) return result;
         int safe = Math.max(0, Math.min(index, queue.size() - 1));
@@ -172,15 +201,21 @@ public final class MusicVibe {
         result.add(seed);
         List<Track> rest = new ArrayList<>(queue);
         rest.remove(safe);
+        boolean hasTheme = theme != null && !normalize(theme).isEmpty();
+        List<Track> themed = new ArrayList<>();
         List<Track> sameLane = new ArrayList<>();
         List<Track> others = new ArrayList<>();
         for (Track track : rest) {
-            if (similarity(seed, track) >= 1.0) sameLane.add(track);
+            if (hasTheme && matchesTheme(theme, track)) themed.add(track);
+            else if (similarity(seed, track) >= 1.0) sameLane.add(track);
             else others.add(track);
         }
         // List.sort is stable, so equal scores keep the original order.
+        Collections.sort(themed, (x, y) -> Double.compare(
+            similarity(seed, y), similarity(seed, x)));
         Collections.sort(sameLane, (x, y) -> Double.compare(
             similarity(seed, y), similarity(seed, x)));
+        result.addAll(themed);
         result.addAll(sameLane);
         result.addAll(others);
         return result;
@@ -233,12 +268,27 @@ public final class MusicVibe {
     public static List<Track> rankRadio(Track seed, List<Track> candidates,
                                         Set<String> excludeKeys, Set<String> relatedKeys,
                                         Map<String, Double> artistAffinity, int limit) {
+        return rankRadio(seed, candidates, excludeKeys, relatedKeys, artistAffinity, limit, null);
+    }
+
+    /**
+     * Same as the five-argument overload, plus the queue theme (search query
+     * or artist page the queue came from). Theme matches outrank every other
+     * signal and, once the theme lane is healthy, unrelated picks are never
+     * mixed in: a queue started from a search keeps playing that search.
+     */
+    public static List<Track> rankRadio(Track seed, List<Track> candidates,
+                                        Set<String> excludeKeys, Set<String> relatedKeys,
+                                        Map<String, Double> artistAffinity, int limit,
+                                        String theme) {
         List<Track> empty = new ArrayList<>();
         if (seed == null || candidates == null) return empty;
         Set<String> seenKeys = new HashSet<>();
         Set<String> excluded = excludeKeys == null ? new HashSet<String>() : excludeKeys;
         seenKeys.add(seed.stableKey());
         seenKeys.add(UnifiedMusicProvider.key(seed));
+        boolean hasTheme = theme != null && !normalize(theme).isEmpty();
+        List<Track> onTheme = new ArrayList<>();
         List<Track> themed = new ArrayList<>();
         List<Track> others = new ArrayList<>();
         Set<String> seedVibe = tags(seed);
@@ -251,18 +301,19 @@ public final class MusicVibe {
             if (!seenKeys.add(stable)) continue;
             if (!seenKeys.add(key)) continue;
             boolean related = relatedKeys != null && relatedKeys.contains(stable);
-            double score = similarity(seed, candidate) + (related ? 1.5 : 0.0);
-            String artist = normalize(candidate.displayArtist());
-            if (artistAffinity != null && !artist.isEmpty()) {
-                score += Math.min(1.2, artistAffinity.getOrDefault(artist, 0.0) * 0.5);
-            }
-            if (sameLane(seed, candidate, related)) themed.add(candidate);
+            boolean themedCandidate = hasTheme && matchesTheme(theme, candidate);
+            if (themedCandidate) onTheme.add(candidate);
+            else if (sameLane(seed, candidate, related)) themed.add(candidate);
             else others.add(candidate);
         }
-        sortByScore(seed, themed, relatedKeys, artistAffinity);
-        sortByScore(seed, others, relatedKeys, artistAffinity);
-        List<Track> pool = new ArrayList<>(themed);
-        if (seedHasVibe) {
+        sortByScore(seed, onTheme, relatedKeys, artistAffinity, theme);
+        sortByScore(seed, themed, relatedKeys, artistAffinity, theme);
+        sortByScore(seed, others, relatedKeys, artistAffinity, theme);
+        List<Track> pool = new ArrayList<>(onTheme);
+        if (pool.size() < 4) pool.addAll(themed);
+        if (hasTheme && pool.size() >= 4) {
+            // The theme lane is healthy: never dilute it with off-theme picks.
+        } else if (seedHasVibe) {
             // A DJ/remix/drill lane with a real pool must never be diluted
             // with unrelated pop songs; only borrow fallbacks if it is bare.
             if (pool.size() < 4) {
@@ -286,11 +337,20 @@ public final class MusicVibe {
     private static void sortByScore(final Track seed, List<Track> tracks,
                                     final Set<String> relatedKeys,
                                     final Map<String, Double> affinity) {
+        sortByScore(seed, tracks, relatedKeys, affinity, null);
+    }
+
+    private static void sortByScore(final Track seed, List<Track> tracks,
+                                    final Set<String> relatedKeys,
+                                    final Map<String, Double> affinity,
+                                    final String theme) {
         Collections.sort(tracks, (a, b) -> {
             double sa = similarity(seed, a) + (
-                relatedKeys != null && relatedKeys.contains(a.stableKey()) ? 1.5 : 0.0);
+                relatedKeys != null && relatedKeys.contains(a.stableKey()) ? 1.5 : 0.0)
+                + (matchesTheme(theme, a) ? 6.0 : 0.0);
             double sb = similarity(seed, b) + (
-                relatedKeys != null && relatedKeys.contains(b.stableKey()) ? 1.5 : 0.0);
+                relatedKeys != null && relatedKeys.contains(b.stableKey()) ? 1.5 : 0.0)
+                + (matchesTheme(theme, b) ? 6.0 : 0.0);
             if (affinity != null) {
                 String aa = normalize(a.displayArtist());
                 String ab = normalize(b.displayArtist());

@@ -49,10 +49,13 @@ public class MusicPlayerService extends Service {
 
     public static final String EXTRA_TRACKS = "tracks";
     public static final String EXTRA_INDEX = "index";
+    /** Search query / artist the queue was started from, so radio stays on it. */
+    public static final String EXTRA_THEME = "theme";
 
     private static final Object QUEUE_LOCK = new Object();
     private static List<Track> sPendingQueue;
     private static int sPendingIndex;
+    private static String sPendingTheme = "";
 
     // Streamed tracks are kept on disk after the first play, so replaying a song
     // never downloads it again (and works after the Monochrome session expires).
@@ -105,6 +108,7 @@ public class MusicPlayerService extends Service {
     private String mArtworkKey = "";
     private String mRadioSeedKey = "";
     private int mRadioGen = 0;
+    private String mQueueTheme = "";
     private float mPlaybackSpeed = 1.0f;
     private long mSleepDeadlineMs = 0L;
     private String mFormatBadge = "";
@@ -133,16 +137,27 @@ public class MusicPlayerService extends Service {
     };
 
     public static void playQueue(Context context, List<Track> tracks, int index) {
+        playQueue(context, tracks, index, "");
+    }
+
+    /**
+     * Start a queue and remember the theme (search query or artist) it came
+     * from, so autoplay radio keeps extending it with the same theme.
+     */
+    public static void playQueue(Context context, List<Track> tracks, int index,
+            String theme) {
         if (tracks == null || tracks.isEmpty()) return;
         // A full library queue overflows the Binder transaction buffer when it
         // rides in Intent extras; hand it over in-process and keep the intent small.
         synchronized (QUEUE_LOCK) {
             sPendingQueue = new ArrayList<>(tracks);
             sPendingIndex = index;
+            sPendingTheme = theme == null ? "" : theme.trim();
         }
         Intent intent = new Intent(context, MusicPlayerService.class)
             .setAction(ACTION_PLAY_QUEUE)
-            .putExtra(EXTRA_INDEX, index);
+            .putExtra(EXTRA_INDEX, index)
+            .putExtra(EXTRA_THEME, theme == null ? "" : theme.trim());
         context.startService(intent);
     }
 
@@ -262,20 +277,28 @@ public class MusicPlayerService extends Service {
         switch (action) {
             case ACTION_PLAY_QUEUE: {
                 List<Track> incoming = null;
+                String incomingTheme = "";
                 synchronized (QUEUE_LOCK) {
                     if (sPendingQueue != null) {
                         incoming = sPendingQueue;
                         sPendingQueue = null;
+                        incomingTheme = sPendingTheme == null ? "" : sPendingTheme;
+                        sPendingTheme = "";
                     }
                 }
                 if (incoming == null) {
                     try {
                         incoming = (List<Track>) intent.getSerializableExtra(EXTRA_TRACKS);
                     } catch (Exception ignored) {}
+                    incomingTheme = intent.getStringExtra(EXTRA_THEME);
+                    if (incomingTheme == null) incomingTheme = "";
                 }
                 if (incoming != null && !incoming.isEmpty()) {
                     mTracks.clear();
                     mTracks.addAll(incoming);
+                    mQueueTheme = incomingTheme.trim();
+                    mRadioSeedKey = "";
+                    mRadioGen++;
                     int index = intent.getIntExtra(EXTRA_INDEX, sPendingIndex);
                     mPlayWhenReady = true;
                     playIndex(index);
@@ -653,7 +676,7 @@ public class MusicPlayerService extends Service {
             List<Track> radio = null;
             try {
                 radio = MusicProviders.unified()
-                    .radio(getApplicationContext(), seed, exclude);
+                    .radio(getApplicationContext(), seed, exclude, mQueueTheme);
             } catch (Exception ignored) {
             }
             final List<Track> picks = radio;

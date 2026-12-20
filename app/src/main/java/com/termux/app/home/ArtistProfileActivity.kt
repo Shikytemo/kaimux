@@ -157,26 +157,30 @@ class ArtistProfileActivity : AppCompatActivity() {
             try {
                 val provider = UnifiedMusicProvider()
                 val results = provider.mergedSearch(applicationContext, artist)
-                val needle = artist.lowercase()
+                val needle = MusicVibe.normalize(artist)
+                val seenTitles = HashSet<String>()
                 val popular = results.filter {
-                    val a = it.displayArtist().lowercase()
-                    a == needle || a.startsWith("$needle,") || a.contains(needle)
-                }.take(10)
+                    val a = MusicVibe.normalize(it.displayArtist())
+                    if (needle.isEmpty() || a.isEmpty()) return@filter false
+                    a == needle || a.startsWith("$needle ") || a.startsWith(needle)
+                        || a.contains(" $needle ")
+                }.filter { seenTitles.add(MusicVibe.normalize(it.displayTitle())) }
+                    .take(60)
                 val seed = popular.firstOrNull() ?: results.firstOrNull()
                 val similar = if (seed != null) {
                     runCatching {
                         provider.radio(applicationContext, seed,
-                            popular.map { it.stableKey() }.toSet())
+                            popular.map { it.stableKey() }.toSet(), artist)
                     }.getOrDefault(emptyList())
                 } else emptyList()
                 val similarSongs = similar
-                    .filter { it.displayArtist().lowercase() != needle }
+                    .filter { MusicVibe.normalize(it.displayArtist()) != needle }
                     .take(8)
                 val seen = HashSet<String>()
                 val similarArtists = ArrayList<Pair<String, Track>>()
                 for (track in similarSongs + results) {
                     val name = track.displayArtist()
-                    val key = name.lowercase()
+                    val key = MusicVibe.normalize(name)
                     if (name.isEmpty() || key == needle || !seen.add(key)) continue
                     similarArtists.add(name to track)
                     if (similarArtists.size >= 6) break
@@ -211,7 +215,7 @@ class ArtistProfileActivity : AppCompatActivity() {
             startActivity(Intent(this, MusicActivity::class.java))
             return
         }
-        MusicPlayerService.playQueue(this, queue, index)
+        MusicPlayerService.playQueue(this, queue, index, mArtist)
         startActivity(Intent(this, MusicPlayerActivity::class.java))
     }
 
@@ -302,7 +306,7 @@ class ArtistProfileActivity : AppCompatActivity() {
                                 when {
                                     mLoading -> "Memuat katalog…"
                                     mPopular.isEmpty() -> "Belum ada lagu di katalog"
-                                    else -> "${mPopular.size} lagu populer di katalog"
+                                    else -> "${mPopular.size} lagu di katalog"
                                 },
                                 color = textDim, fontSize = 12.sp, fontFamily = Kaimux2026.Mono,
                                 modifier = Modifier.padding(top = 4.dp))
@@ -378,7 +382,7 @@ class ArtistProfileActivity : AppCompatActivity() {
                     }
 
                     if (mPopular.isNotEmpty()) {
-                        SectionLabel("Populer")
+                        SectionLabel("Semua Lagu")
                         Column(
                             Modifier.fillMaxWidth()
                                 .glassSurface(RoundedCornerShape(24.dp), cornerRadius = 24.dp)

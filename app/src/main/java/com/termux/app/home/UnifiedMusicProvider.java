@@ -233,7 +233,19 @@ public class UnifiedMusicProvider extends MusicProvider {
      */
     public List<Track> radio(Context context, Track seed, Set<String> excludeKeys)
             throws Exception {
+        return radio(context, seed, excludeKeys, null);
+    }
+
+    /**
+     * Autoplay radio that also honours the queue theme (the search query or
+     * artist page the queue was started from). The theme is searched in both
+     * catalogs and ranked first, so a queue started from a search for "jj"
+     * keeps playing "jj" picks instead of drifting to unrelated songs.
+     */
+    public List<Track> radio(Context context, Track seed, Set<String> excludeKeys,
+            String theme) throws Exception {
         List<Callable<List<Track>>> tasks = new ArrayList<>();
+        final String trimmedTheme = theme == null ? "" : theme.trim();
         final List<Track>[] relatedHolder = new List[1];
         if (MusicProviders.SOUNDCLOUD.equals(seed.provider)) {
             tasks.add(() -> {
@@ -261,6 +273,10 @@ public class UnifiedMusicProvider extends MusicProvider {
             tasks.add(() -> mSoundCloud.searchTracks(context, aiSeed, 10));
             tasks.add(() -> monoSearch(context, aiSeed, 10));
         }
+        if (!trimmedTheme.isEmpty()) {
+            tasks.add(() -> monoSearch(context, trimmedTheme, 30));
+            tasks.add(() -> mSoundCloud.searchTracks(context, trimmedTheme, 30));
+        }
         if (tasks.isEmpty()) {
             tasks.add(() -> monoSearch(context, title, 12));
         }
@@ -272,7 +288,8 @@ public class UnifiedMusicProvider extends MusicProvider {
         }
         Map<String, Double> affinity = artistAffinity(
             MusicFavorites.all(context), MusicHistory.all(context));
-        return MusicVibe.rankRadio(seed, merged, excludeKeys, relatedKeys, affinity, 25);
+        return MusicVibe.rankRadio(seed, merged, excludeKeys, relatedKeys, affinity, 25,
+            trimmedTheme);
     }
 
     /** Artist weight from loved songs (stronger) and recent history. */
