@@ -35,6 +35,8 @@ public final class MusicProviders {
     private static final String KEY_NAV_PASS = "navidrome_password";
     private static final String KEY_MONO_SESSION = "monochrome_session";
     private static final String KEY_MONO_EXPIRES = "monochrome_expires";
+    private static final String KEY_MONO_ENABLED = "provider_monochrome_enabled";
+    private static final String KEY_SOUNDCLOUD_ENABLED = "provider_soundcloud_enabled";
 
     private static final MusicProvider LOCAL_PROVIDER = new LocalProvider();
     private static final UnifiedMusicProvider UNIFIED_PROVIDER = new UnifiedMusicProvider();
@@ -102,6 +104,46 @@ public final class MusicProviders {
 
     public static String activeId(Context context) {
         return KAIMUX;
+    }
+
+    // ------------------------------------------------- source on/off switches
+
+    /**
+     * Kaimux has exactly two catalog sources and both can be switched off in
+     * Music settings. A disabled source is skipped everywhere: search, home
+     * feed, radio autoplay and the source pills, so turning SoundCloud off
+     * leaves a Monochrome-only catalog instead of silently mixing it back in.
+     */
+    public static boolean isMonochromeEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_MONO_ENABLED, true);
+    }
+
+    public static void setMonochromeEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_MONO_ENABLED, enabled).apply();
+    }
+
+    public static boolean isSoundCloudEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_SOUNDCLOUD_ENABLED, true);
+    }
+
+    public static void setSoundCloudEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_SOUNDCLOUD_ENABLED, enabled).apply();
+    }
+
+    /** Generic form for the two source rows. Unknown ids are always off. */
+    public static boolean isSourceEnabled(Context context, String providerId) {
+        if (MONOCHROME.equals(providerId)) return isMonochromeEnabled(context);
+        if (SOUNDCLOUD.equals(providerId)) return isSoundCloudEnabled(context);
+        return false;
+    }
+
+    public static void setSourceEnabled(Context context, String providerId, boolean enabled) {
+        if (MONOCHROME.equals(providerId)) setMonochromeEnabled(context, enabled);
+        else if (SOUNDCLOUD.equals(providerId)) setSoundCloudEnabled(context, enabled);
+    }
+
+    public static boolean anySourceEnabled(Context context) {
+        return isMonochromeEnabled(context) || isSoundCloudEnabled(context);
     }
 
     public static void setActiveId(Context context, String id) {

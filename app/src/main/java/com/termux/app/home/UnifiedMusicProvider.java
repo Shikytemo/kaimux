@@ -64,7 +64,7 @@ public class UnifiedMusicProvider extends MusicProvider {
     public List<Track> mergedSearch(Context context, String query) throws Exception {
         List<List<Track>> results = parallel(
             () -> monoSearch(context, query, 40),
-            () -> mSoundCloud.searchTracks(context, query, 50));
+            () -> scSearch(context, query, 50));
         List<Track> merged = dedupe(concat(results));
         String needle = query.toLowerCase(Locale.US);
         merged.sort((a, b) -> Double.compare(
@@ -135,7 +135,7 @@ public class UnifiedMusicProvider extends MusicProvider {
             final String seed = allSeeds.get(i);
             tasks.add(() -> monoSearch(context, seed, 15));
             laneReasons.add(seedReasons.get(i));
-            tasks.add(() -> mSoundCloud.searchTracks(context, seed, 15));
+            tasks.add(() -> scSearch(context, seed, 15));
             laneReasons.add(seedReasons.get(i));
         }
         // chart lanes always run so a narrow history cannot starve the feed;
@@ -147,7 +147,7 @@ public class UnifiedMusicProvider extends MusicProvider {
             if (seeds.contains(chart.toLowerCase(Locale.US))) continue;
             tasks.add(() -> monoSearch(context, chart, 10));
             laneReasons.add(starterReason);
-            tasks.add(() -> mSoundCloud.searchTracks(context, chart, 10));
+            tasks.add(() -> scSearch(context, chart, 10));
             laneReasons.add(starterReason);
         }
         Track relatedSeed = firstSoundCloud(loved);
@@ -155,7 +155,7 @@ public class UnifiedMusicProvider extends MusicProvider {
         if (relatedSeed == null) relatedSeed = firstSoundCloud(history);
         if (relatedSeed != null) {
             final long seedId = relatedSeed.id;
-            tasks.add(() -> mSoundCloud.related(context, seedId, 20));
+            tasks.add(() -> scRelated(context, seedId, 20));
             laneReasons.add(context.getString(relatedFromLoved
                 ? R.string.kaimux_music_reason_related_loved
                 : R.string.kaimux_music_reason_related_history));
@@ -168,7 +168,7 @@ public class UnifiedMusicProvider extends MusicProvider {
                 R.string.kaimux_music_reason_discovery);
             tasks.add(() -> monoSearch(context, discovery, 8));
             laneReasons.add(discoveryReason);
-            tasks.add(() -> mSoundCloud.searchTracks(context, discovery, 8));
+            tasks.add(() -> scSearch(context, discovery, 8));
             laneReasons.add(discoveryReason);
         }
 
@@ -249,7 +249,7 @@ public class UnifiedMusicProvider extends MusicProvider {
         final List<Track>[] relatedHolder = new List[1];
         if (MusicProviders.SOUNDCLOUD.equals(seed.provider)) {
             tasks.add(() -> {
-                List<Track> related = mSoundCloud.related(context, seed.id, 40);
+                List<Track> related = scRelated(context, seed.id, 40);
                 relatedHolder[0] = related;
                 return related;
             });
@@ -257,25 +257,25 @@ public class UnifiedMusicProvider extends MusicProvider {
         String artist = seed.displayArtist();
         if (!artist.isEmpty()) {
             tasks.add(() -> monoSearch(context, artist, 12));
-            tasks.add(() -> mSoundCloud.searchTracks(context, artist, 12));
+            tasks.add(() -> scSearch(context, artist, 12));
         }
         String title = seed.displayTitle();
         if (!title.isEmpty()) {
-            tasks.add(() -> mSoundCloud.searchTracks(context, title, 15));
+            tasks.add(() -> scSearch(context, title, 15));
         }
         // Style queries inferred from the seed's own tags (drill remix,
         // slowed reverb, dj remix, breakbeat, ...) keep the lane coherent.
         for (String vibeQuery : MusicVibe.vibeQueries(seed)) {
-            tasks.add(() -> mSoundCloud.searchTracks(context, vibeQuery, 20));
+            tasks.add(() -> scSearch(context, vibeQuery, 20));
             tasks.add(() -> monoSearch(context, vibeQuery, 10));
         }
         for (String aiSeed : AgnesAi.radioSeeds(context, seed)) {
-            tasks.add(() -> mSoundCloud.searchTracks(context, aiSeed, 10));
+            tasks.add(() -> scSearch(context, aiSeed, 10));
             tasks.add(() -> monoSearch(context, aiSeed, 10));
         }
         if (!trimmedTheme.isEmpty()) {
             tasks.add(() -> monoSearch(context, trimmedTheme, 30));
-            tasks.add(() -> mSoundCloud.searchTracks(context, trimmedTheme, 30));
+            tasks.add(() -> scSearch(context, trimmedTheme, 30));
         }
         if (tasks.isEmpty()) {
             tasks.add(() -> monoSearch(context, title, 12));
@@ -334,8 +334,25 @@ public class UnifiedMusicProvider extends MusicProvider {
         return mixed;
     }
 
+    /**
+     * One source switched off in Music settings is skipped here, so search,
+     * home feed and radio never bring tracks back from a disabled provider.
+     */
+    private List<Track> scSearch(Context context, String query, int limit)
+            throws Exception {
+        if (!MusicProviders.isSoundCloudEnabled(context)) return new ArrayList<>();
+        return mSoundCloud.searchTracks(context, query, limit);
+    }
+
+    private List<Track> scRelated(Context context, long seedId, int limit)
+            throws Exception {
+        if (!MusicProviders.isSoundCloudEnabled(context)) return new ArrayList<>();
+        return mSoundCloud.related(context, seedId, limit);
+    }
+
     private List<Track> monoSearch(Context context, String query, int limit)
             throws Exception {
+        if (!MusicProviders.isMonochromeEnabled(context)) return new ArrayList<>();
         final List<Track>[] holder = new List[1];
         final String[] error = new String[1];
         // Monochrome search with a query returns the full result set; browse

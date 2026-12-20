@@ -45,6 +45,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -52,6 +53,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -120,7 +122,10 @@ class MusicPlayerActivity : AppCompatActivity() {
     private var mSeekValue by mutableStateOf(0f)
     private var mLyricsOpen by mutableStateOf(true)
     private var mSourceLine by mutableStateOf("")
+    private var mResumeHint by mutableStateOf("")
     private var mShowOptions by mutableStateOf(false)
+    private var mShowAddPlaylist by mutableStateOf(false)
+    private var mPlaylistTick by mutableStateOf(0)
     private var mShowQueue by mutableStateOf(false)
     private var mQueueTracks by mutableStateOf<List<Track>>(emptyList())
     private var mQueueCurrent by mutableStateOf(-1)
@@ -274,6 +279,12 @@ class MusicPlayerActivity : AppCompatActivity() {
             mQueueCurrent = service.currentIndex
         }
         mDurationMs = service.getDuration()
+        // restored session after the app closed / process was killed: tell the
+        // listener which minute play will continue from
+        val savedAt = if (!service.isPrepared && !service.isPlaying) service.position else 0
+        mResumeHint = if (savedAt > 3000) {
+            "Lanjut dari " + MusicLibrary.formatDuration(savedAt.toLong())
+        } else ""
         updateProgress()
 
         if (track.stableKey() != mArtworkKey) {
@@ -563,6 +574,13 @@ class MusicPlayerActivity : AppCompatActivity() {
                                             this@MusicPlayerActivity, artist)
                                     }
                             )
+                            if (mResumeHint.isNotEmpty()) {
+                                Text(
+                                    text = mResumeHint, color = variant, fontSize = 11.sp,
+                                    lineHeight = 15.sp, fontFamily = Kaimux2026.Mono,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
                         }
                         mLoveTick
                         val track = mService?.currentTrack
@@ -731,6 +749,7 @@ class MusicPlayerActivity : AppCompatActivity() {
             }
 
             if (mShowOptions) OptionsSheet()
+            if (mShowAddPlaylist) AddToPlaylistDialog()
             if (mShowQueue) QueueSheet()
             if (mShowSleepSheet) SleepTimerSheet()
             if (mShowAudioLab) AudioLabSheet()
@@ -803,6 +822,11 @@ class MusicPlayerActivity : AppCompatActivity() {
                         mShowOptions = false; mShowLyricCard = true
                     }
                 }
+                OptionRow("Tambah ke Playlist",
+                    if (track != null) "pilih atau buat baru" else "") {
+                    mShowOptions = false
+                    if (track != null) mShowAddPlaylist = true
+                }
                 OptionRow(getString(R.string.kaimux_music_queue), "") {
                     mShowOptions = false; showQueue()
                 }
@@ -814,10 +838,109 @@ class MusicPlayerActivity : AppCompatActivity() {
     }
 
     @Composable
+    private fun AddToPlaylistDialog() {
+        mPlaylistTick
+        val track = mService?.currentTrack
+        val playlists = MusicPlaylists.all(this@MusicPlayerActivity)
+        var newName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { mShowAddPlaylist = false },
+            containerColor = Color(0xFF1B1A1A),
+            title = {
+                Column {
+                    Text("TAMBAH KE PLAYLIST", color = Color(0xFFA1A1AA), fontSize = 11.sp,
+                        fontFamily = Kaimux2026.Mono)
+                    Text(mTitle, color = Color(0xFFF4F0EF), fontSize = 15.sp,
+                        fontFamily = Kaimux2026.Sans, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            text = {
+                if (track == null) {
+                    Text("Belum ada lagu yang diputar.", color = Color(0xFFA1A1AA), fontSize = 12.sp)
+                } else {
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        if (playlists.isEmpty()) {
+                            Text(
+                                "Belum ada playlist. Buat yang pertama di kolom bawah.",
+                                color = Color(0xFFA1A1AA), fontSize = 12.sp,
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                        }
+                        playlists.forEach { pl ->
+                            val inPlaylist = pl.tracks.any { it.stableKey() == track.stableKey() }
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(role = Role.Button) {
+                                        if (inPlaylist) {
+                                            MusicPlaylists.removeTrack(this@MusicPlayerActivity, pl.id, track.stableKey())
+                                            Toast.makeText(this@MusicPlayerActivity, "Dihapus dari ${pl.name}", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            MusicPlaylists.addTrack(this@MusicPlayerActivity, pl.id, track)
+                                            Toast.makeText(this@MusicPlayerActivity, "Ditambahkan ke ${pl.name}", Toast.LENGTH_SHORT).show()
+                                        }
+                                        mPlaylistTick++
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    painterResource(
+                                        if (inPlaylist) R.drawable.ic_kaimux_check_circle
+                                        else R.drawable.ic_kaimux_add_circle
+                                    ),
+                                    contentDescription = if (inPlaylist) "Hapus dari ${pl.name}" else "Tambah ke ${pl.name}",
+                                    tint = if (inPlaylist) Color(0xFFF4F0EF) else Color(0xFFA1A1AA),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text(pl.name, color = Color(0xFFF4F0EF), fontSize = 14.sp,
+                                        fontFamily = Kaimux2026.Sans)
+                                    Text(
+                                        if (inPlaylist) "Sudah ada \u00b7 tap untuk hapus" else "${pl.tracks.size} lagu \u00b7 tap untuk tambah",
+                                        color = Color(0xFFA1A1AA), fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                        Text("BUAT PLAYLIST BARU", color = Color(0xFFA1A1AA), fontSize = 11.sp,
+                            fontFamily = Kaimux2026.Mono,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                        OutlinedTextField(
+                            value = newName, onValueChange = { newName = it },
+                            label = { Text("Nama playlist") }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        TextButton(
+                            onClick = {
+                                val pl = MusicPlaylists.create(this@MusicPlayerActivity, newName)
+                                MusicPlaylists.addTrack(this@MusicPlayerActivity, pl.id, track)
+                                newName = ""
+                                mPlaylistTick++
+                                Toast.makeText(this@MusicPlayerActivity, "Ditambahkan ke ${pl.name}", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            Text("+ Buat & Tambahkan", color = Color(0xFFD0BCFF), fontSize = 13.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { mShowAddPlaylist = false }) {
+                    Text("Selesai", color = Color(0xFFF4F0EF))
+                }
+            }
+        )
+    }
+
+    @Composable
     private fun OptionRow(label: String, value: String, onClick: () -> Unit) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onClick)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -833,19 +956,7 @@ class MusicPlayerActivity : AppCompatActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun AudioLabSheet() {
-        mFxTick
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val fx = mService?.audioFx ?: MusicAudioFx()
-        val bandCount = fx.bandCount()
-        val range = fx.bandRange()
-        val bands = MusicAudioFx.readBands(this@MusicPlayerActivity, bandCount)
-        val enabled = MusicAudioFx.isEnabled(this@MusicPlayerActivity)
-        val preset = MusicAudioFx.preset(this@MusicPlayerActivity)
-        val bassVal = MusicAudioFx.bass(this@MusicPlayerActivity)
-        val stageVal = MusicAudioFx.stage(this@MusicPlayerActivity)
-        val loudVal = MusicAudioFx.loudness(this@MusicPlayerActivity)
-        val cfSec = MusicAudioFx.crossfadeSeconds(this@MusicPlayerActivity)
-
         ModalBottomSheet(
             onDismissRequest = { mShowAudioLab = false },
             sheetState = sheetState,
@@ -857,126 +968,7 @@ class MusicPlayerActivity : AppCompatActivity() {
                     .verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, bottom = 28.dp)
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "AudioLab DSP", color = Kaimux2026.TextMain, fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
-                    )
-                    Box(
-                        Modifier.clip(RoundedCornerShape(999.dp))
-                            .background(if (enabled) Kaimux2026.TextMain else Kaimux2026.SurfaceHighest)
-                            .clickable {
-                                MusicAudioFx.setEnabled(this@MusicPlayerActivity, !enabled)
-                                mService?.refreshAudioFx()
-                                mFxTick++
-                            }
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            if (enabled) "AKTIF" else "MATI",
-                            color = if (enabled) Color.Black else Kaimux2026.TextMain,
-                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    MusicAudioFx.PRESETS.filter { it != "Custom" }.forEach { name ->
-                        val active = preset == name
-                        Box(
-                            Modifier.padding(end = 8.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (active) Kaimux2026.TextMain else Kaimux2026.SurfaceHigh)
-                                .clickable {
-                                    MusicAudioFx.setEnabled(this@MusicPlayerActivity, true)
-                                    MusicAudioFx.applyPreset(this@MusicPlayerActivity, name, bandCount)
-                                    mService?.refreshAudioFx()
-                                    mFxTick++
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                name, color = if (active) Color.Black else Color(0xFFC4C7C7),
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                for (i in 0 until bandCount) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            fx.bandLabel(i), color = Color(0xFFC4C7C7), fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace, modifier = Modifier.size(48.dp, 20.dp)
-                        )
-                        Slider(
-                            value = bands[i].toFloat(),
-                            onValueChange = { v ->
-                                MusicAudioFx.setEnabled(this@MusicPlayerActivity, true)
-                                MusicAudioFx.setBand(this@MusicPlayerActivity, bandCount, i, v.roundToInt())
-                                mService?.refreshAudioFx()
-                                mFxTick++
-                            },
-                            valueRange = range[0].toFloat()..range[1].toFloat(),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Text("Bass Boost (${bassVal / 10}%)", color = Color(0xFFC4C7C7), fontSize = 12.sp)
-                Slider(
-                    value = bassVal.toFloat(),
-                    onValueChange = { v ->
-                        MusicAudioFx.setEnabled(this@MusicPlayerActivity, true)
-                        MusicAudioFx.setBass(this@MusicPlayerActivity, v.roundToInt())
-                        mService?.refreshAudioFx()
-                        mFxTick++
-                    },
-                    valueRange = 0f..1000f
-                )
-                Text("Spatial Stage (${stageVal / 10}%)", color = Color(0xFFC4C7C7), fontSize = 12.sp)
-                Slider(
-                    value = stageVal.toFloat(),
-                    onValueChange = { v ->
-                        MusicAudioFx.setEnabled(this@MusicPlayerActivity, true)
-                        MusicAudioFx.setStage(this@MusicPlayerActivity, v.roundToInt())
-                        mService?.refreshAudioFx()
-                        mFxTick++
-                    },
-                    valueRange = 0f..1000f
-                )
-                Text("Loudness Gain (+${loudVal / 100} dB)", color = Color(0xFFC4C7C7), fontSize = 12.sp)
-                Slider(
-                    value = loudVal.toFloat(),
-                    onValueChange = { v ->
-                        MusicAudioFx.setEnabled(this@MusicPlayerActivity, true)
-                        MusicAudioFx.setLoudness(this@MusicPlayerActivity, v.roundToInt())
-                        mService?.refreshAudioFx()
-                        mFxTick++
-                    },
-                    valueRange = 0f..1000f
-                )
-                Spacer(Modifier.height(6.dp))
-                Text("Crossfade Transisi", color = Color(0xFFC4C7C7), fontSize = 12.sp)
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0, 2, 4, 6).forEach { sec ->
-                        val active = cfSec == sec
-                        Box(
-                            Modifier.clip(RoundedCornerShape(999.dp))
-                                .background(if (active) Kaimux2026.TextMain else Kaimux2026.SurfaceHigh)
-                                .clickable {
-                                    MusicAudioFx.setCrossfadeSeconds(this@MusicPlayerActivity, sec)
-                                    mFxTick++
-                                }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                if (sec == 0) "Off" else "${sec}s",
-                                color = if (active) Color.Black else Color(0xFFC4C7C7),
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
+                AudioLabPanel(mService, mFxTick) { mFxTick++ }
             }
         }
     }

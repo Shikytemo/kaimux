@@ -2026,7 +2026,7 @@ class AiActivity : AppCompatActivity() {
                     cursorBrush = SolidColor(Color.White),
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
-                        autoCorrect = true, imeAction = ImeAction.Send),
+                        autoCorrectEnabled = true, imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { send() }),
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 24.dp, max = 120.dp)

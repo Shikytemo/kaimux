@@ -109,6 +109,9 @@ public class MusicPlayerService extends Service {
     private String mRadioSeedKey = "";
     private int mRadioGen = 0;
     private String mQueueTheme = "";
+    /** Saved position waiting to be applied when the restored track is ready. */
+    private long mPendingSeekMs = 0L;
+    private int mSaveTick = 0;
     private float mPlaybackSpeed = 1.0f;
     private long mSleepDeadlineMs = 0L;
     private String mFormatBadge = "";
@@ -131,6 +134,9 @@ public class MusicPlayerService extends Service {
         public void run() {
             if (isPlaying()) {
                 updateSession();
+                // keep the cached session fresh so a process kill loses at most
+                // a few seconds of playback position
+                if (++mSaveTick % 5 == 0) savePlaybackState();
                 mHandler.postDelayed(this, 1000);
             }
         }
@@ -268,6 +274,49 @@ public class MusicPlayerService extends Service {
         try {
             registerReceiver(mNoisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         } catch (Exception ignored) {}
+        restorePlaybackState();
+    }
+
+    // ------------------------------------------------ playback state cache
+
+    /**
+     * Bring back the last queue, track and minute after the app was closed or
+     * its process was killed. Restored paused: the mini player and player
+     * screen show the track at the saved minute and play continues from there.
+     */
+    private void restorePlaybackState() {
+        try {
+            MusicPlaybackState.State state = MusicPlaybackState.load(this);
+            if (state == null || !state.isUsable()) return;
+            mTracks.clear();
+            mTracks.addAll(state.tracks);
+            mIndex = state.index;
+            mQueueTheme = state.theme;
+            mRepeat = state.repeat;
+            mShuffle = state.shuffle;
+            mPlaybackSpeed = state.speed;
+            mPendingSeekMs = state.positionMs;
+            mPlayWhenReady = false;
+            mPrepared = false;
+        } catch (Exception ignored) {}
+    }
+
+    private void savePlaybackState() {
+        try {
+            if (mTracks.isEmpty() || mIndex < 0 || mIndex >= mTracks.size()) {
+                MusicPlaybackState.clear(this);
+                return;
+            }
+            MusicPlaybackState.save(this, mTracks, mIndex, getPosition(), mQueueTheme,
+                mRepeat, mShuffle, mPlaybackSpeed);
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // swiped away from recents: cache the session before the task goes
+        savePlaybackState();
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override
@@ -297,6 +346,7 @@ public class MusicPlayerService extends Service {
                     mTracks.clear();
                     mTracks.addAll(incoming);
                     mQueueTheme = incomingTheme.trim();
+                    mPendingSeekMs = 0L;
                     mRadioSeedKey = "";
                     mRadioGen++;
                     int index = intent.getIntExtra(EXTRA_INDEX, sPendingIndex);
@@ -339,6 +389,7 @@ public class MusicPlayerService extends Service {
 
     @Override
     public void onDestroy() {
+        savePlaybackState();
         mHandler.removeCallbacks(mSleepRunnable);
         mSleepDeadlineMs = 0L;
         stopTicker();
@@ -394,6 +445,7 @@ public class MusicPlayerService extends Service {
         }
         int insertAt = Math.min(mTracks.size(), Math.max(0, mIndex + 1));
         mTracks.add(insertAt, track);
+        savePlaybackState();
         notifyListeners();
     }
 
@@ -405,6 +457,7 @@ public class MusicPlayerService extends Service {
             return;
         }
         mTracks.add(track);
+        savePlaybackState();
         notifyListeners();
     }
 
@@ -415,6 +468,7 @@ public class MusicPlayerService extends Service {
         if (mIndex == from) mIndex = to;
         else if (from < mIndex && to >= mIndex) mIndex--;
         else if (from > mIndex && to <= mIndex) mIndex++;
+        savePlaybackState();
         notifyListeners();
     }
 
@@ -432,6 +486,7 @@ public class MusicPlayerService extends Service {
             playIndex(mIndex);
             return;
         }
+        savePlaybackState();
         notifyListeners();
     }
 
@@ -444,6 +499,7 @@ public class MusicPlayerService extends Service {
         } else {
             mIndex = -1;
         }
+        savePlaybackState();
         notifyListeners();
     }
 
@@ -482,10 +538,9 @@ public class MusicPlayerService extends Service {
 
     public int getPosition() {
         try {
-            return mPrepared ? (int) mPlayer.getCurrentPosition() : 0;
-        } catch (Exception e) {
-            return 0;
-        }
+            if (mPrepared && mPlayer != null) return (int) mPlayer.getCurrentPosition();
+        } catch (Exception ignored) {}
+        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, mPendingSeekMs));
     }
 
     public int getDuration() {
@@ -542,6 +597,7 @@ public class MusicPlayerService extends Service {
             if (mPlayer != null) mPlayer.pause();
         } catch (Exception ignored) {}
         stopTicker();
+        savePlaybackState();
         updateSession();
         updateNotification();
         notifyListeners();
@@ -549,7 +605,10 @@ public class MusicPlayerService extends Service {
 
     public void playIndex(int index) {
         if (mTracks.isEmpty()) return;
-        mIndex = Math.max(0, Math.min(index, mTracks.size() - 1));
+        int target = Math.max(0, Math.min(index, mTracks.size() - 1));
+        // a different track starts from 0; the restored track keeps its minute
+        if (target != mIndex) mPendingSeekMs = 0L;
+        mIndex = target;
         mPrepared = false;
         mLastError = "";
         mKnownDurationMs = 0;
@@ -575,6 +634,7 @@ public class MusicPlayerService extends Service {
         if (mRepeat == REPEAT_OFF && mIndex >= Math.max(0, mTracks.size() - 2)) {
             prefetchRadio(track);
         }
+        savePlaybackState();
         if (MusicProviders.SOUNDCLOUD.equals(track.provider)) {
             // the uri is a transcoding endpoint; resolve the expiring stream
             // url off the main thread, then start if still on this track
@@ -742,8 +802,11 @@ public class MusicPlayerService extends Service {
     }
 
     public void seekTo(int ms) {
+        int target = Math.max(0, ms);
+        mPendingSeekMs = target;
         try {
-            if (mPlayer != null && mPrepared) mPlayer.seekTo(Math.max(0, ms));
+            if (mPlayer != null && mPrepared) mPlayer.seekTo(target);
+            savePlaybackState();
             updateSession();
             notifyListeners();
         } catch (Exception ignored) {}
@@ -751,12 +814,14 @@ public class MusicPlayerService extends Service {
 
     public void toggleShuffle() {
         mShuffle = !mShuffle;
+        savePlaybackState();
         notifyListeners();
         updateSession();
     }
 
     public void cycleRepeat() {
         mRepeat = (mRepeat + 1) % 3;
+        savePlaybackState();
         notifyListeners();
         updateSession();
     }
@@ -773,6 +838,7 @@ public class MusicPlayerService extends Service {
         try {
             if (mPlayer != null) mPlayer.setPlaybackSpeed(mPlaybackSpeed);
         } catch (Exception ignored) {}
+        savePlaybackState();
         updateSession();
         notifyListeners();
     }
@@ -801,7 +867,11 @@ public class MusicPlayerService extends Service {
         mPlayWhenReady = false;
         mTracks.clear();
         mIndex = -1;
+        mPendingSeekMs = 0L;
+        mQueueTheme = "";
         mPrepared = false;
+        // an explicit stop ends the session: nothing to resume next time
+        MusicPlaybackState.clear(this);
         releasePlayer();
         stopTicker();
         if (mSession != null) mSession.setActive(false);
@@ -834,6 +904,16 @@ public class MusicPlayerService extends Service {
                     mLastError = "";
                     long duration = mPlayer.getDuration();
                     if (duration > 0) mKnownDurationMs = (int) duration;
+                    // resume the cached minute once the stream is ready
+                    if (mPendingSeekMs > 0L) {
+                        long seek = mPendingSeekMs;
+                        mPendingSeekMs = 0L;
+                        try {
+                            if (duration <= 0 || seek < duration - 1000L) mPlayer.seekTo(seek);
+                        } catch (Exception ignored) {}
+                    } else {
+                        mPendingSeekMs = 0L;
+                    }
                     mAudioFx.attach(MusicPlayerService.this, mPlayer.getAudioSessionId());
                     resolveAudioFormatBadge();
                     if (mPlayWhenReady) startTicker();
