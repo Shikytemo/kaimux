@@ -63,6 +63,21 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private int mSessionIndexShown;
     private long mLastStatusRefreshMs;
     private int mStatusGeneration;
+    private final android.os.Handler mHandler =
+        new android.os.Handler(android.os.Looper.getMainLooper());
+    private final List<Track> mHomeQueue = new ArrayList<>();
+    private int mHomeQueueIndex;
+    private final List<Track> mHomeHistory = new ArrayList<>();
+    private final List<Track> mHomeSuggest = new ArrayList<>();
+
+    /** Ticks the home card once a second while playback runs (progress + status). */
+    private final Runnable mMusicTicker = new Runnable() {
+        @Override
+        public void run() {
+            refreshHomeMusicTick();
+            mHandler.postDelayed(this, 1000L);
+        }
+    };
     private TextView mStatusChip;
     private TextView mGitHubChip;
     private TextView mGitHubBody;
@@ -155,8 +170,16 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             @Override public void onOpenSettings() {
                 startActivity(new Intent(KaimuxHomeActivity.this, SettingsActivity.class));
             }
+            @Override public void onLaunchAction(String action) { launchAction(action); }
+            @Override public void onLauncherChanged(List<HomeLauncher.Item> items) {
+                HomeLauncher.save(KaimuxHomeActivity.this, items);
+                mUiState.setLauncherItems(items);
+            }
+            @Override public void onMusicToggle() { toggleHomeMusic(); }
+            @Override public void onMusicPlayTrack(Track track) { playHomeTrack(track); }
         });
 
+        mUiState.setLauncherItems(HomeLauncher.load(this));
         refreshGreeting();
         loadHomePortrait();
         maybeShowOnboarding();
@@ -218,7 +241,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         // Shell manager may bind after Home resumes; refresh once more.
         getWindow().getDecorView().postDelayed(this::refreshSessions, 800);
         refreshRecentFiles();
-        refreshMusicTile();
+        refreshHomeMusic();
+        mHandler.removeCallbacks(mMusicTicker);
+        mHandler.postDelayed(mMusicTicker, 1000L);
         refreshAiTile();
         refreshGitHub();
         refreshStatus();
@@ -226,14 +251,213 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             "kaimux-token-sync").start();
     }
 
+    @Override
+    protected void onPause() {
+        mHandler.removeCallbacks(mMusicTicker);
+        super.onPause();
+    }
+
     @SuppressLint("MissingSuperCall") // intentional: custom back handling
     @Override
     public void onBackPressed() {
+        if (mUiState.getAddPickerFor() != null) {
+            mUiState.setAddPickerFor(null);
+            return;
+        }
+        if (mUiState.getMovePickerId() != null) {
+            mUiState.setMovePickerId(null);
+            return;
+        }
+        if (mUiState.getEditTileId() != null) {
+            mUiState.setEditTileId(null);
+            return;
+        }
+        if (mUiState.getOpenFolderId() != null) {
+            mUiState.setOpenFolderId(null);
+            return;
+        }
         if (mUiState.isMoreOpen()) {
             mUiState.setMoreOpen(false);
             return;
         }
+        if (mUiState.getEditLayout()) {
+            mUiState.setEditLayout(false);
+            return;
+        }
         moveTaskToBack(true);
+    }
+
+    private void launchAction(String action) {
+        if (action == null) return;
+        switch (action) {
+            case "terminal": openTerminal(); break;
+            case "ssh": startActivity(new Intent(this, SshManagerActivity.class)); break;
+            case "services": startActivity(new Intent(this, ServicesActivity.class)); break;
+            case "log": startActivity(new Intent(this, LogActivity.class)); break;
+            case "vault": startActivity(new Intent(this, VaultActivity.class)); break;
+            case "files": openFiles(); break;
+            case "sftp": startActivity(new Intent(this, SftpActivity.class)); break;
+            case "github": openGitHub(); break;
+            case "ai":
+                com.termux.app.home.BlurFocus.exitThen(this,
+                    () -> startActivity(new Intent(this, AiActivity.class)));
+                break;
+            case "music": openMusic(); break;
+            case "settings":
+                startActivity(new Intent(this, SettingsActivity.class));
+                break;
+            default: break;
+        }
+    }
+
+    /** Home play button: pause/resume live playback, otherwise start the last queue. */
+    private void toggleHomeMusic() {
+        if (MusicPlayerService.isPlayingNow()) {
+            MusicPlayerService.command(this, MusicPlayerService.ACTION_PAUSE);
+        } else if (MusicPlayerService.currentTrackNow() != null) {
+            MusicPlayerService.command(this, MusicPlayerService.ACTION_PLAY);
+        } else if (!mHomeQueue.isEmpty()) {
+            MusicPlayerService.playQueue(this, new ArrayList<>(mHomeQueue), mHomeQueueIndex);
+        } else if (!mHomeHistory.isEmpty()) {
+            MusicPlayerService.playQueue(this, new ArrayList<>(mHomeHistory), 0);
+        } else {
+            openMusic();
+            return;
+        }
+        mHandler.postDelayed(this::refreshHomeMusic, 600L);
+    }
+
+    /** Row tap in Antrean/Saran: play it in its own list, stay on Home. */
+    private void playHomeTrack(Track track) {
+        if (track == null) return;
+        int inQueue = indexOfTrack(mHomeQueue, track);
+        if (inQueue >= 0) {
+            MusicPlayerService.playQueue(this, new ArrayList<>(mHomeQueue), inQueue);
+        } else {
+            int inSuggest = indexOfTrack(mHomeSuggest, track);
+            if (inSuggest < 0) return;
+            MusicPlayerService.playQueue(this, new ArrayList<>(mHomeSuggest), inSuggest);
+        }
+        mHandler.postDelayed(this::refreshHomeMusic, 600L);
+    }
+
+    private static int indexOfTrack(List<Track> list, Track target) {
+        if (list == null || target == null) return -1;
+        String key = target.stableKey();
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).stableKey().equals(key)) return i;
+        }
+        return -1;
+    }
+
+    private static boolean containsTrack(List<Track> list, Track target) {
+        return indexOfTrack(list, target) >= 0;
+    }
+
+    /**
+     * Home music card: live service state when playing, otherwise the saved
+     * playback position, otherwise the last track in history. Antrean is the
+     * real upcoming queue; Saran is local favorites/history ranked by vibe.
+     */
+    private void refreshHomeMusic() {
+        Track playing = MusicPlayerService.currentTrackNow();
+        boolean livePlaying = MusicPlayerService.isPlayingNow();
+        MusicPlaybackState.State saved = MusicPlaybackState.hasSaved(this)
+            ? MusicPlaybackState.load(this) : null;
+        mHomeHistory.clear();
+        mHomeHistory.addAll(MusicHistory.all(this));
+
+        Track current = null;
+        List<Track> queue = new ArrayList<>();
+        int queueIndex = 0;
+        long positionMs = 0L;
+        long durationMs = 0L;
+
+        if (playing != null) {
+            current = playing;
+            positionMs = MusicPlayerService.positionNow();
+            durationMs = MusicPlayerService.durationNow();
+            if (durationMs <= 0) durationMs = playing.durationMs;
+            if (saved != null && !saved.tracks.isEmpty()) {
+                queue = new ArrayList<>(saved.tracks);
+                queueIndex = Math.max(0, Math.min(saved.index, queue.size() - 1));
+            } else {
+                queue.add(playing);
+                queueIndex = 0;
+            }
+        } else if (saved != null && !saved.tracks.isEmpty()
+            && saved.index >= 0 && saved.index < saved.tracks.size()) {
+            queue = new ArrayList<>(saved.tracks);
+            queueIndex = saved.index;
+            current = queue.get(queueIndex);
+            positionMs = saved.positionMs;
+            durationMs = current.durationMs;
+        } else if (!mHomeHistory.isEmpty()) {
+            queue = new ArrayList<>(mHomeHistory);
+            queueIndex = 0;
+            current = queue.get(0);
+            durationMs = current.durationMs;
+        }
+
+        mHomeQueue.clear();
+        mHomeQueue.addAll(queue);
+        mHomeQueueIndex = queueIndex;
+
+        List<Track> upcoming = new ArrayList<>();
+        if (queue.size() > 1) {
+            for (int i = queueIndex + 1; i < queue.size() && upcoming.size() < 5; i++) {
+                upcoming.add(queue.get(i));
+            }
+            for (int i = 0; i < queueIndex && upcoming.size() < 5; i++) {
+                upcoming.add(queue.get(i));
+            }
+        }
+        mUiState.setMusicUpcoming(upcoming);
+
+        mHomeSuggest.clear();
+        mHomeSuggest.addAll(homeSuggestions(current, queue));
+        mUiState.setMusicSuggest(new ArrayList<>(mHomeSuggest));
+
+        mUiState.setMusicTrack(current);
+        mUiState.setMusicPlaying(livePlaying);
+        mUiState.setMusicPositionMs(positionMs);
+        mUiState.setMusicDurationMs(durationMs);
+    }
+
+    /** Cheap per-second update while the service is live. */
+    private void refreshHomeMusicTick() {
+        Track playing = MusicPlayerService.currentTrackNow();
+        if (playing == null) return;
+        Track shown = mUiState.getMusicTrack();
+        if (shown == null || !shown.stableKey().equals(playing.stableKey())) {
+            refreshHomeMusic();
+            return;
+        }
+        mUiState.setMusicPlaying(MusicPlayerService.isPlayingNow());
+        mUiState.setMusicPositionMs(MusicPlayerService.positionNow());
+        int duration = MusicPlayerService.durationNow();
+        mUiState.setMusicDurationMs(duration > 0 ? duration : playing.durationMs);
+    }
+
+    private List<Track> homeSuggestions(Track seed, List<Track> queue) {
+        List<Track> candidates = new ArrayList<>();
+        for (Track track : MusicFavorites.all(this)) {
+            if (!containsTrack(candidates, track)) candidates.add(track);
+        }
+        for (Track track : mHomeHistory) {
+            if (!containsTrack(candidates, track)) candidates.add(track);
+        }
+        if (seed == null) {
+            return new ArrayList<>(candidates.subList(0, Math.min(5, candidates.size())));
+        }
+        java.util.Set<String> exclude = new java.util.HashSet<>();
+        for (Track track : queue) {
+            exclude.add(track.stableKey());
+            exclude.add(UnifiedMusicProvider.key(track));
+        }
+        java.util.Map<String, Double> affinity = UnifiedMusicProvider.artistAffinity(
+            MusicFavorites.all(this), mHomeHistory);
+        return MusicVibe.rankRadio(seed, candidates, exclude, null, affinity, 5, "");
     }
 
     /**
@@ -335,24 +559,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             () -> startActivity(new Intent(this, MusicActivity.class)));
     }
 
-    /**
-     * Music tile body: the real last-played track from play history, or the
-     * honest catalog line when nothing has been played yet. No invented data.
-     */
-    private void refreshMusicTile() {
-        if (mTileMusicBody == null) return;
-        List<Track> history = MusicHistory.all(this);
-        if (history.isEmpty()) {
-            mTileMusicBody.setText(R.string.kaimux_tile_music_empty);
-            return;
-        }
-        Track last = history.get(0);
-        String label = last.displayTitle();
-        String artist = last.displayArtist();
-        if (!artist.isEmpty()) label = label + " — " + artist;
-        mTileMusicBody.setText(getString(R.string.kaimux_tile_music_last, label));
-    }
-
+    /** Agent tile body: configured assistant or the honest setup hint. */
     private void refreshAiTile() {
         if (mTileAiBody == null) return;
         AiProfile active = AiProviderStore.active(this);

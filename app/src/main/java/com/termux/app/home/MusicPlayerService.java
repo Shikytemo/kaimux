@@ -57,6 +57,30 @@ public class MusicPlayerService extends Service {
     private static int sPendingIndex;
     private static String sPendingTheme = "";
 
+    // Live snapshot for screens that are not bound to the service (home card).
+    private static volatile boolean sPlayingNow = false;
+    private static volatile Track sCurrentTrackNow = null;
+    private static volatile int sPositionNow = 0;
+    private static volatile int sDurationNow = 0;
+
+    /** True while the service is actively playing (home card status). */
+    public static boolean isPlayingNow() {
+        return sPlayingNow;
+    }
+
+    /** Track the service is holding, or null when it is not running. */
+    public static Track currentTrackNow() {
+        return sCurrentTrackNow;
+    }
+
+    public static int positionNow() {
+        return sPositionNow;
+    }
+
+    public static int durationNow() {
+        return sDurationNow;
+    }
+
     // Streamed tracks are kept on disk after the first play, so replaying a song
     // never downloads it again (and works after the Monochrome session expires).
     private final java.util.concurrent.ExecutorService mCacheExecutor =
@@ -390,6 +414,10 @@ public class MusicPlayerService extends Service {
     @Override
     public void onDestroy() {
         savePlaybackState();
+        sPlayingNow = false;
+        sCurrentTrackNow = null;
+        sPositionNow = 0;
+        sDurationNow = 0;
         mHandler.removeCallbacks(mSleepRunnable);
         mSleepDeadlineMs = 0L;
         stopTicker();
@@ -1027,6 +1055,10 @@ public class MusicPlayerService extends Service {
     private void updateSession() {
         if (mSession == null) return;
         Track track = getCurrentTrack();
+        sPlayingNow = isPlaying();
+        sCurrentTrackNow = track;
+        sPositionNow = getPosition();
+        sDurationNow = getDuration();
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
             | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT
             | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO

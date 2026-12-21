@@ -212,9 +212,11 @@ fun Modifier.glassSurface(
     .drawWithContent {
         drawContent()
         val inset = 1.dp.toPx()
+        // Keep the rim concentric with the clip shape (radius minus the inset)
+        // so the white line stays even on pills, circles, and 16/24dp cards.
         val r = when (shape) {
-            CircleShape -> size.minDimension / 2f
-            else -> cornerRadius.toPx()
+            CircleShape -> (size.minDimension / 2f - inset).coerceAtLeast(0f)
+            else -> (cornerRadius - 1.dp).toPx().coerceAtLeast(0f)
         }
         drawRoundRect(
             brush = Brush.verticalGradient(
