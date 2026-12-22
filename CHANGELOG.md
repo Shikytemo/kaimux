@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Kaimux Glass is now the only theme: the Default option and Glass toggle are removed from
+  Settings; legacy theme preferences are ignored.
+- Wallpaper now applies to every Kaimux page (Home, Music, Player, Files, GitHub, Agent,
+  Settings, editor, and the other tools) behind a dark scrim; the terminal stays black.
+- Settings > Wallpaper picks an image directly from the gallery, shows the chosen file,
+  and resets on long-press instead of showing a static label.
+- Repository docs reorganized: README rewritten as the entry point, docs index added,
+  design system and historical handoff moved under `docs/`.
+
 ## Beta — 2026-12-17
 
 Indonesian-first interface across Home, Music, Files, GitHub, editor, Settings,

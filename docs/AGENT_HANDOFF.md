@@ -1,5 +1,10 @@
 # Kaimux (`beta`) — Agent Continuation & Completion Handoff
 
+> **Status dokumentasi:** snapshot historis per commit `60d1560`. Peta fitur dan
+> infrastruktur build di bawah masih berguna, tetapi nomor commit, daftar bug, dan
+> aturan "langsung push" sudah tidak berlaku. Alur kerja saat ini: kerjakan lokal,
+> tunjukkan perubahan, tunggu konfirmasi owner sebelum commit/push ke `beta`.
+>
 > Dokumen ini berisi audit menyeluruh kondisi repo `Shikytemo/kaimux` branch `beta` per commit `60d1560`, seluruh bug yang ditemukan, daftar fitur & UI yang perlu diselesaikan, konfigurasi Stitch MCP + InstaBox Android VM, serta instruksi build/test/push langkah demi langkah untuk agent berikutnya.
 
 ---
@@ -7,26 +12,26 @@
 ## 1. Status Saat Ini & Ringkasan Fitur
 
 - **Repository / Branch:** `https://github.com/Shikytemo/kaimux` — branch aktif `beta` (commit terakhir: `60d1560`).
-- **Package / Application ID:** `com.kaimux` (didefinisikan di [app/build.gradle](app/build.gradle#L62)). **Jangan salah target `com.termux` saat `adb shell am start`!**
-- **Signing Keystore Debug:** Repo menyertakan keystore seragam [app/testkey_untrusted.jks](app/build.gradle#L112-L119) sehingga build dari **InstaBox VM** maupun **GitHub Actions** memiliki signature yang sama (aman untuk OTA update timpa APK).
+- **Package / Application ID:** `com.kaimux` (didefinisikan di [app/build.gradle](../app/build.gradle#L62)). **Jangan salah target `com.termux` saat `adb shell am start`!**
+- **Signing Keystore Debug:** Repo menyertakan keystore seragam [app/testkey_untrusted.jks](../app/build.gradle#L112-L119) sehingga build dari **InstaBox VM** maupun **GitHub Actions** memiliki signature yang sama (aman untuk OTA update timpa APK).
 - **Local Termux Rule:** **JANGAN PERNAH jalankan `./gradlew` build secara lokal di Termux HP.** Selalu commit & push ke `origin/beta`, lalu build & test di **InstaBox Android VM (`ki`)** atau **GitHub Actions**.
 
 ### Modul yang Sudah Diimplementasikan
 1. **AI Agentic (`Agent`) — Multi-Provider & Full Tool Loop**
-   - File utama: [AiActivity.kt](app/src/main/java/com/termux/app/home/AiActivity.kt), [AgnesAgent.java](app/src/main/java/com/termux/app/home/AgnesAgent.java), [AgentTools.java](app/src/main/java/com/termux/app/home/AgentTools.java), [AiProfile.java](app/src/main/java/com/termux/app/home/AiProfile.java), [AiProviderStore.java](app/src/main/java/com/termux/app/home/AiProviderStore.java), [AiStreamClient.java](app/src/main/java/com/termux/app/home/AiStreamClient.java), [AgentMemory.java](app/src/main/java/com/termux/app/home/AgentMemory.java).
+   - File utama: [AiActivity.kt](../app/src/main/java/com/termux/app/home/AiActivity.kt), [AgnesAgent.java](../app/src/main/java/com/termux/app/home/AgnesAgent.java), [AgentTools.java](../app/src/main/java/com/termux/app/home/AgentTools.java), [AiProfile.java](../app/src/main/java/com/termux/app/home/AiProfile.java), [AiProviderStore.java](../app/src/main/java/com/termux/app/home/AiProviderStore.java), [AiStreamClient.java](../app/src/main/java/com/termux/app/home/AiStreamClient.java), [AgentMemory.java](../app/src/main/java/com/termux/app/home/AgentMemory.java).
    - Mendukung multi-provider custom, streaming, mode `Agent / Plan / Chat / Command`, approval gates, undo checkpoint (`undo_last_edit`), subagent paralel (`spawn_subagent`, `spawn_subagents`), terminal session control (`list_sessions`, `open_session`, `read_terminal`, `send_command`), file/git/web/background tools, serta context pills (`@terminal`, `/...`).
 2. **Music Suite (Mochy-Music Parity)**
-   - File utama: [MusicActivity.kt](app/src/main/java/com/termux/app/home/MusicActivity.kt), [MusicPlayerActivity.kt](app/src/main/java/com/termux/app/home/MusicPlayerActivity.kt), [MusicPlayerService.java](app/src/main/java/com/termux/app/home/MusicPlayerService.java), [MusicAudioFx.java](app/src/main/java/com/termux/app/home/MusicAudioFx.java), [MusicPlaylists.java](app/src/main/java/com/termux/app/home/MusicPlaylists.java), [MusicStats.java](app/src/main/java/com/termux/app/home/MusicStats.java), [MusicFavorites.java](app/src/main/java/com/termux/app/home/MusicFavorites.java), [MusicHistory.java](app/src/main/java/com/termux/app/home/MusicHistory.java), [MusicDownloads.java](app/src/main/java/com/termux/app/home/MusicDownloads.java), [UnifiedMusicProvider.java](app/src/main/java/com/termux/app/home/UnifiedMusicProvider.java), [LyricsLoader.java](app/src/main/java/com/termux/app/home/LyricsLoader.java), [LyricsParser.java](app/src/main/java/com/termux/app/home/LyricsParser.java).
+   - File utama: [MusicActivity.kt](../app/src/main/java/com/termux/app/home/MusicActivity.kt), [MusicPlayerActivity.kt](../app/src/main/java/com/termux/app/home/MusicPlayerActivity.kt), [MusicPlayerService.java](../app/src/main/java/com/termux/app/home/MusicPlayerService.java), [MusicAudioFx.java](../app/src/main/java/com/termux/app/home/MusicAudioFx.java), [MusicPlaylists.java](../app/src/main/java/com/termux/app/home/MusicPlaylists.java), [MusicStats.java](../app/src/main/java/com/termux/app/home/MusicStats.java), [MusicFavorites.java](../app/src/main/java/com/termux/app/home/MusicFavorites.java), [MusicHistory.java](../app/src/main/java/com/termux/app/home/MusicHistory.java), [MusicDownloads.java](../app/src/main/java/com/termux/app/home/MusicDownloads.java), [UnifiedMusicProvider.java](../app/src/main/java/com/termux/app/home/UnifiedMusicProvider.java), [LyricsLoader.java](../app/src/main/java/com/termux/app/home/LyricsLoader.java), [LyricsParser.java](../app/src/main/java/com/termux/app/home/LyricsParser.java).
    - Fitur: Queue management, sinkronisasi lirik + Lyric Card dialog, Loved/Playlists/History/Downloads/Rewrap stats, playback speed + sleep timer, AudioLab DSP (10-band EQ + Bass Boost + Spatial Stage + Loudness + Crossfade), multi-source streaming + offline cache.
 3. **GitHub OAuth & Repo Suite**
-   - File utama: [GitHubAuth.java](app/src/main/java/com/termux/app/home/GitHubAuth.java), [GitHubClient.java](app/src/main/java/com/termux/app/home/GitHubClient.java), [GitHubConnectActivity.java](app/src/main/java/com/termux/app/home/GitHubConnectActivity.java), [GitHubActivity.java](app/src/main/java/com/termux/app/home/GitHubActivity.java), [GitHubRepoActivity.kt](app/src/main/java/com/termux/app/home/GitHubRepoActivity.kt).
+   - File utama: [GitHubAuth.java](../app/src/main/java/com/termux/app/home/GitHubAuth.java), [GitHubClient.java](../app/src/main/java/com/termux/app/home/GitHubClient.java), [GitHubConnectActivity.java](../app/src/main/java/com/termux/app/home/GitHubConnectActivity.java), [GitHubActivity.java](../app/src/main/java/com/termux/app/home/GitHubActivity.java), [GitHubRepoActivity.kt](../app/src/main/java/com/termux/app/home/GitHubRepoActivity.kt).
    - OAuth App Client ID: `Ov23liXXGHkF4Et7Y4pN` (Device Flow). Mendukung repo browser, branch switcher, code/README viewer, Issues, Pull Requests, dan Actions runs.
 4. **In-App Realtime OTA Updater & CI Auto-Release**
-   - File utama: [UpdateChecker.java](app/src/main/java/com/termux/app/home/UpdateChecker.java), [KaimuxHomeActivity.java](app/src/main/java/com/termux/app/home/KaimuxHomeActivity.java), [kaimux_ota_release.yml](.github/workflows/kaimux_ota_release.yml), [app/build.gradle](app/build.gradle#L72-L84).
+   - File utama: [UpdateChecker.java](../app/src/main/java/com/termux/app/home/UpdateChecker.java), [KaimuxHomeActivity.java](../app/src/main/java/com/termux/app/home/KaimuxHomeActivity.java), [kaimux_ota_release.yml](../.github/workflows/kaimux_ota_release.yml), [app/build.gradle](../app/build.gradle#L72-L84).
    - GitHub Actions workflow `Kaimux OTA Release` sudah terverifikasi **sukses** (`run 50172484320`), menghasilkan release `v0.118.0+60d1560` dengan 4 APK multi-ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `universal`).
    - APK mendownload update langsung dari dalam aplikasi dengan progress bar & install langsung lewat `FileProvider` (`${TERMUX_PACKAGE_NAME}.fileprovider`) + izin `REQUEST_INSTALL_PACKAGES` (tanpa membuka browser).
 5. **Desain 2026 Google Stitch (`Dark Emerald Obsidian`) & Bundled Fonts**
-   - Tokens terpusat di [KaimuxDesign2026.kt](app/src/main/java/com/termux/app/home/KaimuxDesign2026.kt).
+   - Tokens terpusat di [KaimuxDesign2026.kt](../app/src/main/java/com/termux/app/home/KaimuxDesign2026.kt).
    - Fonts di `app/src/main/res/font/`: `jakarta_regular.ttf`, `jakarta_medium.ttf`, `jakarta_semibold.ttf`, `jakarta_bold.ttf`, `jetbrains_mono_regular.ttf`, `jetbrains_mono_semibold.ttf`, `kaimux_sans.xml`, `kaimux_mono.xml`.
    - Sudah diterapkan & diverifikasi screenshot emulator pada **Home Dashboard** (`KaimuxHomeActivity`) dan **Agent Studio** (`AiActivity`).
 
@@ -41,7 +46,7 @@ Saat dicek ke `https://api.github.com/repos/Shikytemo/kaimux/releases?per_page=1
 - Index `0`: `v0.118.0-kaimux.1` (`created_at: 2026-12-17T10:30:13Z`, `published_at: 2026-12-17T10:33:37Z`, `prerelease: false`)
 - Index `1`: `v0.118.0+60d1560` (`created_at: 2026-12-17T10:30:13Z`, `published_at: 2026-12-17T22:28:23Z`, `prerelease: true`)
 
-Di [UpdateChecker.java](app/src/main/java/com/termux/app/home/UpdateChecker.java#L101-L108), loop saat ini langsung `break` pada item non-draft pertama (`arr[0]`), sehingga **selalu memilih release lama `v0.118.0-kaimux.1`** dan melewatkan release baru `v0.118.0+60d1560` di index `1`!
+Di [UpdateChecker.java](../app/src/main/java/com/termux/app/home/UpdateChecker.java#L101-L108), loop saat ini langsung `break` pada item non-draft pertama (`arr[0]`), sehingga **selalu memilih release lama `v0.118.0-kaimux.1`** dan melewatkan release baru `v0.118.0+60d1560` di index `1`!
 
 **Cara memperbaiki di `UpdateChecker.java`:**
 1. Ubah `GitHubClient.getReleases(...)` menjadi `per_page=15` atau pilih release non-draft yang memiliki `published_at` paling besar (ISO-8601 UTC string aman dibandingkan dengan `String.compareTo`), sekaligus pastikan release tersebut memiliki minimal 1 asset `.apk`.
@@ -58,7 +63,7 @@ Di [UpdateChecker.java](app/src/main/java/com/termux/app/home/UpdateChecker.java
 ### PRIORITAS 2 — Selesaikan Redesign Stitch 2026 di Music Player & Screen Lainnya
 
 Referensi desain Google Stitch 2026 (file HTML & PNG hasil generate Stitch MCP tersimpan di scratch dir atau bisa di-generate ulang via Stitch MCP):
-- Palet resmi Stitch (`Kaimux2026` di [KaimuxDesign2026.kt](app/src/main/java/com/termux/app/home/KaimuxDesign2026.kt)):
+- Palet resmi Stitch (`Kaimux2026` di [KaimuxDesign2026.kt](../app/src/main/java/com/termux/app/home/KaimuxDesign2026.kt)):
   - `SurfaceLowest`: `#0C0F0D`
   - `SurfaceLow`: `#191C1A`
   - `Bg`: `#111412`
@@ -76,20 +81,20 @@ Referensi desain Google Stitch 2026 (file HTML & PNG hasil generate Stitch MCP t
   - `Danger`: `#FFB4AB` / `DangerBg`: `#93000A`
 
 #### File UI yang Masih Setengah Monokrom / Belum Sepenuhnya Stitch 2026:
-1. **[MusicPlayerActivity.kt](app/src/main/java/com/termux/app/home/MusicPlayerActivity.kt):**
+1. **[MusicPlayerActivity.kt](../app/src/main/java/com/termux/app/home/MusicPlayerActivity.kt):**
    - Baris `605-614`: Seekbar `SliderDefaults.colors` masih memakai `thumbColor = Color.White`, `inactiveTrackColor = Color.White.copy(alpha = 0.4f)`, ubah ke `Kaimux2026.Accent` (`#B1F2CA`) + `Kaimux2026.Hairline` & `Kaimux2026.Mono` untuk durasi.
    - Baris `624-634`: Timestamp durasi pakai `Kaimux2026.Mono` dan `Kaimux2026.TextDim`.
    - Baris `690-763`: Pill `Speed`, `Sleep`, dan `AudioLab` masih memakai `Color.White` & `Color(0xFF2A2A2E)` & `Color(0xFF070708)`. Ubah ke pill Stitch (`active`: `Kaimux2026.AccentDeep` bg + `Kaimux2026.Accent` border & text; `inactive`: `Kaimux2026.SurfaceLowest` + `Kaimux2026.Hairline` + `Kaimux2026.TextDim`).
    - Baris `861-982` (`AudioLab DSP` BottomSheet): Background `ModalBottomSheet` masih `Color(0xFF111113)`, tombol `AKTIF/MATI`, chip preset EQ, dan chip Crossfade masih `Color.White` / `Color(0xFF1E1E22)` / `Color(0xFF27272A)`. Ganti ke `Kaimux2026.Surface` / `Kaimux2026.Accent` / `Kaimux2026.AccentDeep` / `Kaimux2026.Mono`.
    - Baris `992-1015` (`LyricCardDialog`): Ganti `Color(0xFF111113)` & `Color.White` ke `Kaimux2026`.
    - Baris `1170-1250` (`TransportRow`): Play/Pause button & active Shuffle/Repeat pills masih `Color.White` & `Color(0xFF2A2A2E)` — ubah ke Mint Glow (`Kaimux2026.Accent` pill button + icon `onPrimary` `#003923`, atau `AccentDeep` toggle pill) sesuai desain `stitch_music.png`!
-2. **[MusicActivity.kt](app/src/main/java/com/termux/app/home/MusicActivity.kt):**
+2. **[MusicActivity.kt](../app/src/main/java/com/termux/app/home/MusicActivity.kt):**
    - Baru `MusicScreen()`, `glassBrush()`, `glassBorder`, dan `LibraryChip()` yang memakai `Kaimux2026`.
    - Periksa baris `1295-2390`: Search bar, mini player bar, track rows, playlist cards (`Color(0xFF141615)`, `Color(0xFF1A1A1D)`, `Color(0xFF161618)`, `Color(0xFF3A3A40)`), Rewrap Stats cards (`Total Putar`, `Waktu Dengar`), dan dialog playlist — selaraskan semuanya ke `Kaimux2026.SurfaceLowest`, `Kaimux2026.Surface`, `Kaimux2026.Accent`, `Kaimux2026.AccentDeep`, `Kaimux2026.Sans`, dan `Kaimux2026.Mono`.
    - Pertimbangkan menambahkan **Featured Now Playing Glass Hero Card** atau **Segmented Pill Bar** (Library | Playlists | EQ & FX | Stats) di bagian atas seperti pada preview Stitch `stitch_music.png`.
-3. **[GitHubActivity.java](app/src/main/java/com/termux/app/home/GitHubActivity.java), [GitHubConnectActivity.java](app/src/main/java/com/termux/app/home/GitHubConnectActivity.java), [FileBrowserActivity.java](app/src/main/java/com/termux/app/home/FileBrowserActivity.java), [TextEditorActivity.java](app/src/main/java/com/termux/app/home/TextEditorActivity.java):**
-   - [GitHubRepoActivity.kt](app/src/main/java/com/termux/app/home/GitHubRepoActivity.kt) sudah memakai `Kaimux2026`. Cek layout XML (`activity_kaimux_github.xml`, `activity_kaimux_github_connect.xml`, `activity_kaimux_file_browser.xml`, `activity_kaimux_text_editor.xml`) dan pastikan semuanya memakai `@drawable/bg_kaimux_ambient`, card glass `#1D201E`, hairline `#404942`, dan font `kaimux_sans`/`kaimux_mono` agar konsisten 100% dengan Home/AI/Music.
-4. **[activity_kaimux_home.xml](app/src/main/res/layout/activity_kaimux_home.xml):**
+3. **[GitHubActivity.java](../app/src/main/java/com/termux/app/home/GitHubActivity.java), [GitHubConnectActivity.java](../app/src/main/java/com/termux/app/home/GitHubConnectActivity.java), [FileBrowserActivity.java](../app/src/main/java/com/termux/app/home/FileBrowserActivity.java), [TextEditorActivity.java](../app/src/main/java/com/termux/app/home/TextEditorActivity.java):**
+   - [GitHubRepoActivity.kt](../app/src/main/java/com/termux/app/home/GitHubRepoActivity.kt) sudah memakai `Kaimux2026`. Cek layout XML (`activity_kaimux_github.xml`, `activity_kaimux_github_connect.xml`, `activity_kaimux_file_browser.xml`, `activity_kaimux_text_editor.xml`) dan pastikan semuanya memakai `@drawable/bg_kaimux_ambient`, card glass `#1D201E`, hairline `#404942`, dan font `kaimux_sans`/`kaimux_mono` agar konsisten 100% dengan Home/AI/Music.
+4. **[activity_kaimux_home.xml](../app/src/main/res/layout/activity_kaimux_home.xml):**
    - Saat ini Home sudah bagus (`ss_home.png`), tapi cek tombol/chips di Home (`pkg update`, `git status`, `ls -la`, `df -h`) apakah memakai `@font/kaimux_mono` dan apakah kartu GitHub / Files / Music / Agent bisa dibuat lebih mirip bento layout Stitch (`stitch_home.png`) jika user menginginkan penyempurnaan visual lebih jauh.
 
 ---
@@ -143,7 +148,7 @@ Pada sesi sebelumnya, baru **2 screen** yang sudah difoto & diverifikasi langsun
   - Path download lokal yang diharapkan user: `/data/data/com.termux/files/home/kaimux-beta-arm64-v8a.apk`
 
 ### GitHub Actions OTA Pipeline
-- Workflow: [.github/workflows/kaimux_ota_release.yml](.github/workflows/kaimux_ota_release.yml)
+- Workflow: [.github/workflows/kaimux_ota_release.yml](../.github/workflows/kaimux_ota_release.yml)
 - Trigger: setiap `push` ke branch `beta` atau `master` + `workflow_dispatch`.
 - Build command di CI: `./gradlew assembleDebug -PappVersionName="$OTA_VER"` (format `0.118.0+<7char_sha>` sesuai `validateVersionName` semver di `app/build.gradle`).
 - Release publish: otomatis membuat/update GitHub Release `v0.118.0+<7char_sha>` (prerelease untuk branch `beta`) berisi 4 APK multi-ABI.
