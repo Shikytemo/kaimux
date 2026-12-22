@@ -159,6 +159,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 if (mPendingUpdate != null) UpdateFlow.showUpdateDialog(KaimuxHomeActivity.this, mPendingUpdate);
                 else checkUpdates(false);
             }
+            @Override public void onOpenOverlay() {
+                startActivity(new Intent(KaimuxHomeActivity.this, OverlaySettingsActivity.class));
+            }
             @Override public void onOpenSettings() {
                 startActivity(new Intent(KaimuxHomeActivity.this, SettingsActivity.class));
             }

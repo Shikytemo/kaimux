@@ -157,6 +157,7 @@ interface HomeUiCallbacks {
     fun onOpenSsh()
     fun onOpenVault()
     fun onOpenLog()
+    fun onOpenOverlay()
     fun onOpenSettings()
     fun onLaunchAction(action: String)
     fun onLauncherChanged(items: List<HomeLauncher.Item>)
@@ -1701,6 +1702,7 @@ private fun MoreNavSheet(
         Triple(R.drawable.ic_kaimux_dns, "SSH") { callbacks.onOpenSsh() },
         Triple(R.drawable.ic_kaimux_extension, "Paket") { callbacks.onRunPkgUpdate() },
         Triple(R.drawable.ic_kaimux_article, "Log") { callbacks.onOpenLog() },
+        Triple(R.drawable.ic_kaimux_overlay, "Overlay") { callbacks.onOpenOverlay() },
         Triple(R.drawable.ic_kaimux_tune, "Setelan") { callbacks.onOpenSettings() }
     )
 

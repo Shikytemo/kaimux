@@ -215,6 +215,9 @@ public class SettingsActivity extends AppCompatActivity {
         findViewById(R.id.set_model).setOnClickListener(openAi);
         findViewById(R.id.set_apikey).setOnClickListener(openAi);
         updateAgentRows();
+        findViewById(R.id.set_overlay).setOnClickListener(v ->
+            startActivity(new android.content.Intent(this,
+                com.termux.app.home.OverlaySettingsActivity.class)));
         findViewById(R.id.set_agent_settings).setOnClickListener(v ->
             startActivity(new android.content.Intent(this,
                 com.termux.app.home.AgentSettingsActivity.class)));
