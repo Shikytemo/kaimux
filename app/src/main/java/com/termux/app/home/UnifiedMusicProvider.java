@@ -111,7 +111,7 @@ public class UnifiedMusicProvider extends MusicProvider {
         String tasteReason = agentSeeds
             ? context.getString(R.string.kaimux_music_reason_agent)
             : context.getString(R.string.kaimux_music_reason_taste,
-                titleCase(String.join(", ", AgnesAi.tastes(context))));
+                titleCase(android.text.TextUtils.join(", ", AgnesAi.tastes(context))));
         List<String> allSeeds = new ArrayList<>();
         List<String> seedReasons = new ArrayList<>();
         for (String seed : tasteSeeds) {

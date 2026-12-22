@@ -90,9 +90,11 @@ class ArtistProfileActivity : AppCompatActivity() {
     private var mQueuedKeys by mutableStateOf<Set<String>>(emptySet())
     private var mMoreOpen by mutableStateOf(false)
     private var mService: MusicPlayerService? = null
+    @Volatile private var mDestroyed = false
 
     private val mConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            if (mDestroyed || isFinishing || isDestroyed) return
             mService = (binder as? MusicPlayerService.LocalBinder)?.service
             refreshQueue()
         }
@@ -127,6 +129,9 @@ class ArtistProfileActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mDestroyed = true
+        mMain.removeCallbacksAndMessages(null)
+        mExecutor.shutdownNow()
         runCatching { unbindService(mConnection) }
         super.onDestroy()
     }
@@ -150,11 +155,13 @@ class ArtistProfileActivity : AppCompatActivity() {
     }
 
     private fun load() {
+        if (mDestroyed || isFinishing || isDestroyed || mExecutor.isShutdown) return
         mLoading = true
         mError = null
         val artist = mArtist
-        mExecutor.execute {
-            try {
+        try {
+            mExecutor.execute {
+                try {
                 val provider = UnifiedMusicProvider()
                 val results = provider.mergedSearch(applicationContext, artist)
                 val needle = MusicVibe.normalize(artist)
@@ -186,6 +193,7 @@ class ArtistProfileActivity : AppCompatActivity() {
                     if (similarArtists.size >= 6) break
                 }
                 mMain.post {
+                    if (mDestroyed || isFinishing || isDestroyed) return@post
                     if (artist != mArtist) return@post
                     mPopular = popular
                     mSimilarSongs = similarSongs
@@ -195,13 +203,17 @@ class ArtistProfileActivity : AppCompatActivity() {
                         mError = "Tidak ada lagu $artist di katalog."
                     }
                 }
-            } catch (e: Exception) {
-                mMain.post {
-                    if (artist != mArtist) return@post
-                    mLoading = false
-                    mError = "Katalog tidak bisa dimuat. Coba lagi."
+                } catch (e: Exception) {
+                    mMain.post {
+                        if (mDestroyed || isFinishing || isDestroyed) return@post
+                        if (artist != mArtist) return@post
+                        mLoading = false
+                        mError = "Katalog tidak bisa dimuat. Coba lagi."
+                    }
                 }
             }
+        } catch (_: Exception) {
+            mLoading = false
         }
     }
 
@@ -560,7 +572,9 @@ class ArtistProfileActivity : AppCompatActivity() {
         LaunchedEffect(track.stableKey()) {
             if (bitmap == null) {
                 ArtworkLoader.load(this@ArtistProfileActivity, track) { loaded ->
-                    if (loaded != null) bitmap = loaded
+                    if (loaded != null && !mDestroyed && !isFinishing && !isDestroyed) {
+                        bitmap = loaded
+                    }
                 }
             }
         }

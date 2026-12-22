@@ -2,6 +2,8 @@ package com.termux.app.home
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
@@ -45,6 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.termux.R
 import com.termux.app.TermuxActivity
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -58,6 +64,10 @@ class OpenCodeSettingsActivity : AppCompatActivity() {
     private var mProgress by mutableStateOf<OpenCodeManager.Progress?>(null)
     private var mActiveCancel: AtomicBoolean? = null
     private var mVerifyDialog by mutableStateOf<Pair<String, String>?>(null)
+    private val mMain = Handler(Looper.getMainLooper())
+    private val mExecutor: ExecutorService = Executors.newCachedThreadPool()
+    private val mTasks = CopyOnWriteArrayList<Future<*>>()
+    @Volatile private var mDestroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,47 +82,78 @@ class OpenCodeSettingsActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mDestroyed = true
         mActiveCancel?.set(true)
+        mActiveCancel = null
+        mTasks.forEach { runCatching { it.cancel(true) } }
+        mTasks.clear()
+        mExecutor.shutdownNow()
+        mMain.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
+    private fun submitIo(work: () -> Unit) {
+        if (mDestroyed) return
+        try {
+            mTasks.add(mExecutor.submit { work() })
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun postUi(block: () -> Unit) {
+        if (mDestroyed || isFinishing || isDestroyed) return
+        mMain.post {
+            if (mDestroyed || isFinishing || isDestroyed) return@post
+            block()
+        }
+    }
+
     private fun refreshStatus() {
-        mStatus = OpenCodeManager.getStatus(this)
+        val ctx = applicationContext
+        submitIo {
+            val status = runCatching { OpenCodeManager.getStatus(ctx) }.getOrNull()
+            if (status != null) postUi { mStatus = status }
+        }
     }
 
     private fun startDownload() {
-        if (mBusy) return
+        if (mBusy || mDestroyed) return
         val cancel = AtomicBoolean(false)
         mActiveCancel = cancel
         mBusy = true
         mProgress = OpenCodeManager.Progress("check", 0, -1, -1, "Menyiapkan unduhan...")
-        Thread {
+        val ctx = applicationContext
+        submitIo {
             try {
                 OpenCodeManager.downloadAndInstall(
-                    this,
-                    OpenCodeManager.getChannel(this),
+                    ctx,
+                    OpenCodeManager.getChannel(ctx),
                     cancel
                 ) { p ->
-                    runOnUiThread { mProgress = p }
+                    postUi {
+                        if (mActiveCancel === cancel) mProgress = p
+                    }
                 }
-                runOnUiThread {
+                postUi {
+                    if (mActiveCancel === cancel) mActiveCancel = null
                     mBusy = false
-                    mActiveCancel = null
                     refreshStatus()
-                    Toast.makeText(this, "OpenCode selesai diunduh.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@OpenCodeSettingsActivity,
+                        "OpenCode selesai diunduh.", Toast.LENGTH_SHORT).show()
                 }
             } catch (ie: InterruptedException) {
-                runOnUiThread {
+                postUi {
+                    if (mActiveCancel === cancel) mActiveCancel = null
                     mBusy = false
-                    mActiveCancel = null
                     mProgress = null
                     refreshStatus()
-                    Toast.makeText(this, "Unduhan dibatalkan.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@OpenCodeSettingsActivity,
+                        "Unduhan dibatalkan.", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
-                runOnUiThread {
+                postUi {
+                    if (mActiveCancel === cancel) mActiveCancel = null
                     mBusy = false
-                    mActiveCancel = null
                     mProgress = OpenCodeManager.Progress(
                         "error", 0, -1, -1,
                         e.message ?: "Gagal mengunduh OpenCode."
@@ -120,68 +161,92 @@ class OpenCodeSettingsActivity : AppCompatActivity() {
                     refreshStatus()
                 }
             }
-        }.start()
+        }
     }
 
     private fun checkLatest() {
-        if (mBusy) return
+        if (mBusy || mDestroyed) return
         mBusy = true
         mProgress = OpenCodeManager.Progress("check", 0, -1, -1, "Mengecek rilis terbaru OpenCode...")
-        Thread {
+        val ctx = applicationContext
+        submitIo {
             try {
-                val info = OpenCodeManager.fetchLatestRelease(this, OpenCodeManager.getChannel(this))
-                runOnUiThread {
+                val info = OpenCodeManager.fetchLatestRelease(ctx, OpenCodeManager.getChannel(ctx))
+                postUi {
                     mBusy = false
                     mProgress = null
                     refreshStatus()
                     Toast.makeText(
-                        this,
+                        this@OpenCodeSettingsActivity,
                         "Versi terbaru: v${info.version} (${info.arch})",
                         Toast.LENGTH_SHORT
                     ).show()
                 }
             } catch (e: Exception) {
-                runOnUiThread {
+                postUi {
                     mBusy = false
                     mProgress = null
                     Toast.makeText(
-                        this,
+                        this@OpenCodeSettingsActivity,
                         "Gagal cek versi: ${e.message}",
                         Toast.LENGTH_LONG
                     ).show()
                 }
             }
-        }.start()
+        }
     }
 
     private fun runVerify() {
-        if (mBusy) return
+        if (mBusy || mDestroyed) return
         mBusy = true
         mProgress = OpenCodeManager.Progress("verify", 0, -1, -1, "Menjalankan opencode --version...")
-        Thread {
-            val result = OpenCodeManager.verifyBinary(this)
-            runOnUiThread {
-                mBusy = false
-                mProgress = null
-                refreshStatus()
-                val title = if (result.ok) {
-                    "OpenCode v${result.version} berjalan"
-                } else {
-                    "Uji jalankan gagal (exit ${result.exitCode})"
+        val ctx = applicationContext
+        submitIo {
+            try {
+                val result = OpenCodeManager.verifyBinary(ctx)
+                postUi {
+                    mBusy = false
+                    mProgress = null
+                    refreshStatus()
+                    val title = if (result.ok) {
+                        "OpenCode v${result.version} berjalan"
+                    } else {
+                        "Uji jalankan gagal (exit ${result.exitCode})"
+                    }
+                    val body = result.output.ifBlank { "(tidak ada output)" }
+                    mVerifyDialog = title to body
                 }
-                val body = result.output.ifBlank { "(tidak ada output)" }
-                mVerifyDialog = title to body
+            } catch (e: Exception) {
+                postUi {
+                    mBusy = false
+                    mProgress = null
+                    Toast.makeText(this@OpenCodeSettingsActivity,
+                        "Uji jalankan gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                }
             }
-        }.start()
+        }
     }
 
     private fun repairLauncher() {
-        try {
-            OpenCodeManager.ensureLauncherAndLink(OpenCodeManager.detectArch())
-            refreshStatus()
-            Toast.makeText(this, "Launcher & symlink diperbarui.", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
+        if (mBusy || mDestroyed) return
+        mBusy = true
+        val ctx = applicationContext
+        submitIo {
+            try {
+                OpenCodeManager.ensureLauncherAndLink(OpenCodeManager.detectArch())
+                postUi {
+                    mBusy = false
+                    refreshStatus()
+                    Toast.makeText(this@OpenCodeSettingsActivity,
+                        "Launcher & symlink diperbarui.", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                postUi {
+                    mBusy = false
+                    Toast.makeText(this@OpenCodeSettingsActivity,
+                        "Gagal: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
@@ -193,9 +258,25 @@ class OpenCodeSettingsActivity : AppCompatActivity() {
 
     @Composable
     private fun Screen() {
-        val st = mStatus ?: OpenCodeManager.getStatus(this)
+        val st = mStatus
         var channelDialog by remember { mutableStateOf(false) }
         var deleteDialog by remember { mutableStateOf(false) }
+
+        if (st == null) {
+            MaterialTheme(colorScheme = Kaimux2026.ColorScheme, typography = Kaimux2026.Typography) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF0E0E0E))) {
+                    Kaimux2026.AmbientBackdrop()
+                    Text(
+                        "Memuat status OpenCode...",
+                        color = Kaimux2026.TextDim,
+                        fontSize = 13.sp,
+                        fontFamily = Kaimux2026.Mono,
+                        modifier = Modifier.padding(20.dp)
+                    )
+                }
+            }
+            return
+        }
 
         val badgeText: String
         val badgeColor: Color
@@ -567,8 +648,11 @@ class OpenCodeSettingsActivity : AppCompatActivity() {
                                             RoundedCornerShape(10.dp)
                                         )
                                         .clickable {
-                                            OpenCodeManager.setChannel(this@OpenCodeSettingsActivity, ch)
-                                            refreshStatus()
+                                            val ctx = applicationContext
+                                            submitIo {
+                                                runCatching { OpenCodeManager.setChannel(ctx, ch) }
+                                                postUi { refreshStatus() }
+                                            }
                                             channelDialog = false
                                         }
                                         .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -618,15 +702,23 @@ class OpenCodeSettingsActivity : AppCompatActivity() {
                     },
                     confirmButton = {
                         TextButton(onClick = {
-                            OpenCodeManager.deleteBinary(this@OpenCodeSettingsActivity)
                             deleteDialog = false
                             mProgress = null
-                            refreshStatus()
-                            Toast.makeText(
-                                this@OpenCodeSettingsActivity,
-                                "Binary OpenCode dihapus.",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            val ctx = applicationContext
+                            submitIo {
+                                val deleted = runCatching {
+                                    OpenCodeManager.deleteBinary(ctx)
+                                }.getOrDefault(false)
+                                postUi {
+                                    refreshStatus()
+                                    Toast.makeText(
+                                        this@OpenCodeSettingsActivity,
+                                        if (deleted) "Binary OpenCode dihapus."
+                                        else "Gagal menghapus binary OpenCode.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
                         }) {
                             Text("Hapus", color = Kaimux2026.Danger)
                         }

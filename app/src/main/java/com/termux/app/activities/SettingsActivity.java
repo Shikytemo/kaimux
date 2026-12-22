@@ -26,6 +26,11 @@ import com.termux.shared.theme.NightMode;
 
 public class SettingsActivity extends AppCompatActivity {
 
+    private static final String OVERLAY_PREFS = "kaimux_overlay";
+    private static final String KEY_OVERLAY_PENDING_ENABLE = "pending_enable";
+    private boolean mOverlayPendingEnable;
+    private boolean mOverlaySwitchUpdating;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -37,8 +42,11 @@ public class SettingsActivity extends AppCompatActivity {
         com.termux.app.home.BlurFocus.enter(this);
         com.termux.app.home.KaimuxSystemBars.apply(this);
         com.termux.app.home.KaimuxWallpaper.INSTANCE.attach(this);
+        mOverlayPendingEnable = getSharedPreferences(OVERLAY_PREFS, MODE_PRIVATE)
+            .getBoolean(KEY_OVERLAY_PENDING_ENABLE, false);
         wireStitchSettings();
         wireSetelanExtras();
+        updateThemeSub();
     }
 
     private void updateWallpaperSub() {
@@ -118,7 +126,7 @@ public class SettingsActivity extends AppCompatActivity {
                             .remove("portrait_offset_x").remove("portrait_offset_y").apply();
                         updateFotoSub();
                         android.widget.Toast.makeText(this,
-                            "Foto Home direset ke dummy", android.widget.Toast.LENGTH_SHORT).show();
+                            "Foto Home direset", android.widget.Toast.LENGTH_SHORT).show();
                     }
                 }).show());
         // Font terminal: real list, applies the bundled font file.
@@ -174,13 +182,13 @@ public class SettingsActivity extends AppCompatActivity {
                             TermuxConstants.TERMUX_PROPERTIES_PRIMARY_FILE_PATH);
                         java.util.List<String> lines = new java.util.ArrayList<>();
                         if (file.exists()) {
-                            lines.addAll(java.nio.file.Files.readAllLines(file.toPath()));
+                            lines.addAll(readLinesUtf8(file));
                         }
                         lines.removeIf(l -> l.trim().startsWith("terminal-font-size"));
                         lines.add("terminal-font-size = " + sizes[w]);
                         java.io.File parent = file.getParentFile();
                         if (parent != null) parent.mkdirs();
-                        java.nio.file.Files.write(file.toPath(), lines);
+                        writeLinesUtf8(file, lines);
                         ((android.widget.TextView) findViewById(R.id.set_ukuran_sub))
                             .setText(sizes[w] + " px");
                         android.widget.Toast.makeText(this,
@@ -207,44 +215,7 @@ public class SettingsActivity extends AppCompatActivity {
                         .setText(themeEntries[w]);
                     recreate();
                 }).show());
-        android.view.View.OnClickListener openAi = v ->
-            startActivity(new android.content.Intent(this,
-                com.termux.app.home.AiActivity.class)
-                .putExtra(com.termux.app.home.AiActivity.EXTRA_OPEN_PANEL, "profiles"));
-        findViewById(R.id.set_provider).setOnClickListener(openAi);
-        findViewById(R.id.set_model).setOnClickListener(openAi);
-        findViewById(R.id.set_apikey).setOnClickListener(openAi);
-        updateAgentRows();
-        findViewById(R.id.set_overlay).setOnClickListener(v ->
-            startActivity(new android.content.Intent(this,
-                com.termux.app.home.OverlaySettingsActivity.class)));
-        findViewById(R.id.set_agent_settings).setOnClickListener(v ->
-            startActivity(new android.content.Intent(this,
-                com.termux.app.home.AgentSettingsActivity.class)));
-        findViewById(R.id.set_opencode).setOnClickListener(v ->
-            startActivity(new android.content.Intent(this,
-                com.termux.app.home.OpenCodeSettingsActivity.class)));
-        findViewById(R.id.set_agent_name).setOnClickListener(v -> {
-            android.widget.EditText input = new android.widget.EditText(this);
-            input.setSingleLine(true);
-            input.setHint(com.termux.app.home.AgentSettings.agentName(this));
-            if (com.termux.app.home.AgentSettings.hasManualName(this)) {
-                input.setText(com.termux.app.home.AgentSettings.agentName(this));
-            }
-            com.termux.app.home.KaimuxDialogs.builder(this)
-                .setTitle("Nama Agent")
-                .setMessage("Kosongkan untuk balik ke default <namamu> Agent.")
-                .setView(input)
-                .setPositiveButton("Simpan", (d, w) -> {
-                    com.termux.app.home.AgentSettings.setAgentName(
-                        this, input.getText().toString());
-                    updateAgentRows();
-                    android.widget.Toast.makeText(this, "Tersimpan",
-                        android.widget.Toast.LENGTH_SHORT).show();
-                })
-                .setNegativeButton("Batal", null)
-                .show();
-        });
+        wireOverlaySettings();
         String login = com.termux.app.home.GitHubAuth.getLogin(this);
         ((android.widget.TextView) findViewById(R.id.set_github_sub)).setText(
             login == null || login.isEmpty() ? "Belum terhubung" : "@" + login + " · Tersinkronisasi");
@@ -259,48 +230,135 @@ public class SettingsActivity extends AppCompatActivity {
             com.termux.app.home.KaimuxDialogs.builder(this)
                 .setTitle("Tentang Kaimux")
                 .setMessage("Kaimux, fork Termux dengan glass dashboard, musik, GitHub, dan "
-                    + com.termux.app.home.AgentSettings.agentName(this) + ".\n\nVersi "
+                    + "asisten AI.\n\nVersi "
                     + com.termux.app.home.UpdateChecker.installedVersion(this))
                 .setPositiveButton("Tutup", null).show());
     }
 
 
-    private void updateAgentRows() {
-        String agentName = com.termux.app.home.AgentSettings.agentName(this);
-        ((android.widget.TextView) findViewById(R.id.set_ai_group))
-            .setText(agentName.toUpperCase(java.util.Locale.US));
-        ((android.widget.TextView) findViewById(R.id.set_agent_name_sub))
-            .setText(agentName);
-        com.termux.app.home.AiProfile profile =
-            com.termux.app.home.AiProviderStore.active(this);
-        ((android.widget.TextView) findViewById(R.id.set_provider_sub))
-            .setText(com.termux.app.home.AiProfile.displayLabel(profile.name));
-        ((android.widget.TextView) findViewById(R.id.set_model_sub))
-            .setText(com.termux.app.home.AiProfile.displayLabel(profile.model));
-        String key = profile.apiKey == null ? "" : profile.apiKey.trim();
-        ((android.widget.TextView) findViewById(R.id.set_apikey_sub)).setText(
-            key.isEmpty() ? "belum ada API key"
-                : "••••" + key.substring(Math.max(0, key.length() - 4)));
-        android.widget.TextView ocSub = findViewById(R.id.set_opencode_sub);
-        if (ocSub != null) {
-            com.termux.app.home.OpenCodeManager.Status oc =
-                com.termux.app.home.OpenCodeManager.getStatus(this);
-            if (!oc.abiSupported) {
-                ocSub.setText("ABI " + oc.arch + " tidak didukung");
-            } else if (oc.isReadyToRun()) {
-                ocSub.setText("v" + (oc.version.isEmpty() ? "?" : oc.version) + " · siap dipakai");
-            } else if (oc.installed) {
-                ocSub.setText("v" + (oc.version.isEmpty() ? "?" : oc.version) + " · perlu glibc runtime");
+    private void wireOverlaySettings() {
+        android.widget.Switch overlaySwitch = findViewById(R.id.set_overlay_switch);
+        if (overlaySwitch != null) {
+            overlaySwitch.setOnCheckedChangeListener((button, checked) -> {
+                if (mOverlaySwitchUpdating) return;
+                if (checked) {
+                    if (!com.termux.app.home.OverlayService.hasPermission(this)) {
+                        setOverlayPending(true);
+                        openOverlayPermissionSettings();
+                    } else {
+                        boolean started = com.termux.app.home.OverlayService.start(this);
+                        if (!started) {
+                            android.widget.Toast.makeText(this,
+                                "Gagal memulai overlay",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                        refreshOverlayStatus();
+                    }
+                } else {
+                    setOverlayPending(false);
+                    com.termux.app.home.OverlayService.stop(this);
+                    refreshOverlayStatus();
+                }
+            });
+        }
+        android.view.View overlayRow = findViewById(R.id.set_overlay);
+        if (overlayRow != null) {
+            overlayRow.setOnClickListener(v -> {
+                android.widget.Switch sw = findViewById(R.id.set_overlay_switch);
+                if (sw != null) sw.toggle();
+            });
+        }
+        android.view.View minimizeRow = findViewById(R.id.set_overlay_minimize);
+        if (minimizeRow != null) {
+            minimizeRow.setOnClickListener(v -> {
+                if (com.termux.app.home.OverlayService.isRunning()) {
+                    com.termux.app.home.OverlayService.collapse(this);
+                    android.widget.Toast.makeText(this,
+                        "Overlay dikecilkan ke kapsul",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                } else {
+                    android.widget.Toast.makeText(this,
+                        "Overlay belum aktif",
+                        android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+        refreshOverlayStatus();
+    }
+
+    private void setOverlayPending(boolean pending) {
+        mOverlayPendingEnable = pending;
+        getSharedPreferences(OVERLAY_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_OVERLAY_PENDING_ENABLE, pending).apply();
+    }
+
+    private void openOverlayPermissionSettings() {
+        try {
+            startActivity(new android.content.Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            setOverlayPending(false);
+            refreshOverlayStatus();
+            android.widget.Toast.makeText(this,
+                "Tidak bisa membuka izin overlay: " + e.getMessage(),
+                android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void refreshOverlayStatus() {
+        boolean permission = com.termux.app.home.OverlayService.hasPermission(this);
+        boolean running = com.termux.app.home.OverlayService.isRunning();
+        boolean enabled = com.termux.app.home.OverlayService.isEnabled(this);
+        android.widget.TextView sub = findViewById(R.id.set_overlay_sub);
+        if (sub != null) {
+            if (!permission) {
+                sub.setText("Izin belum aktif");
+            } else if (running || enabled) {
+                sub.setText("Aktif · kapsul tampil");
             } else {
-                ocSub.setText("Belum diunduh · ketuk untuk unduh");
+                sub.setText("Siap diaktifkan");
             }
         }
+        android.widget.Switch sw = findViewById(R.id.set_overlay_switch);
+        if (sw != null) {
+            mOverlaySwitchUpdating = true;
+            sw.setChecked(permission && (running || enabled));
+            mOverlaySwitchUpdating = false;
+        }
+    }
+
+    private void updateThemeSub() {
+        android.widget.TextView sub = findViewById(R.id.set_warna_sub);
+        if (sub == null) return;
+        String mode = NightMode.getAppNightMode().getName();
+        String[] entries = getResources().getStringArray(R.array.kaimux_theme_entries);
+        String[] values = getResources().getStringArray(R.array.kaimux_theme_values);
+        for (int i = 0; i < values.length; i++) {
+            if (values[i].equals(mode)) {
+                sub.setText(entries[i]);
+                return;
+            }
+        }
+        sub.setText(entries.length > 0 ? entries[0] : "Sistem");
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (findViewById(R.id.set_agent_name_sub) != null) updateAgentRows();
+        if (mOverlayPendingEnable) {
+            boolean granted = com.termux.app.home.OverlayService.hasPermission(this);
+            setOverlayPending(false);
+            if (granted) {
+                com.termux.app.home.OverlayService.start(this);
+            }
+        }
+        boolean permission = com.termux.app.home.OverlayService.hasPermission(this);
+        if (permission && com.termux.app.home.OverlayService.isEnabled(this)
+                && !com.termux.app.home.OverlayService.isRunning()) {
+            com.termux.app.home.OverlayService.start(this);
+        }
+        refreshOverlayStatus();
     }
 
     private void updateFotoSub() {
@@ -589,7 +647,7 @@ public class SettingsActivity extends AppCompatActivity {
                 java.io.File file = new java.io.File(
                     TermuxConstants.TERMUX_PROPERTIES_PRIMARY_FILE_PATH);
                 if (!file.exists()) return null;
-                for (String line : java.nio.file.Files.readAllLines(file.toPath())) {
+                for (String line : readLinesUtf8(file)) {
                     String trimmed = line.trim();
                     if (trimmed.startsWith("night-mode")) {
                         int eq = trimmed.indexOf('=');
@@ -611,7 +669,7 @@ public class SettingsActivity extends AppCompatActivity {
                     java.util.List<String> lines = new java.util.ArrayList<>();
                     boolean replaced = false;
                     if (file.exists()) {
-                        for (String line : java.nio.file.Files.readAllLines(file.toPath())) {
+                        for (String line : readLinesUtf8(file)) {
                             if (line.trim().startsWith("night-mode")) {
                                 if (!replaced) lines.add("night-mode = " + mode);
                                 replaced = true;
@@ -623,7 +681,7 @@ public class SettingsActivity extends AppCompatActivity {
                     if (!replaced) lines.add("night-mode = " + mode);
                     java.io.File parent = file.getParentFile();
                     if (parent != null) parent.mkdirs();
-                    java.nio.file.Files.write(file.toPath(), lines);
+                    writeLinesUtf8(file, lines);
                 } catch (Exception ignored) {
                 }
             }).start();
@@ -665,6 +723,46 @@ public class SettingsActivity extends AppCompatActivity {
 
     }
 
+
+    private static java.util.List<String> readLinesUtf8(java.io.File file)
+            throws java.io.IOException {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                new java.io.InputStreamReader(new java.io.FileInputStream(file),
+                    java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) lines.add(line);
+        }
+        return lines;
+    }
+
+    private static void writeLinesUtf8(java.io.File file, java.util.List<String> lines)
+            throws java.io.IOException {
+        try (java.io.BufferedWriter writer = new java.io.BufferedWriter(
+                new java.io.OutputStreamWriter(new java.io.FileOutputStream(file),
+                    java.nio.charset.StandardCharsets.UTF_8))) {
+            for (String line : lines) {
+                writer.write(line);
+                writer.newLine();
+            }
+        }
+    }
+
+    private static String readTextLimited(java.io.InputStream in, int maxBytes)
+            throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            total += read;
+            if (total > maxBytes) {
+                throw new java.io.IOException("Cadangan terlalu besar (maks 2 MB)");
+            }
+            out.write(buffer, 0, read);
+        }
+        return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+    }
 
     // Setelan design extras (Kaii 2026-12-18): profile, glass/haptic switches,
     // biometric lock, background session, backup/restore/reset.
@@ -729,8 +827,8 @@ public class SettingsActivity extends AppCompatActivity {
                 settings.edit().putBoolean(
                     com.termux.app.home.SettingsExtras.KEY_BACKGROUND, checked).apply();
                 try {
-                    if (checked) com.termux.app.home.AgentForegroundService.start(this);
-                    else com.termux.app.home.AgentForegroundService.stop(this);
+                    if (checked) com.termux.app.home.BackgroundSessionService.start(this);
+                    else com.termux.app.home.BackgroundSessionService.stop(this);
                 } catch (Exception e) {
                     android.widget.Toast.makeText(this,
                         "Sesi latar gagal: " + e.getMessage(),
@@ -768,25 +866,47 @@ public class SettingsActivity extends AppCompatActivity {
             registerForActivityResult(
                 new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
                 uri -> {
-                    if (uri == null) return;
-                    try {
-                        String json;
-                        try (java.io.InputStream in =
-                                 getContentResolver().openInputStream(uri)) {
-                            json = new String(in.readAllBytes(),
-                                java.nio.charset.StandardCharsets.UTF_8);
+                    if (uri == null || isFinishing() || isDestroyed()) return;
+                    final android.content.Context appContext = getApplicationContext();
+                    new Thread(() -> {
+                        String error = null;
+                        int applied = 0;
+                        try {
+                            String json;
+                            try (java.io.InputStream in =
+                                     appContext.getContentResolver().openInputStream(uri)) {
+                                if (in == null) {
+                                    throw new java.io.IOException(
+                                        "File cadangan tidak bisa dibuka");
+                                }
+                                json = readTextLimited(in, 2 * 1024 * 1024);
+                            }
+                            applied = com.termux.app.home.SettingsExtras
+                                .importBackup(appContext, json);
+                        } catch (Exception | OutOfMemoryError e) {
+                            String message = e.getMessage();
+                            if (message == null || message.trim().isEmpty()) {
+                                message = e instanceof OutOfMemoryError
+                                    ? "memori tidak cukup" : e.getClass().getSimpleName();
+                            }
+                            error = message;
                         }
-                        int applied = com.termux.app.home.SettingsExtras
-                            .importBackup(this, json);
-                        android.widget.Toast.makeText(this,
-                            "Cadangan dipulihkan: " + applied + " nilai",
-                            android.widget.Toast.LENGTH_LONG).show();
-                        recreate();
-                    } catch (Exception e) {
-                        android.widget.Toast.makeText(this,
-                            "Pulihkan gagal: " + e.getMessage(),
-                            android.widget.Toast.LENGTH_LONG).show();
-                    }
+                        final String failure = error;
+                        final int restored = applied;
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (failure != null) {
+                                android.widget.Toast.makeText(this,
+                                    "Pulihkan gagal: " + failure,
+                                    android.widget.Toast.LENGTH_LONG).show();
+                            } else {
+                                android.widget.Toast.makeText(this,
+                                    "Cadangan dipulihkan: " + restored + " nilai",
+                                    android.widget.Toast.LENGTH_LONG).show();
+                                recreate();
+                            }
+                        });
+                    }, "kaimux-restore-backup").start();
                 });
         android.view.View restoreRow = findViewById(R.id.set_restore);
         if (restoreRow != null) restoreRow.setOnClickListener(v ->

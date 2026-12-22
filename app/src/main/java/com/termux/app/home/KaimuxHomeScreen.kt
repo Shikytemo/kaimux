@@ -120,7 +120,6 @@ class HomeUiState {
     var nextSessionMeta by mutableStateOf("")
     var canCycleSession by mutableStateOf(false)
     var updateAvailableTag by mutableStateOf<String?>(null)
-    var isMoreOpen by mutableStateOf(false)
 
     // Ruang Kerja
     var launcherItems by mutableStateOf<List<HomeLauncher.Item>>(emptyList())
@@ -157,7 +156,6 @@ interface HomeUiCallbacks {
     fun onOpenSsh()
     fun onOpenVault()
     fun onOpenLog()
-    fun onOpenOverlay()
     fun onOpenSettings()
     fun onLaunchAction(action: String)
     fun onLauncherChanged(items: List<HomeLauncher.Item>)
@@ -272,7 +270,7 @@ fun KaimuxHomeScreen(state: HomeUiState, callbacks: HomeUiCallbacks) {
     val moving = state.movePickerId?.let { id ->
         state.launcherItems.firstOrNull { it.id == id }
     }
-    val blurActive = state.isMoreOpen || folder != null || editTile != null ||
+    val blurActive = folder != null || editTile != null ||
         addTarget != null || moving != null
     val dismissTopSheet: () -> Unit = {
         when {
@@ -280,7 +278,6 @@ fun KaimuxHomeScreen(state: HomeUiState, callbacks: HomeUiCallbacks) {
             state.movePickerId != null -> state.movePickerId = null
             state.editTileId != null -> state.editTileId = null
             state.openFolderId != null -> state.openFolderId = null
-            state.isMoreOpen -> state.isMoreOpen = false
         }
     }
 
@@ -388,23 +385,6 @@ fun KaimuxHomeScreen(state: HomeUiState, callbacks: HomeUiCallbacks) {
                 }
             }
 
-            // Glass overflow sheet ("Menu Lainnya") above bottom nav
-            AnimatedVisibility(
-                visible = state.isMoreOpen && editTile == null && addTarget == null && moving == null,
-                enter = fadeIn() + slideInVertically { it / 4 },
-                exit = fadeOut() + slideOutVertically { it / 4 },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 12.dp, end = 12.dp, bottom = 96.dp)
-                    .widthIn(max = 366.dp)
-                    .zIndex(40f)
-            ) {
-                MoreNavSheet(
-                    onClose = { state.isMoreOpen = false },
-                    callbacks = callbacks
-                )
-            }
-
             // Arrange sheets: tile actions, add-app picker, folder chooser
             AnimatedVisibility(
                 visible = editTile != null && addTarget == null && moving == null,
@@ -487,11 +467,9 @@ fun KaimuxHomeScreen(state: HomeUiState, callbacks: HomeUiCallbacks) {
                 }
             }
 
-            // Floating glass bottom nav (Terminal, Home, Lainnya)
+            // Floating glass bottom nav (Terminal, Home, Setelan)
             FloatingGlassBottomNav(
-                isMoreOpen = state.isMoreOpen,
                 onTerminal = {
-                    state.isMoreOpen = false
                     state.openFolderId = null
                     state.editTileId = null
                     state.addPickerFor = null
@@ -499,18 +477,17 @@ fun KaimuxHomeScreen(state: HomeUiState, callbacks: HomeUiCallbacks) {
                     callbacks.onOpenTerminal()
                 },
                 onHome = {
-                    state.isMoreOpen = false
                     state.openFolderId = null
                     state.editTileId = null
                     state.addPickerFor = null
                     state.movePickerId = null
                 },
-                onToggleMore = {
+                onSettings = {
                     state.openFolderId = null
                     state.editTileId = null
                     state.addPickerFor = null
                     state.movePickerId = null
-                    state.isMoreOpen = !state.isMoreOpen
+                    callbacks.onOpenSettings()
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -730,7 +707,6 @@ private fun WorkspaceSection(state: HomeUiState, callbacks: HomeUiCallbacks) {
                                         state.openFolderId = null
                                         state.editTileId = item.id
                                     } else if (item.isFolder()) {
-                                        state.isMoreOpen = false
                                         state.openFolderId = item.id
                                     } else {
                                         callbacks.onLaunchAction(item.action)
@@ -950,6 +926,7 @@ private fun launcherIconRes(key: String?): Int = when (key) {
     "github" -> R.drawable.ic_kaimux_github
     "smart_toy" -> R.drawable.ic_kaimux_smart_toy
     "music_note" -> R.drawable.ic_kaimux_music_note
+    "extension" -> R.drawable.ic_kaimux_extension
     "tune" -> R.drawable.ic_kaimux_tune
     else -> R.drawable.ic_kaimux_apps
 }
@@ -1689,107 +1666,10 @@ private fun HomeCover(
 }
 
 @Composable
-private fun MoreNavSheet(
-    onClose: () -> Unit,
-    callbacks: HomeUiCallbacks
-) {
-    val context = LocalContext.current
-    val tiles = listOf(
-        Triple(R.drawable.ic_kaimux_folder, stringResource(R.string.kaimux_files_title)) { callbacks.onOpenFiles() },
-        Triple(R.drawable.ic_kaimux_music_note, stringResource(R.string.kaimux_tile_music_title)) { callbacks.onOpenMusic() },
-        Triple(R.drawable.ic_kaimux_github, stringResource(R.string.kaimux_github_title)) { callbacks.onOpenGitHub() },
-        Triple(R.drawable.ic_kaimux_smart_toy, AgentSettings.agentName(context)) { callbacks.onOpenAi() },
-        Triple(R.drawable.ic_kaimux_dns, "SSH") { callbacks.onOpenSsh() },
-        Triple(R.drawable.ic_kaimux_extension, "Paket") { callbacks.onRunPkgUpdate() },
-        Triple(R.drawable.ic_kaimux_article, "Log") { callbacks.onOpenLog() },
-        Triple(R.drawable.ic_kaimux_overlay, "Overlay") { callbacks.onOpenOverlay() },
-        Triple(R.drawable.ic_kaimux_tune, "Setelan") { callbacks.onOpenSettings() }
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .frostedPanel()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = stringResource(R.string.kaimux_more_menu),
-                style = SectionLabelStyle
-            )
-            CloseCircleButton(
-                contentDescription = stringResource(R.string.kaimux_more_close),
-                onClick = onClose
-            )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            tiles.chunked(4).forEach { rowTiles ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    rowTiles.forEach { (iconRes, label, action) ->
-                        MoreGridTile(
-                            iconRes = iconRes,
-                            label = label,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            onClose()
-                            action()
-                        }
-                    }
-                    repeat(4 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MoreGridTile(
-    iconRes: Int,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(HomePalette.SurfaceContainer.copy(alpha = 0.75f))
-            .border(1.dp, HomePalette.OutlineVariant, RoundedCornerShape(20.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 64.dp)
-            .padding(horizontal = 4.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = HomePalette.Primary,
-            modifier = Modifier.size(22.dp)
-        )
-        Text(
-            text = label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = LabelSmStyle.copy(color = HomePalette.OnSurface)
-        )
-    }
-}
-
-@Composable
 private fun FloatingGlassBottomNav(
-    isMoreOpen: Boolean,
     onTerminal: () -> Unit,
     onHome: () -> Unit,
-    onToggleMore: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -1838,14 +1718,13 @@ private fun FloatingGlassBottomNav(
                 .weight(1f)
                 .height(48.dp)
                 .clip(CircleShape)
-                .background(if (isMoreOpen) HomePalette.SurfaceBright else Color.Transparent)
-                .clickable(role = Role.Button, onClick = onToggleMore),
+                .clickable(role = Role.Button, onClick = onSettings),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_kaimux_apps),
-                contentDescription = stringResource(R.string.kaimux_more_menu),
-                tint = if (isMoreOpen) HomePalette.Primary else HomePalette.OnSurfaceVariant,
+                painter = painterResource(R.drawable.ic_kaimux_tune),
+                contentDescription = "Setelan",
+                tint = HomePalette.OnSurfaceVariant,
                 modifier = Modifier.size(22.dp)
             )
         }

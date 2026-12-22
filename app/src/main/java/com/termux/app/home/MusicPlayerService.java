@@ -27,11 +27,16 @@ import android.text.TextUtils;
 import com.termux.R;
 
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Foreground playback service. It intentionally uses the platform MediaPlayer and
@@ -83,9 +88,22 @@ public class MusicPlayerService extends Service {
 
     // Streamed tracks are kept on disk after the first play, so replaying a song
     // never downloads it again (and works after the Monochrome session expires).
-    private final java.util.concurrent.ExecutorService mCacheExecutor =
-        java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final long STREAM_CACHE_LIMIT = 1024L * 1024L * 1024L;
+    /** Hard cap for a single cache download so a stalled stream cannot pin a worker. */
+    private static final long STREAM_CACHE_MAX_DURATION_MS = 10L * 60L * 1000L;
+    private final java.util.concurrent.ExecutorService mCacheExecutor =
+        newExecutor("kaimux-music-cache", 2);
+    private final java.util.concurrent.ExecutorService mResolverExecutor =
+        newExecutor("kaimux-music-resolve", 2);
+    private final Map<String, Future<?>> mCacheTasks = new ConcurrentHashMap<>();
+
+    private static java.util.concurrent.ExecutorService newExecutor(String name, int threads) {
+        return java.util.concurrent.Executors.newFixedThreadPool(threads, r -> {
+            Thread thread = new Thread(r, name);
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
     private String mLastError = "";
     private int mErrorStreak = 0;
     public static final String EXTRA_SEEK_MS = "seek_ms";
@@ -158,9 +176,9 @@ public class MusicPlayerService extends Service {
         public void run() {
             if (isPlaying()) {
                 updateSession();
-                // keep the cached session fresh so a process kill loses at most
-                // a few seconds of playback position
-                if (++mSaveTick % 5 == 0) savePlaybackState();
+                // Keep the cached session fresh without serializing the queue
+                // to JSON on the main thread every few seconds.
+                if (++mSaveTick % 25 == 0) savePlaybackState();
                 mHandler.postDelayed(this, 1000);
             }
         }
@@ -197,8 +215,8 @@ public class MusicPlayerService extends Service {
 
     // ------------------------------------------------------- stream cache
 
-    private File cacheDir() {
-        File dir = new File(getCacheDir(), "streams");
+    private static File cacheDir(Context context) {
+        File dir = new File(context.getCacheDir(), "streams");
         if (!dir.exists()) dir.mkdirs();
         return dir;
     }
@@ -230,52 +248,110 @@ public class MusicPlayerService extends Service {
     }
 
     private void cacheStream(final String uri, final File target) {
-        mCacheExecutor.execute(() -> {
-            if (target.exists()) return;
-            File temp = new File(target.getParentFile(), target.getName() + ".part");
-            java.net.HttpURLConnection connection = null;
-            java.io.InputStream input = null;
-            java.io.OutputStream output = null;
-            try {
-                connection = (java.net.HttpURLConnection) new java.net.URL(uri).openConnection();
-                connection.setConnectTimeout(20000);
-                connection.setReadTimeout(30000);
-                connection.setRequestProperty("User-Agent", "Kaimux");
-                int code = connection.getResponseCode();
-                if (code < 200 || code >= 300) return;
-                long expected = connection.getContentLength();
-                input = connection.getInputStream();
-                temp.delete(); // stale .part from an interrupted earlier run
-                output = new java.io.FileOutputStream(temp);
-                byte[] buffer = new byte[64 * 1024];
-                int read;
-                long written = 0;
-                while ((read = input.read(buffer)) > 0) {
-                    output.write(buffer, 0, read);
-                    written += read;
+        if (uri == null || target == null) return;
+        final Context appContext = getApplicationContext();
+        final String taskKey = target.getAbsolutePath();
+        final Map<String, Future<?>> tasks = mCacheTasks;
+        synchronized (tasks) {
+            Future<?> existing = tasks.get(taskKey);
+            if (existing != null && !existing.isDone()) return;
+            final AtomicReference<Future<?>> holder = new AtomicReference<>();
+            Future<?> future = mCacheExecutor.submit(() -> {
+                try {
+                    downloadStreamToCache(appContext, uri, target);
+                } finally {
+                    Future<?> self = holder.get();
+                    if (self != null) tasks.remove(taskKey, self);
                 }
-                output.close();
-                output = null;
-                // Early EOF must not promote a partial file to a full cache
-                // entry: playback and downloads would trust it forever.
-                if (written == 0 || (expected > 0 && written != expected)) {
+            });
+            holder.set(future);
+            tasks.put(taskKey, future);
+        }
+    }
+
+    private void cancelCacheDownloads() {
+        synchronized (mCacheTasks) {
+            for (Future<?> future : mCacheTasks.values()) future.cancel(true);
+            mCacheTasks.clear();
+        }
+    }
+
+    /**
+     * Download a finite stream with a hard byte/time budget. Unknown-length,
+     * chunked/live and playlist responses are skipped rather than read forever;
+     * playback keeps streaming those directly through ExoPlayer.
+     */
+    private static void downloadStreamToCache(Context context, String uri, File target) {
+        if (context == null || uri == null || target == null || target.exists()) return;
+        File parent = target.getParentFile();
+        if (parent != null && !parent.exists()) parent.mkdirs();
+        File temp = new File(parent, target.getName() + ".part");
+        java.net.HttpURLConnection connection = null;
+        java.io.InputStream input = null;
+        java.io.OutputStream output = null;
+        try {
+            connection = (java.net.HttpURLConnection) new java.net.URL(uri).openConnection();
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(15000);
+            connection.setRequestProperty("User-Agent", "Kaimux");
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) return;
+            String contentType = connection.getContentType();
+            if (contentType != null) {
+                String ct = contentType.toLowerCase(Locale.US);
+                if (ct.contains("mpegurl") || ct.contains("m3u8") || ct.contains("text/")) {
+                    return;
+                }
+            }
+            long expected = connection.getContentLength();
+            // Unknown length / live streams can run forever. Skip them here;
+            // playback remains streaming from the network without cache.
+            if (expected <= 0 || expected > STREAM_CACHE_LIMIT) return;
+            input = connection.getInputStream();
+            temp.delete(); // stale .part from an interrupted earlier run
+            output = new java.io.FileOutputStream(temp);
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            long written = 0;
+            long deadlineMs = System.currentTimeMillis() + STREAM_CACHE_MAX_DURATION_MS;
+            while ((read = input.read(buffer)) != -1) {
+                if (Thread.currentThread().isInterrupted()) {
                     temp.delete();
                     return;
                 }
-                if (target.exists() || !temp.renameTo(target)) temp.delete();
-                trimStreamCache();
-            } catch (Exception ignored) {
-                temp.delete();
-            } finally {
-                try { if (output != null) output.close(); } catch (Exception ignored) {}
-                try { if (input != null) input.close(); } catch (Exception ignored) {}
-                if (connection != null) connection.disconnect();
+                if (read == 0) continue;
+                if (written + read > STREAM_CACHE_LIMIT) {
+                    temp.delete();
+                    return;
+                }
+                if (System.currentTimeMillis() > deadlineMs) {
+                    temp.delete();
+                    return;
+                }
+                output.write(buffer, 0, read);
+                written += read;
             }
-        });
+            output.close();
+            output = null;
+            // Early EOF must not promote a partial file to a full cache
+            // entry: playback and downloads would trust it forever.
+            if (written == 0 || written != expected) {
+                temp.delete();
+                return;
+            }
+            if (target.exists() || !temp.renameTo(target)) temp.delete();
+            trimStreamCache(context);
+        } catch (Exception ignored) {
+            temp.delete();
+        } finally {
+            try { if (output != null) output.close(); } catch (Exception ignored) {}
+            try { if (input != null) input.close(); } catch (Exception ignored) {}
+            if (connection != null) connection.disconnect();
+        }
     }
 
-    private void trimStreamCache() {
-        File[] files = cacheDir().listFiles();
+    private static void trimStreamCache(Context context) {
+        File[] files = cacheDir(context).listFiles();
         if (files == null) return;
         long total = 0;
         for (File file : files) total += file.length();
@@ -331,6 +407,18 @@ public class MusicPlayerService extends Service {
                 MusicPlaybackState.clear(this);
                 return;
             }
+            MusicPlaybackState.saveAsync(this, mTracks, mIndex, getPosition(), mQueueTheme,
+                mRepeat, mShuffle, mPlaybackSpeed);
+        } catch (Exception ignored) {}
+    }
+
+    /** Lifecycle boundary only: durable save before the process can go away. */
+    private void savePlaybackStateNow() {
+        try {
+            if (mTracks.isEmpty() || mIndex < 0 || mIndex >= mTracks.size()) {
+                MusicPlaybackState.clear(this);
+                return;
+            }
             MusicPlaybackState.save(this, mTracks, mIndex, getPosition(), mQueueTheme,
                 mRepeat, mShuffle, mPlaybackSpeed);
         } catch (Exception ignored) {}
@@ -339,7 +427,7 @@ public class MusicPlayerService extends Service {
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         // swiped away from recents: cache the session before the task goes
-        savePlaybackState();
+        savePlaybackStateNow();
         super.onTaskRemoved(rootIntent);
     }
 
@@ -413,7 +501,7 @@ public class MusicPlayerService extends Service {
 
     @Override
     public void onDestroy() {
-        savePlaybackState();
+        savePlaybackStateNow();
         sPlayingNow = false;
         sCurrentTrackNow = null;
         sPositionNow = 0;
@@ -421,6 +509,10 @@ public class MusicPlayerService extends Service {
         mHandler.removeCallbacks(mSleepRunnable);
         mSleepDeadlineMs = 0L;
         stopTicker();
+        cancelCacheDownloads();
+        mCacheExecutor.shutdownNow();
+        mResolverExecutor.shutdownNow();
+        mHandler.removeCallbacksAndMessages(null);
         releasePlayer();
         if (mSession != null) {
             mSession.setActive(false);
@@ -652,9 +744,10 @@ public class MusicPlayerService extends Service {
                 track.uri = base + "?s=" + MusicProviders.encode(session);
             }
         }
-        mCacheExecutor.execute(() -> {
-            MusicHistory.record(getApplicationContext(), track);
-            MusicStats.recordPlay(getApplicationContext(), track);
+        final Context appContext = getApplicationContext();
+        mResolverExecutor.execute(() -> {
+            MusicHistory.record(appContext, track);
+            MusicStats.recordPlay(appContext, track);
         });
         // Spotify-style autoplay: once the queue is nearly through, quietly
         // extend it with same-vibe radio picks so playback never drifts into
@@ -674,30 +767,41 @@ public class MusicPlayerService extends Service {
             updateSession();
             updateNotification();
             notifyListeners();
-            mCacheExecutor.execute(() -> {
+            final Context scContext = getApplicationContext();
+            final Handler mainHandler = mHandler;
+            final WeakReference<MusicPlayerService> serviceRef =
+                new WeakReference<>(this);
+            mResolverExecutor.execute(() -> {
+                String stream = null;
                 try {
-                    String stream = SoundCloudProvider.resolveStream(
-                        getApplicationContext(), transcoding);
-                    mHandler.post(() -> {
-                        if (mIndex == playIndex && mPlayWhenReady) {
-                            startPlayback(track, stream, false);
+                    stream = SoundCloudProvider.resolveStream(scContext, transcoding);
+                } catch (Exception ignored) {}
+                final String resolved = stream;
+                mainHandler.post(() -> {
+                    MusicPlayerService service = serviceRef.get();
+                    if (service == null || service.mIndex != playIndex) return;
+                    if (resolved != null && !resolved.isEmpty()) {
+                        if (service.mPlayWhenReady) {
+                            service.startPlayback(track, resolved, false);
                         }
-                    });
-                } catch (Exception e) {
-                    mHandler.post(() -> {
-                        if (mIndex == playIndex) {
-                            mLastError = getString(R.string.kaimux_music_playback_error);
-                            playNext(true);
-                        }
-                    });
-                }
+                    } else if (service.mPlayWhenReady) {
+                        service.mLastError =
+                            service.getString(R.string.kaimux_music_playback_error);
+                        service.playNext(true);
+                    }
+                });
             });
             return;
         }
         File cached = cacheFileFor(track.uri);
         boolean fromCache = cached != null && cached.exists();
         startPlayback(track, fromCache ? cached.getAbsolutePath() : track.uri, fromCache);
-        if (!fromCache && cached != null) cacheStream(track.uri, cached);
+        if (!fromCache && cached != null) {
+            // Only the current track needs a cache download; cancel stale
+            // workers so rapid skips cannot build an unbounded backlog.
+            cancelCacheDownloads();
+            cacheStream(track.uri, cached);
+        }
     }
 
     private void startPlayback(Track track, String uri, boolean fromCache) {
@@ -760,36 +864,47 @@ public class MusicPlayerService extends Service {
         final int generation = ++mRadioGen;
         final java.util.Set<String> exclude = new java.util.HashSet<>();
         for (Track queued : mTracks) exclude.add(queued.stableKey());
-        mCacheExecutor.execute(() -> {
+        final Context appContext = getApplicationContext();
+        final String theme = mQueueTheme;
+        final Handler mainHandler = mHandler;
+        final WeakReference<MusicPlayerService> serviceRef = new WeakReference<>(this);
+        mResolverExecutor.execute(() -> {
             List<Track> radio = null;
             try {
                 radio = MusicProviders.unified()
-                    .radio(getApplicationContext(), seed, exclude, mQueueTheme);
+                    .radio(appContext, seed, exclude, theme);
             } catch (Exception ignored) {
             }
             final List<Track> picks = radio;
-            mHandler.post(() -> {
-                if (generation != mRadioGen) return;
-                Track current = getCurrentTrack();
-                if (current == null || !seedKey.equals(current.stableKey())) return;
-                if (picks == null || picks.isEmpty()) {
-                    // let the next playIndex near the end retry instead of
-                    // permanently remembering a failed seed
-                    if (seedKey.equals(mRadioSeedKey)) mRadioSeedKey = "";
-                    return;
+            mainHandler.post(() -> {
+                MusicPlayerService service = serviceRef.get();
+                if (service != null) {
+                    service.applyRadioPicks(seedKey, generation, picks);
                 }
-                java.util.Set<String> existing = new java.util.HashSet<>();
-                for (Track queued : mTracks) existing.add(queued.stableKey());
-                int added = 0;
-                for (Track pick : picks) {
-                    if (existing.add(pick.stableKey())) {
-                        mTracks.add(pick);
-                        added++;
-                    }
-                }
-                if (added > 0) notifyListeners();
             });
         });
+    }
+
+    private void applyRadioPicks(String seedKey, int generation, List<Track> picks) {
+        if (generation != mRadioGen) return;
+        Track current = getCurrentTrack();
+        if (current == null || !seedKey.equals(current.stableKey())) return;
+        if (picks == null || picks.isEmpty()) {
+            // let the next playIndex near the end retry instead of
+            // permanently remembering a failed seed
+            if (seedKey.equals(mRadioSeedKey)) mRadioSeedKey = "";
+            return;
+        }
+        java.util.Set<String> existing = new java.util.HashSet<>();
+        for (Track queued : mTracks) existing.add(queued.stableKey());
+        int added = 0;
+        for (Track pick : picks) {
+            if (existing.add(pick.stableKey())) {
+                mTracks.add(pick);
+                added++;
+            }
+        }
+        if (added > 0) notifyListeners();
     }
 
     public void playNext(boolean fromUser) {

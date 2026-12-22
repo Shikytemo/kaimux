@@ -53,7 +53,16 @@ import com.jcraft.jsch.Session
 import com.termux.R
 import com.termux.app.TermuxActivity
 import org.json.JSONArray
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+private const val SERVICES_CONNECT_TIMEOUT_MS = 10_000
+private const val SERVICES_READ_TIMEOUT_MS = 15_000
 
 /**
  * Layanan / Kontainer & Proses (Stitch design, Kaii 2026-12-18).
@@ -69,7 +78,10 @@ class ServicesActivity : AppCompatActivity() {
     )
 
     private val mExecutor = Executors.newCachedThreadPool()
+    private val mTimeoutExecutor = Executors.newSingleThreadScheduledExecutor()
     private val mMain = Handler(Looper.getMainLooper())
+    @Volatile private var mAlive = true
+    @Volatile private var mRefreshGen = 0
     private var mServices by mutableStateOf<List<Service>>(emptyList())
     private var mRuntimes by mutableStateOf<List<String>>(emptyList())
     private var mSearch by mutableStateOf("")
@@ -87,12 +99,36 @@ class ServicesActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContent { Screen() }
         BlurFocus.enter(this)
-        refresh()
     }
 
     override fun onResume() {
         super.onResume()
         refresh()
+    }
+
+    override fun onDestroy() {
+        mAlive = false
+        mRefreshGen++
+        mExecutor.shutdownNow()
+        mTimeoutExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun executeIo(block: () -> Unit) {
+        if (!mAlive) return
+        try {
+            mExecutor.execute {
+                if (mAlive) block()
+            }
+        } catch (_: RejectedExecutionException) {
+        }
+    }
+
+    private fun postUi(action: () -> Unit) {
+        if (!mAlive) return
+        mMain.post {
+            if (mAlive && !isFinishing && !isDestroyed) action()
+        }
     }
 
     private fun activeProfile(): SftpStore.Profile? =
@@ -102,22 +138,46 @@ class ServicesActivity : AppCompatActivity() {
 
     private fun execRemote(session: Session, command: String): Pair<Int, String> {
         val channel = session.openChannel("exec") as ChannelExec
-        channel.setCommand(command)
-        val input = channel.inputStream
-        val err = channel.errStream
-        channel.connect(15000)
-        val out = input.readBytes().toString(Charsets.UTF_8)
-        val errText = err.readBytes().toString(Charsets.UTF_8)
-        val exit = channel.exitStatus
-        channel.disconnect()
-        return exit to (out + errText).trim()
+        val timedOut = AtomicBoolean(false)
+        var timeoutTask: ScheduledFuture<*>? = null
+        try {
+            channel.setCommand(command)
+            val errBuf = ByteArrayOutputStream()
+            channel.setErrStream(errBuf)
+            channel.connect(SERVICES_CONNECT_TIMEOUT_MS)
+            timeoutTask = try {
+                mTimeoutExecutor.schedule({
+                    timedOut.set(true)
+                    runCatching { channel.disconnect() }
+                }, SERVICES_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            } catch (_: RejectedExecutionException) {
+                null
+            }
+            val input = channel.inputStream
+            val out = try {
+                input.readBytes().toString(Charsets.UTF_8)
+            } catch (e: Exception) {
+                if (timedOut.get()) throw IOException("Timeout membaca output SSH", e)
+                throw e
+            }
+            if (timedOut.get()) throw IOException("Timeout membaca output SSH")
+            val errText = errBuf.toByteArray().toString(Charsets.UTF_8)
+            val exit = channel.exitStatus
+            return exit to (out + errText).trim()
+        } finally {
+            timeoutTask?.cancel(false)
+            runCatching { channel.disconnect() }
+        }
     }
 
     private fun refresh() {
+        if (!mAlive) return
         val profile = activeProfile() ?: return
         val session = SshSessions.sessions[profile.id] ?: return
+        val gen = ++mRefreshGen
         mLoading = true
-        mExecutor.execute {
+        executeIo {
+            if (gen != mRefreshGen) return@executeIo
             val services = ArrayList<Service>()
             val runtimes = ArrayList<String>()
             var error: String? = null
@@ -195,7 +255,9 @@ class ServicesActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 error = "Gagal membaca layanan: ${e.message}"
             }
-            mMain.post {
+            if (!mAlive || gen != mRefreshGen) return@executeIo
+            postUi {
+                if (gen != mRefreshGen) return@postUi
                 mServices = services
                 mRuntimes = runtimes
                 mError = error
@@ -216,9 +278,9 @@ class ServicesActivity : AppCompatActivity() {
             else -> "systemctl $action ${service.name} 2>/dev/null || " +
                 "systemctl --user $action ${service.name}"
         }
-        mExecutor.execute {
+        executeIo {
             val result = runCatching { execRemote(session, command) }
-            mMain.post {
+            postUi {
                 val (exit, output) = result.getOrNull() ?: (-1 to
                     (result.exceptionOrNull()?.message ?: "gagal"))
                 Toast.makeText(this,

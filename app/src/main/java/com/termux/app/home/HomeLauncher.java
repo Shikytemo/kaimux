@@ -76,7 +76,7 @@ public final class HomeLauncher {
         return item;
     }
 
-    /** The layout from the Stitch reference: two folders + six app tiles. */
+    /** The layout from the Stitch reference: two folders + app tiles. */
     public static List<Item> defaults() {
         List<Item> items = new ArrayList<>();
         items.add(folder("f-server", "Server",
@@ -91,6 +91,7 @@ public final class HomeLauncher {
         items.add(app("a-terminal", "Terminal", "terminal", "terminal"));
         items.add(app("a-agnes", "Agnes", "smart_toy", "ai"));
         items.add(app("a-musik", "Musik", "music_note", "music"));
+        items.add(app("a-paket", "Paket", "extension", "pkg_update"));
         items.add(app("a-ssh", "SSH", "dns", "ssh"));
         items.add(app("a-vault", "Brankas", "key", "vault"));
         items.add(app("a-setelan", "Setelan", "tune", "settings"));
@@ -147,6 +148,7 @@ public final class HomeLauncher {
         apps.add(new App("Files", "folder", "files"));
         apps.add(new App("SFTP", "cloud_sync", "sftp"));
         apps.add(new App("GitHub", "github", "github"));
+        apps.add(new App("Paket", "extension", "pkg_update"));
         apps.add(new App("Setelan", "tune", "settings"));
         return apps;
     }

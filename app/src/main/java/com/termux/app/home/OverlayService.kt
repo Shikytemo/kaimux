@@ -48,6 +48,7 @@ import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences
 import com.termux.terminal.TerminalSession
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /**
  * Foreground service that hosts the floating glass overlay (SYSTEM_ALERT_WINDOW).
@@ -64,6 +65,7 @@ class OverlayService : Service(), OverlayActions {
         private const val KEY_PILL_Y = "pill_y"
         private const val KEY_MINI_X = "mini_x"
         private const val KEY_MINI_Y = "mini_y"
+        private const val KEY_TERMINAL_SESSION = "terminal_session"
 
         const val ACTION_START = "com.kaimux.overlay.START"
         const val ACTION_STOP = "com.kaimux.overlay.STOP"
@@ -75,17 +77,21 @@ class OverlayService : Service(), OverlayActions {
         @Volatile
         private var sRunning = false
 
+        @JvmStatic
         fun isRunning(): Boolean = sRunning
 
+        @JvmStatic
         fun hasPermission(context: Context): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
 
         private fun prefs(context: Context): SharedPreferences =
             context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+        @JvmStatic
         fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
 
         /** Starts the overlay; returns false when permission is missing or start failed. */
+        @JvmStatic
         fun start(context: Context): Boolean {
             val app = context.applicationContext
             if (!hasPermission(app)) return false
@@ -112,6 +118,7 @@ class OverlayService : Service(), OverlayActions {
             }
         }
 
+        @JvmStatic
         fun stop(context: Context) {
             val app = context.applicationContext
             prefs(app).edit().putBoolean(KEY_ENABLED, false).remove(KEY_STARTED).apply()
@@ -131,6 +138,7 @@ class OverlayService : Service(), OverlayActions {
             }
         }
 
+        @JvmStatic
         fun collapse(context: Context) {
             if (!sRunning) return
             try {
@@ -162,6 +170,7 @@ class OverlayService : Service(), OverlayActions {
     private var mTermuxService: TermuxService? = null
     private var mTermuxBinding = false
     private var mClearedTranscript: String? = null
+    private var mTerminalSessionHandle = ""
 
     private val mTermuxConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -178,9 +187,13 @@ class OverlayService : Service(), OverlayActions {
         }
     }
 
-    // Agnes one-shot worker
-    private val mAgnesExecutor = Executors.newSingleThreadExecutor()
+    // Agnes one-shot worker. A cached pool keeps a cancelled request from
+    // blocking the next send; each request has a CancelToken + Future that
+    // disconnects its HTTP stream and interrupts the old worker.
+    private val mAgnesExecutor = Executors.newCachedThreadPool()
     private var mAgnesGen = 0
+    private var mAgnesToken: AiStreamClient.CancelToken? = null
+    private var mAgnesFuture: Future<*>? = null
 
     // Local interpolation so the mini progress bar advances between
     // MusicPlayerService's own snapshot updates (it only refreshes
@@ -212,6 +225,7 @@ class OverlayService : Service(), OverlayActions {
         mPillY = p.getInt(KEY_PILL_Y, -1)
         mMiniX = p.getInt(KEY_MINI_X, -1)
         mMiniY = p.getInt(KEY_MINI_Y, -1)
+        mTerminalSessionHandle = p.getString(KEY_TERMINAL_SESSION, "").orEmpty()
         if (p.getLong(KEY_STARTED, 0L) <= 0L) {
             p.edit().putLong(KEY_STARTED, System.currentTimeMillis()).apply()
         }
@@ -255,6 +269,7 @@ class OverlayService : Service(), OverlayActions {
         mHandler.removeCallbacksAndMessages(null)
         detachOverlay()
         unbindTermux()
+        cancelAgnesRequest()
         mAgnesExecutor.shutdownNow()
         if (!prefs(this).getBoolean(KEY_ENABLED, false)) {
             prefs(this).edit().remove(KEY_STARTED).apply()
@@ -264,6 +279,8 @@ class OverlayService : Service(), OverlayActions {
     }
 
     private fun stopSelfCleanly() {
+        cancelAgnesRequest()
+        mUiState.agnesLoading = false
         prefs(this).edit().putBoolean(KEY_ENABLED, false).remove(KEY_STARTED).apply()
         sRunning = false
         stopForegroundCompat()
@@ -311,6 +328,7 @@ class OverlayService : Service(), OverlayActions {
             }
         }
         wrapper.setBackgroundColor(Color.TRANSPARENT)
+        wrapper.isFocusableInTouchMode = true
         wrapper.setViewTreeLifecycleOwner(owner)
         wrapper.setViewTreeSavedStateRegistryOwner(owner)
         owner.onStart()
@@ -513,6 +531,7 @@ class OverlayService : Service(), OverlayActions {
         val view = mRootView ?: return
         try {
             mWindowManager.updateViewLayout(view, p)
+            if (expanded) view.requestFocus()
         } catch (_: Exception) {
         }
     }
@@ -583,6 +602,7 @@ class OverlayService : Service(), OverlayActions {
         hideKeyboard()
         mPendingPlace = true
         mUiState.expanded = false
+        mUiState.terminalSessionPickerOpen = false
         applyInputMode(false)
         mHandler.postDelayed({
             if (mPendingPlace) {
@@ -595,6 +615,7 @@ class OverlayService : Service(), OverlayActions {
     override fun onTab(index: Int) {
         if (mUiState.tab == index) return
         mUiState.tab = index
+        mUiState.terminalSessionPickerOpen = false
         when (index) {
             0 -> {
                 ensureTermuxBound()
@@ -678,27 +699,113 @@ class OverlayService : Service(), OverlayActions {
     private fun activeSession(): TerminalSession? {
         val service = mTermuxService ?: return null
         return try {
-            val prefs = TermuxAppSharedPreferences.build(this, false)
-            val handle = prefs?.currentSession
-            var session = if (!handle.isNullOrEmpty()) {
-                service.getTerminalSessionForHandle(handle)
-            } else null
-            if (session == null) {
-                session = service.termuxSessions.lastOrNull()?.terminalSession
+            val sessions = service.termuxSessions
+            var session: TerminalSession? = null
+            if (mTerminalSessionHandle.isNotEmpty()) {
+                session = service.getTerminalSessionForHandle(mTerminalSessionHandle)
             }
+            if (session == null) {
+                val prefHandle = try {
+                    TermuxAppSharedPreferences.build(this, false)?.currentSession
+                } catch (e: Exception) {
+                    null
+                }
+                if (!prefHandle.isNullOrEmpty()) {
+                    session = service.getTerminalSessionForHandle(prefHandle)
+                }
+            }
+            if (session == null) session = sessions.lastOrNull()?.terminalSession
             session
         } catch (e: Exception) {
             null
         }
     }
 
+    private fun markTerminalUnavailable() {
+        mUiState.terminalAvailable = false
+        mUiState.terminalCleared = false
+        mUiState.terminalSessionPickerOpen = false
+        if (mUiState.terminalLines.isNotEmpty()) mUiState.terminalLines = emptyList()
+    }
+
+    private fun terminalSessionTitle(session: TerminalSession, index: Int): String {
+        val name = try {
+            session.mSessionName
+        } catch (e: Exception) {
+            null
+        }
+        val title = try {
+            session.title
+        } catch (e: Exception) {
+            null
+        }
+        val raw = name?.takeIf { it.isNotBlank() }
+            ?: title?.takeIf { it.isNotBlank() }
+            ?: "Sesi ${index + 1}"
+        return raw.trim().replace('\n', ' ').take(32)
+    }
+
+    private fun resolveSelectedHandle(sessions: List<OverlayTerminalSession>): String {
+        if (sessions.isEmpty()) return ""
+        fun has(handle: String?): Boolean =
+            !handle.isNullOrEmpty() && sessions.any { it.handle == handle }
+        if (has(mTerminalSessionHandle)) return mTerminalSessionHandle
+        if (has(mUiState.terminalSessionHandle)) return mUiState.terminalSessionHandle
+        val prefHandle = try {
+            TermuxAppSharedPreferences.build(this, false)?.currentSession
+        } catch (e: Exception) {
+            null
+        }
+        if (has(prefHandle) && prefHandle != null) return prefHandle
+        return sessions.last().handle
+    }
+
     private fun refreshTerminal() {
         ensureTermuxBound()
-        val session = activeSession()
+        val service = mTermuxService
+        if (service == null) {
+            if (mUiState.terminalSessions.isNotEmpty()) mUiState.terminalSessions = emptyList()
+            markTerminalUnavailable()
+            return
+        }
+        val list = ArrayList<OverlayTerminalSession>()
+        try {
+            val rawSessions = ArrayList(service.termuxSessions)
+            for (i in rawSessions.indices) {
+                val ts = try {
+                    rawSessions[i].terminalSession
+                } catch (e: Exception) {
+                    null
+                } ?: continue
+                val handle = try {
+                    ts.mHandle
+                } catch (e: Exception) {
+                    ""
+                }
+                if (handle.isEmpty()) continue
+                list.add(OverlayTerminalSession(handle, terminalSessionTitle(ts, i)))
+            }
+        } catch (e: Exception) {
+        }
+        if (mUiState.terminalSessions != list) mUiState.terminalSessions = list
+        val handle = resolveSelectedHandle(list)
+        if (mUiState.terminalSessionHandle != handle) mUiState.terminalSessionHandle = handle
+        if (handle.isNotEmpty() && mTerminalSessionHandle != handle) {
+            mTerminalSessionHandle = handle
+            prefs(this).edit().putString(KEY_TERMINAL_SESSION, handle).apply()
+        }
+        if (list.isEmpty() && mUiState.terminalSessionPickerOpen) {
+            mUiState.terminalSessionPickerOpen = false
+        }
+        val session = if (handle.isNotEmpty()) {
+            try {
+                service.getTerminalSessionForHandle(handle)
+            } catch (e: Exception) {
+                null
+            }
+        } else null
         if (session == null) {
-            mUiState.terminalAvailable = false
-            mUiState.terminalCleared = false
-            if (mUiState.terminalLines.isNotEmpty()) mUiState.terminalLines = emptyList()
+            markTerminalUnavailable()
             return
         }
         mUiState.terminalAvailable = true
@@ -787,7 +894,62 @@ class OverlayService : Service(), OverlayActions {
         openActivity(Intent(this, TermuxActivity::class.java))
     }
 
+    override fun onTerminalInput(value: String) {
+        mUiState.terminalInput = value
+    }
+
+    override fun onTerminalSend() {
+        val session = activeSession()
+        if (session == null) {
+            mUiState.terminalAvailable = false
+            return
+        }
+        val payload = mUiState.terminalInput + "\n"
+        try {
+            val bytes = payload.toByteArray(Charsets.UTF_8)
+            session.write(bytes, 0, bytes.size)
+        } catch (e: Exception) {
+            return
+        }
+        mUiState.terminalInput = ""
+        mHandler.postDelayed({ refreshTerminal() }, 150L)
+        mHandler.postDelayed({ refreshTerminal() }, 450L)
+    }
+
+    override fun onTerminalSessionPicker(open: Boolean) {
+        if (open) refreshTerminal()
+        mUiState.terminalSessionPickerOpen = open && mUiState.terminalSessions.isNotEmpty()
+    }
+
+    override fun onTerminalSessionSelect(handle: String) {
+        val session = try {
+            mTermuxService?.getTerminalSessionForHandle(handle)
+        } catch (e: Exception) {
+            null
+        }
+        if (session == null) {
+            mUiState.terminalSessionPickerOpen = false
+            refreshTerminal()
+            return
+        }
+        mTerminalSessionHandle = handle
+        prefs(this).edit().putString(KEY_TERMINAL_SESSION, handle).apply()
+        mUiState.terminalSessionHandle = handle
+        mUiState.terminalSessionPickerOpen = false
+        mClearedTranscript = null
+        mUiState.terminalCleared = false
+        refreshTerminal()
+    }
+
     // ---------------------------------------------------------------- Agnes
+
+    private fun cancelAgnesRequest() {
+        mAgnesToken?.cancel()
+        mAgnesToken = null
+        mAgnesFuture?.cancel(true)
+        mAgnesFuture = null
+        ++mAgnesGen
+    }
 
     private fun refreshAgnesConfigured() {
         mUiState.agnesConfigured = try {
@@ -817,45 +979,61 @@ class OverlayService : Service(), OverlayActions {
         mUiState.agnesError = ""
         mUiState.agnesReply = ""
         mUiState.agnesCommand = ""
+        val token = AiStreamClient.CancelToken()
+        mAgnesToken = token
         val app = applicationContext
-        mAgnesExecutor.execute {
-            var reply: String? = null
-            var error: String? = null
-            try {
-                val agentName = AgentSettings.agentName(app)
-                val system = "Kamu $agentName di dalam Kaimux, terminal Android. Jawab ringkas " +
-                    "dalam Bahasa Indonesia. Jika pengguna meminta perintah terminal, tulis " +
-                    "perintah tepatnya di dalam satu blok kode markdown di awal jawaban."
-                reply = AgnesAi.chatStream(
-                    app,
-                    system,
-                    ArrayList<String>(),
-                    prompt,
-                    null
-                )
-            } catch (e: Exception) {
-                error = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-            }
-            mHandler.post {
-                if (gen != mAgnesGen) return@post
-                mUiState.agnesLoading = false
-                if (error != null) {
-                    mUiState.agnesError = "Gagal: $error"
-                    mUiState.agnesReply = ""
-                    mUiState.agnesCommand = ""
-                } else {
-                    val text = reply?.trim().orEmpty()
-                    mUiState.agnesError = ""
-                    mUiState.agnesReply = text
-                    mUiState.agnesCommand = extractCommand(text)
+        val future = try {
+            mAgnesExecutor.submit(Runnable {
+                var reply: String? = null
+                var error: String? = null
+                try {
+                    val agentName = AgentSettings.agentName(app)
+                    val system = "Kamu $agentName di dalam Kaimux, terminal Android. Jawab ringkas " +
+                        "dalam Bahasa Indonesia. Jika pengguna meminta perintah terminal, tulis " +
+                        "perintah tepatnya di dalam satu blok kode markdown di awal jawaban."
+                    reply = AgnesAgent.chatStandalone(
+                        app,
+                        system,
+                        ArrayList<String>(),
+                        prompt,
+                        null,
+                        token
+                    )
+                } catch (e: Exception) {
+                    error = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                 }
+                mHandler.post {
+                    if (gen != mAgnesGen) return@post
+                    if (mAgnesToken === token) mAgnesToken = null
+                    mAgnesFuture = null
+                    mUiState.agnesLoading = false
+                    if (error != null) {
+                        mUiState.agnesError = "Gagal: $error"
+                        mUiState.agnesReply = ""
+                        mUiState.agnesCommand = ""
+                    } else {
+                        val text = reply?.trim().orEmpty()
+                        mUiState.agnesError = ""
+                        mUiState.agnesReply = text
+                        mUiState.agnesCommand = extractCommand(text)
+                    }
+                }
+            })
+        } catch (e: Exception) {
+            if (gen == mAgnesGen) {
+                mAgnesToken = null
+                mAgnesFuture = null
+                mUiState.agnesLoading = false
+                mUiState.agnesError = "Gagal: " + (e.message ?: e.javaClass.simpleName)
             }
+            return
         }
+        mAgnesFuture = future
     }
 
     override fun onAgnesCancel() {
         if (!mUiState.agnesLoading) return
-        ++mAgnesGen
+        cancelAgnesRequest()
         mUiState.agnesLoading = false
         mUiState.agnesError = "Dibatalkan"
         mUiState.agnesReply = ""
@@ -1072,7 +1250,9 @@ class OverlayService : Service(), OverlayActions {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or
             (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, OverlaySettingsActivity::class.java), flags
+            this, 0,
+            Intent(this, com.termux.app.activities.SettingsActivity::class.java),
+            flags
         )
         val stop = PendingIntent.getService(
             this, 1,

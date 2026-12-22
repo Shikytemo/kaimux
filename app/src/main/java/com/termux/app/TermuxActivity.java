@@ -1216,53 +1216,22 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         meta.setText(sb.toString());
     }
 
-    /** Floating pill nav + Menu Lainnya sheet, same handlers as Home. */
+    /** Floating pill nav: Terminal, Home, Setelan. */
     private void setFloatingNav() {
         com.termux.app.home.BlurFocus.enter(this);
-        View sheet = findViewById(R.id.terminal_more_sheet);
-        View more = findViewById(R.id.term_nav_more);
-        if (sheet == null || more == null) return;
-        more.setOnClickListener(v -> {
-            boolean show = sheet.getVisibility() != View.VISIBLE;
-            sheet.setVisibility(show ? View.VISIBLE : View.GONE);
-            com.termux.app.home.BlurFocus.setBackgroundBlurred(this, show, sheet);
-        });
-        findViewById(R.id.terminal_more_close).setOnClickListener(v -> {
-            sheet.setVisibility(View.GONE);
-            com.termux.app.home.BlurFocus.setBackgroundBlurred(this, false, sheet);
-        });
+        View settings = findViewById(R.id.term_nav_settings);
+        if (settings == null) return;
+        settings.setOnClickListener(v ->
+            com.termux.app.home.BlurFocus.exitThen(this, () ->
+                startActivity(new Intent(this,
+                    com.termux.app.activities.SettingsActivity.class))));
         findViewById(R.id.term_nav_terminal).setOnClickListener(v -> {
-            sheet.setVisibility(View.GONE);
-            com.termux.app.home.BlurFocus.setBackgroundBlurred(this, false, sheet);
             if (mTerminalView != null) mTerminalView.requestFocus();
         });
         findViewById(R.id.term_nav_home).setOnClickListener(v ->
             com.termux.app.home.BlurFocus.exitThen(this, () ->
                 startActivity(new Intent(this,
                     com.termux.app.home.KaimuxHomeActivity.class))));
-        android.widget.TextView aiLabel = findViewById(R.id.term_tile_ai_label);
-        if (aiLabel != null) aiLabel.setText(
-            com.termux.app.home.AgentSettings.agentName(this));
-        java.util.Map<Integer, Class<?>> tiles = new java.util.HashMap<>();
-        tiles.put(R.id.term_tile_files, com.termux.app.home.FileBrowserActivity.class);
-        tiles.put(R.id.term_tile_music, com.termux.app.home.MusicActivity.class);
-        tiles.put(R.id.term_tile_github, com.termux.app.home.GitHubActivity.class);
-        tiles.put(R.id.term_tile_ai, com.termux.app.home.AiActivity.class);
-        tiles.put(R.id.term_tile_sftp, com.termux.app.home.SftpActivity.class);
-        tiles.put(R.id.term_tile_ssh, com.termux.app.home.SshManagerActivity.class);
-        tiles.put(R.id.term_tile_vault, com.termux.app.home.VaultActivity.class);
-        tiles.put(R.id.term_tile_log, com.termux.app.home.LogActivity.class);
-        tiles.put(R.id.term_tile_settings,
-            com.termux.app.activities.SettingsActivity.class);
-        for (java.util.Map.Entry<Integer, Class<?>> e : tiles.entrySet()) {
-            View tile = findViewById(e.getKey());
-            if (tile != null) tile.setOnClickListener(v -> {
-                sheet.setVisibility(View.GONE);
-                com.termux.app.home.BlurFocus.setBackgroundBlurred(this, false, sheet);
-                com.termux.app.home.BlurFocus.exitThen(this, () ->
-                    startActivity(new Intent(this, e.getValue())));
-            });
-        }
     }
 
     @SuppressLint("RtlHardcoded")
@@ -1271,12 +1240,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         View quickSolve = findViewById(R.id.terminal_quicksolve_sheet);
         if (quickSolve != null && quickSolve.getVisibility() == View.VISIBLE) {
             hideQuickSolve();
-            return;
-        }
-        View moreSheet = findViewById(R.id.terminal_more_sheet);
-        if (moreSheet != null && moreSheet.getVisibility() == View.VISIBLE) {
-            moreSheet.setVisibility(View.GONE);
-            com.termux.app.home.BlurFocus.setBackgroundBlurred(this, false, moreSheet);
             return;
         }
         if (getDrawer().isDrawerOpen(Gravity.LEFT)) {

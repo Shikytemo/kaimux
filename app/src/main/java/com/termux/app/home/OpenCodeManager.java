@@ -454,7 +454,8 @@ public final class OpenCodeManager {
         }
 
         if (ordered.isEmpty()) {
-            throw new IOException("Tidak menemukan paket OpenCode terbaru. " + String.join(" · ", errors));
+            throw new IOException("Tidak menemukan paket OpenCode terbaru. "
+                + android.text.TextUtils.join(" · ", errors));
         }
 
         prefs(context).edit()

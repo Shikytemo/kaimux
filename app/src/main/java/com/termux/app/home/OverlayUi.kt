@@ -20,11 +20,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -42,6 +45,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -59,6 +63,9 @@ import com.termux.R
 /** One rendered line of the active terminal transcript. */
 data class OverlayTerminalLine(val text: String, val prompt: Boolean)
 
+/** A selectable Termux terminal session in the mini terminal panel. */
+data class OverlayTerminalSession(val handle: String, val title: String)
+
 /**
  * Observable state shared by the floating overlay window and the preview on
  * the settings screen. All values come from real services in the live window;
@@ -72,6 +79,10 @@ class OverlayUiState {
     var terminalAvailable by mutableStateOf(false)
     var terminalLines by mutableStateOf<List<OverlayTerminalLine>>(emptyList())
     var terminalCleared by mutableStateOf(false)
+    var terminalInput by mutableStateOf("")
+    var terminalSessions by mutableStateOf<List<OverlayTerminalSession>>(emptyList())
+    var terminalSessionHandle by mutableStateOf("")
+    var terminalSessionPickerOpen by mutableStateOf(false)
 
     var agnesInput by mutableStateOf("")
     var agnesReply by mutableStateOf("")
@@ -99,6 +110,10 @@ interface OverlayActions {
     fun onTerminalCtrlC()
     fun onTerminalClear()
     fun onTerminalOpen()
+    fun onTerminalInput(value: String)
+    fun onTerminalSend()
+    fun onTerminalSessionPicker(open: Boolean)
+    fun onTerminalSessionSelect(handle: String)
     fun onAgnesInput(value: String)
     fun onAgnesSend()
     fun onAgnesCancel()
@@ -208,13 +223,15 @@ private fun OverlayTopBar(state: OverlayUiState, actions: OverlayActions) {
             .fillMaxWidth()
             .height(32.dp)
     ) {
-        // Drag handle
+        // Full-header drag surface placed behind the controls. The tab pills and
+        // minimize button are later siblings with their own click handling, so
+        // they take the touch instead of starting a drag. Keeping the drag area
+        // across the whole header (not only the small handle) means the window
+        // can still be moved while the terminal input/IME is focused.
         Box(
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .size(32.dp)
-                .clip(CircleShape)
-                .pointerInput(Unit) {
+                .matchParentSize()
+                .pointerInput(actions) {
                     detectDragGestures(
                         onDragStart = {},
                         onDrag = { change, amount ->
@@ -224,7 +241,13 @@ private fun OverlayTopBar(state: OverlayUiState, actions: OverlayActions) {
                         onDragEnd = { actions.onDragEnd() },
                         onDragCancel = { actions.onDragEnd() }
                     )
-                },
+                }
+        )
+        // Drag handle
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(32.dp),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -364,7 +387,101 @@ private fun MiniLink(label: String, description: String, onClick: () -> Unit) {
 
 @Composable
 private fun TerminalPanel(state: OverlayUiState, actions: OverlayActions) {
+    val keyboard = LocalSoftwareKeyboardController.current
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val sessions = state.terminalSessions
+        val selectedIndex = sessions.indexOfFirst { it.handle == state.terminalSessionHandle }
+            .let { if (it < 0) 0 else it }
+        val selected = sessions.getOrNull(selectedIndex)
+        val chipShape = RoundedCornerShape(999.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(chipShape)
+                .background(OverlaySurfaceContainer)
+                .border(1.dp, OverlayOutlineVariant, chipShape)
+                .clickable(
+                    enabled = state.terminalAvailable && sessions.isNotEmpty(),
+                    role = Role.Button
+                ) { actions.onTerminalSessionPicker(!state.terminalSessionPickerOpen) }
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            val chipText = if (selected == null || !state.terminalAvailable) {
+                stringResource(R.string.kaimux_overlay_no_terminal)
+            } else {
+                stringResource(
+                    R.string.kaimux_overlay_session_chip,
+                    selectedIndex + 1,
+                    sessions.size,
+                    selected.title
+                )
+            }
+            Text(
+                text = chipText,
+                color = if (state.terminalAvailable) OverlayOnSurface else OverlayOnSurfaceVariant,
+                fontSize = 11.sp,
+                fontFamily = Kaimux2026.Mono,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (state.terminalSessionPickerOpen && sessions.isNotEmpty()) {
+            val pickerShape = RoundedCornerShape(12.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 132.dp)
+                    .clip(pickerShape)
+                    .background(OverlaySurfaceContainer.copy(alpha = 0.96f))
+                    .border(1.dp, OverlayOutlineVariant, pickerShape)
+                    .verticalScroll(rememberScrollState())
+                    .padding(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                sessions.forEachIndexed { index, item ->
+                    val active = item.handle == state.terminalSessionHandle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (active) OverlayPrimary.copy(alpha = 0.16f)
+                                else Color.Transparent
+                            )
+                            .clickable(role = Role.Button) {
+                                actions.onTerminalSessionSelect(item.handle)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            color = OverlayOnSurfaceVariant,
+                            fontSize = 11.sp,
+                            fontFamily = Kaimux2026.Mono
+                        )
+                        Text(
+                            text = item.title,
+                            color = if (active) OverlayOnSurface else OverlayOnSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontFamily = Kaimux2026.Mono,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (active) {
+                            Text(
+                                text = "●",
+                                color = OverlayPrimary,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
         MiniInnerBox(
             modifier = Modifier.heightIn(min = 56.dp),
             padding = 4.dp
@@ -411,6 +528,73 @@ private fun TerminalPanel(state: OverlayUiState, actions: OverlayActions) {
                 label = "Buka",
                 description = stringResource(R.string.kaimux_overlay_open_terminal)
             ) { actions.onTerminalOpen() }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            val inputShape = RoundedCornerShape(999.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(32.dp)
+                    .clip(inputShape)
+                    .background(OverlaySurfaceContainer)
+                    .border(1.dp, OverlayOutlineVariant, inputShape)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (state.terminalInput.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.kaimux_overlay_terminal_input_hint),
+                        color = OverlayOnSurfaceVariant,
+                        fontSize = 12.sp,
+                        fontFamily = Kaimux2026.Mono,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = state.terminalInput,
+                    onValueChange = actions::onTerminalInput,
+                    enabled = state.terminalAvailable,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = OverlayOnSurface,
+                        fontSize = 12.sp,
+                        fontFamily = Kaimux2026.Mono
+                    ),
+                    cursorBrush = SolidColor(OverlayPrimary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { actions.onTerminalSend() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { if (it.isFocused) keyboard?.show() }
+                )
+            }
+            val sendDesc = stringResource(R.string.kaimux_overlay_send_command)
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (state.terminalAvailable) OverlayPrimary
+                        else OverlaySurfaceContainer.copy(alpha = 0.5f)
+                    )
+                    .clickable(enabled = state.terminalAvailable, role = Role.Button) {
+                        actions.onTerminalSend()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_kaimux_arrow_up),
+                    contentDescription = sendDesc,
+                    tint = if (state.terminalAvailable) OverlayOnPrimary
+                    else OverlayOnSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }

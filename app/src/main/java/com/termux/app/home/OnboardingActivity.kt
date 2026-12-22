@@ -68,6 +68,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * Setup 2 langkah, persis desain Stitch Monochrome Glass: (1) nama panggilan
@@ -98,37 +99,26 @@ class OnboardingActivity : AppCompatActivity() {
     private var mName by mutableStateOf("")
     private var mPhoto by mutableStateOf<Bitmap?>(null)
     private var mPhotoChanged = false
+    private var mPhotoUri: Uri? = null
+    private var mPhotoLoadGen = 0
     private var mShowPermissions by mutableStateOf(false)
     private var mFinished = false
     private var mStorageRequested = false
+    private val mExecutor = Executors.newSingleThreadExecutor()
 
     private val mGalleryPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri == null) return@registerForActivityResult
-            Thread {
-                val bitmap = try {
-                    contentResolver.openInputStream(uri)?.use {
-                        BitmapFactory.decodeStream(it)
-                    }
-                } catch (e: Exception) {
-                    null
-                }
-                runOnUiThread {
-                    if (bitmap != null) {
-                        mPhoto = bitmap
-                        mPhotoChanged = true
-                    } else {
-                        Toast.makeText(this, "Foto tidak bisa dibaca",
-                            Toast.LENGTH_LONG).show()
-                    }
-                }
-            }.start()
+            val picked = uri ?: return@registerForActivityResult
+            mPhotoUri = picked
+            mPhotoChanged = true
+            loadPhotoPreview(picked, fromPicker = true)
         }
 
     private val mCameraPicker =
         registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
             if (bitmap != null) {
                 mPhoto = bitmap
+                mPhotoUri = null
                 mPhotoChanged = true
             }
         }
@@ -142,7 +132,16 @@ class OnboardingActivity : AppCompatActivity() {
         val savedName = MusicProviders.profileName(this)
         mName = savedInstanceState?.getString("name") ?: savedName
         mStep = savedInstanceState?.getInt("step", 1) ?: 1
-        loadSavedPhoto()
+        mPhotoChanged = savedInstanceState?.getBoolean("photo_changed", false) ?: false
+        mPhotoUri = savedInstanceState?.getString("photo_uri")?.let {
+            runCatching { Uri.parse(it) }.getOrNull()
+        }
+        val restoredUri = mPhotoUri
+        if (mPhotoChanged && restoredUri != null) {
+            loadPhotoPreview(restoredUri, fromPicker = false, restoring = true)
+        } else {
+            loadSavedPhoto()
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -164,22 +163,71 @@ class OnboardingActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putString("name", mName)
         outState.putInt("step", mStep)
+        outState.putBoolean("photo_changed", mPhotoChanged)
+        mPhotoUri?.let { outState.putString("photo_uri", it.toString()) }
+    }
+
+    override fun onDestroy() {
+        mExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun loadSavedPhoto() {
         val value = getSharedPreferences("kaimux_home", MODE_PRIVATE)
             .getString("portrait_uri", null)
         if (value.isNullOrEmpty()) return
-        Thread {
-            val bitmap = try {
-                contentResolver.openInputStream(Uri.parse(value))?.use {
-                    BitmapFactory.decodeStream(it)
+        val uri = runCatching { Uri.parse(value) }.getOrNull() ?: return
+        loadPhotoPreview(uri, fromPicker = false)
+    }
+
+    private fun loadPhotoPreview(uri: Uri, fromPicker: Boolean, restoring: Boolean = false) {
+        val gen = ++mPhotoLoadGen
+        try {
+            mExecutor.execute {
+                val bitmap = decodeScaledBitmap(uri)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || gen != mPhotoLoadGen) return@runOnUiThread
+                    if (bitmap != null) {
+                        when {
+                            fromPicker -> {
+                                mPhotoUri = uri
+                                mPhotoChanged = true
+                                mPhoto = bitmap
+                            }
+                            restoring -> mPhoto = bitmap
+                            !mPhotoChanged -> mPhoto = bitmap
+                        }
+                    } else if (fromPicker) {
+                        Toast.makeText(this, "Foto tidak bisa dibaca",
+                            Toast.LENGTH_LONG).show()
+                    }
                 }
-            } catch (e: Exception) {
-                null
             }
-            if (bitmap != null) runOnUiThread { if (!mPhotoChanged) mPhoto = bitmap }
-        }.start()
+        } catch (_: Exception) {
+            // Executor sedang dimatikan karena activity sudah ditutup.
+        }
+    }
+
+    /** Decode dengan bounds + inSampleSize agar foto 12MP+ tidak OOM di UI. */
+    private fun decodeScaledBitmap(uri: Uri): Bitmap? {
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+            while (maxSide / sample > 1080) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            return contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, options)
+            }
+        } catch (_: OutOfMemoryError) {
+            return null
+        } catch (_: Exception) {
+            return null
+        }
     }
 
     private fun slug(name: String): String {
@@ -219,25 +267,61 @@ class OnboardingActivity : AppCompatActivity() {
         mFinished = true
         if (saveName && mName.trim().isNotEmpty())
             MusicProviders.saveProfileName(this, mName.trim())
-        if (savePhoto && mPhotoChanged) mPhoto?.let { savePhoto(it) }
-        getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
-            .putBoolean(PREF_ONBOARDING_DONE, true).apply()
-        finish()
+        val photo = if (savePhoto && mPhotoChanged) mPhoto else null
+        if (photo != null) {
+            savePhoto(photo) {
+                if (!isFinishing && !isDestroyed) finish()
+            }
+        } else {
+            getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
+                .putBoolean(PREF_ONBOARDING_DONE, true).apply()
+            finish()
+        }
     }
 
-    /** Foto disalin ke penyimpanan app; portrait_uri yang sama dengan Foto
-     *  Home. Skala/offset yang sudah diatur user tidak disentuh. */
-    private fun savePhoto(bitmap: Bitmap) {
+    /** Foto disalin ke penyimpanan app di background; portrait_uri yang sama
+     *  dengan Foto Home. Skala/offset yang sudah diatur user tidak disentuh. */
+    private fun savePhoto(bitmap: Bitmap, onDone: () -> Unit) {
         try {
-            val file = File(filesDir, "profile_photo.jpg")
-            FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            mExecutor.execute {
+                var error: String? = null
+                try {
+                    val file = File(filesDir, "profile_photo.jpg")
+                    FileOutputStream(file).use { out ->
+                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out))
+                            error = "kompresi JPEG gagal"
+                    }
+                    val prefs = getSharedPreferences("kaimux_home", MODE_PRIVATE)
+                    val edit = prefs.edit().putBoolean(PREF_ONBOARDING_DONE, true)
+                    if (error == null) {
+                        edit.putString("portrait_uri", Uri.fromFile(file).toString())
+                    }
+                    edit.apply()
+                } catch (e: OutOfMemoryError) {
+                    error = "memori tidak cukup"
+                    getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
+                        .putBoolean(PREF_ONBOARDING_DONE, true).apply()
+                } catch (e: Exception) {
+                    error = e.message ?: "kesalahan tidak diketahui"
+                    getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
+                        .putBoolean(PREF_ONBOARDING_DONE, true).apply()
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (error != null) {
+                        Toast.makeText(this, "Foto gagal disimpan: $error",
+                            Toast.LENGTH_LONG).show()
+                    }
+                    onDone()
+                }
             }
-            getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
-                .putString("portrait_uri", Uri.fromFile(file).toString()).apply()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Foto gagal disimpan: ${e.message}",
-                Toast.LENGTH_LONG).show()
+        } catch (_: Exception) {
+            // Executor sudah mati: jangan biarkan UI menggantung.
+            if (!isFinishing && !isDestroyed) {
+                Toast.makeText(this, "Foto gagal disimpan",
+                    Toast.LENGTH_LONG).show()
+                onDone()
+            }
         }
     }
 

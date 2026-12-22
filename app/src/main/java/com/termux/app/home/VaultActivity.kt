@@ -40,6 +40,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +63,9 @@ import androidx.core.content.ContextCompat
 import com.termux.R
 import com.termux.app.TermuxActivity
 import java.util.UUID
+import java.util.concurrent.Executors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Brankas (Stitch design, Kaii 2026-12-18). AES-256-GCM + Android
@@ -74,10 +79,13 @@ class VaultActivity : AppCompatActivity() {
 
     private data class Row(
         val id: String, val name: String, val project: String,
-        val category: String, val masked: String, val vaultItem: VaultStore.Item?
+        val category: String, val masked: String, val vaultItem: VaultStore.Item?,
+        val sftpPasswordEnc: String? = null
     )
 
-    private var mItems by mutableStateOf<List<VaultStore.Item>>(emptyList())
+    private var mRows by mutableStateOf<List<Row>>(emptyList())
+    private var mShownRows by mutableStateOf<List<Row>>(emptyList())
+    private var mRowsLoading by mutableStateOf(true)
     private var mSearch by mutableStateOf("")
     private var mFilter by mutableStateOf("Semua")
     private var mDetail by mutableStateOf<Row?>(null)
@@ -87,6 +95,12 @@ class VaultActivity : AppCompatActivity() {
     private var mMoreOpen by mutableStateOf(false)
     private var mConfirmDelete by mutableStateOf<Row?>(null)
     private val mMain = Handler(Looper.getMainLooper())
+    private val mIo = Executors.newSingleThreadExecutor()
+    private var mRowsGen = 0
+    private var mClipClearRunnable: Runnable? = null
+    private var mRevealRunnable: Runnable? = null
+    private var mLastCopied: String? = null
+    private var mClipGen = 0
 
     private val textMain get() = Kaimux2026.TextMain
     private val textDim get() = Kaimux2026.TextDim
@@ -95,25 +109,66 @@ class VaultActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE)
-        mItems = VaultStore.list(this)
         setContent { Screen() }
         BlurFocus.enter(this)
     }
 
     override fun onResume() {
         super.onResume()
-        mItems = VaultStore.list(this)
+        loadRows()
     }
 
-    private fun rows(): List<Row> {
+    override fun onDestroy() {
+        cancelClipTimer()
+        cancelRevealTimer()
+        mIo.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun runIo(block: () -> Unit) {
+        if (isFinishing || isDestroyed) return
+        try {
+            mIo.execute(block)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun cancelClipTimer() {
+        mClipClearRunnable?.let { mMain.removeCallbacks(it) }
+        mClipClearRunnable = null
+        mClipGen++
+    }
+
+    private fun cancelRevealTimer() {
+        mRevealRunnable?.let { mMain.removeCallbacks(it) }
+        mRevealRunnable = null
+    }
+
+    private fun loadRows() {
+        val gen = ++mRowsGen
+        val ctx = applicationContext
+        mRowsLoading = true
+        runIo {
+            val items = VaultStore.list(ctx)
+            val rows = runCatching { buildRows(ctx, items) }.getOrDefault(emptyList())
+            mMain.post {
+                if (gen != mRowsGen || isFinishing || isDestroyed) return@post
+                mRows = rows
+                mRowsLoading = false
+            }
+        }
+    }
+
+    /** Dijalankan di IO thread: semua dekripsi Keystore & SftpStore.list di sini. */
+    private fun buildRows(ctx: Context, items: List<VaultStore.Item>): List<Row> {
         val out = ArrayList<Row>()
-        mItems.forEach { item ->
+        items.forEach { item ->
             out.add(Row(item.id, item.name, item.project, item.category,
                 VaultStore.mask(VaultStore.decrypt(item.valueEnc)), item))
         }
         // Existing app secrets, masked, with honest source labels.
         runCatching {
-            val key = AgnesAi.apiKey(this)
+            val key = AgnesAi.apiKey(ctx)
             if (!key.isNullOrEmpty()) {
                 out.add(Row("existing-provider", "API_KEY_PROVIDER",
                     "Provider agent · penyimpanan lama", "API Key",
@@ -121,8 +176,8 @@ class VaultActivity : AppCompatActivity() {
             }
         }
         runCatching {
-            if (GitHubAuth.isConnected(this)) {
-                val token = GitHubAuth.getToken(this)
+            if (GitHubAuth.isConnected(ctx)) {
+                val token = GitHubAuth.getToken(ctx)
                 if (!token.isNullOrEmpty()) {
                     out.add(Row("existing-github", "GITHUB_TOKEN",
                         "GitHub · penyimpanan lama", "Token",
@@ -130,27 +185,26 @@ class VaultActivity : AppCompatActivity() {
                 }
             }
         }
-        SftpStore.list(this).filter { it.hasPassword() }.forEach { profile ->
+        SftpStore.list(ctx).filter { it.hasPassword() }.forEach { profile ->
             out.add(Row("existing-sftp-" + profile.id,
                 "SFTP_" + profile.name.uppercase().replace(Regex("[^A-Z0-9]"), "_"),
                 "Host SFTP/SSH · terenkripsi Keystore", "Token",
-                VaultStore.mask(SftpStore.decryptPassword(profile.passwordEnc)), null))
+                VaultStore.mask(SftpStore.decryptPassword(profile.passwordEnc)), null,
+                profile.passwordEnc))
         }
         return out
     }
 
-    private fun valueOf(row: Row): String {
+    /** Selalu dipanggil dari IO thread; tidak pernah menyentuh UI. */
+    private fun valueOf(ctx: Context, row: Row): String {
         row.vaultItem?.let { return VaultStore.decrypt(it.valueEnc) }
         return when {
-            row.id == "existing-provider" -> runCatching { AgnesAi.apiKey(this) ?: "" }
+            row.id == "existing-provider" -> runCatching { AgnesAi.apiKey(ctx) ?: "" }
                 .getOrDefault("")
-            row.id == "existing-github" -> runCatching { GitHubAuth.getToken(this) ?: "" }
+            row.id == "existing-github" -> runCatching { GitHubAuth.getToken(ctx) ?: "" }
                 .getOrDefault("")
-            row.id.startsWith("existing-sftp-") -> {
-                val profile = SftpStore.list(this)
-                    .firstOrNull { it.id == row.id.removePrefix("existing-sftp-") }
-                if (profile != null) SftpStore.decryptPassword(profile.passwordEnc) else ""
-            }
+            row.id.startsWith("existing-sftp-") ->
+                row.sftpPasswordEnc?.let { SftpStore.decryptPassword(it) } ?: ""
             else -> ""
         }
     }
@@ -185,36 +239,96 @@ class VaultActivity : AppCompatActivity() {
 
     private fun reveal(row: Row) {
         biometricGate {
-            mRevealed = valueOf(row)
-            mMain.postDelayed({ mRevealed = null }, 15000)
+            if (isFinishing || isDestroyed) return@biometricGate
+            val ctx = applicationContext
+            runIo {
+                val value = valueOf(ctx, row)
+                mMain.post {
+                    if (isFinishing || isDestroyed) return@post
+                    mRevealed = value
+                    cancelRevealTimer()
+                    val hide = Runnable {
+                        if (isFinishing || isDestroyed) return@Runnable
+                        mRevealed = null
+                        mRevealRunnable = null
+                    }
+                    mRevealRunnable = hide
+                    mMain.postDelayed(hide, 15000)
+                }
+            }
         }
     }
 
     private fun copyValue(row: Row) {
         biometricGate {
-            val value = valueOf(row)
-            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = ClipData.newPlainText("secret", value)
-            clip.description.extras = android.os.PersistableBundle().apply {
-                putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
-            }
-            clipboard.setPrimaryClip(clip)
-            Toast.makeText(this, "Nilai disalin, clipboard dibersihkan 30 detik lagi",
-                Toast.LENGTH_SHORT).show()
-            mMain.postDelayed({
-                runCatching {
-                    if (android.os.Build.VERSION.SDK_INT >= 28) {
-                        clipboard.clearPrimaryClip()
-                    } else {
-                        clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+            if (isFinishing || isDestroyed) return@biometricGate
+            val ctx = applicationContext
+            runIo {
+                val value = valueOf(ctx, row)
+                mMain.post {
+                    if (isFinishing || isDestroyed) return@post
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val clip = ClipData.newPlainText("secret", value)
+                    clip.description.extras = android.os.PersistableBundle().apply {
+                        putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
                     }
+                    clipboard.setPrimaryClip(clip)
+                    mLastCopied = value
+                    Toast.makeText(this,
+                        "Nilai disalin, clipboard dibersihkan 30 detik lagi",
+                        Toast.LENGTH_SHORT).show()
+                    cancelClipTimer()
+                    val gen = mClipGen
+                    val clear = Runnable {
+                        if (gen != mClipGen) return@Runnable
+                        if (isFinishing || isDestroyed) return@Runnable
+                        if (mLastCopied != value) return@Runnable
+                        val currentText = runCatching {
+                            clipboard.primaryClip?.takeIf { it.itemCount > 0 }
+                                ?.getItemAt(0)?.coerceToText(this)?.toString()
+                        }.getOrNull()
+                        // Jangan pernah menghapus clipboard yang sudah diganti app lain.
+                        if (currentText != value) return@Runnable
+                        runCatching {
+                            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                                clipboard.clearPrimaryClip()
+                            } else {
+                                clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+                            }
+                        }
+                        mLastCopied = null
+                        mClipClearRunnable = null
+                    }
+                    mClipClearRunnable = clear
+                    mMain.postDelayed(clear, 30000)
                 }
-            }, 30000)
+            }
         }
     }
 
     @Composable
     private fun Screen() {
+        DisposableEffect(Unit) {
+            onDispose {
+                cancelClipTimer()
+                cancelRevealTimer()
+            }
+        }
+        LaunchedEffect(mRows, mSearch, mFilter) {
+            val rows = mRows
+            val query = mSearch
+            val filter = mFilter
+            val result = withContext(Dispatchers.IO) {
+                rows.filter { row ->
+                    val filterOk = filter == "Semua" || row.category == filter
+                    val searchOk = query.isBlank() ||
+                        row.name.contains(query, true) ||
+                        row.project.contains(query, true)
+                    filterOk && searchOk
+                }
+            }
+            if (!isFinishing && !isDestroyed) mShownRows = result
+        }
         MaterialTheme(colorScheme = Kaimux2026.ColorScheme, typography = Kaimux2026.Typography) {
             Box(Modifier.fillMaxSize().background(Color(0xFF0E0E0E))) {
                 Kaimux2026.AmbientBackdrop()
@@ -225,7 +339,7 @@ class VaultActivity : AppCompatActivity() {
                         .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 112.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    val allRows = rows()
+                    val allRows = mRows
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("TERENKRIPSI · AES-256 · ${allRows.size} ITEM",
@@ -300,13 +414,7 @@ class VaultActivity : AppCompatActivity() {
                         }
                     }
 
-                    val shown = allRows.filter { row ->
-                        val filterOk = mFilter == "Semua" || row.category == mFilter
-                        val searchOk = mSearch.isBlank() ||
-                            row.name.contains(mSearch, true) ||
-                            row.project.contains(mSearch, true)
-                        filterOk && searchOk
-                    }
+                    val shown = mShownRows
                     if (shown.isEmpty()) {
                         Column(
                             Modifier.fillMaxWidth()
@@ -319,7 +427,9 @@ class VaultActivity : AppCompatActivity() {
                                 contentDescription = null, tint = textDim,
                                 modifier = Modifier.size(28.dp))
                             Text(
-                                if (allRows.isEmpty()) "Brankas masih kosong."
+                                if (allRows.isEmpty())
+                                    if (mRowsLoading) "Memuat brankas…"
+                                    else "Brankas masih kosong."
                                 else "Tidak ada item yang cocok.",
                                 color = textDim, fontSize = 14.sp)
                         }
@@ -384,10 +494,18 @@ class VaultActivity : AppCompatActivity() {
                     text = { Text("Item terenkripsi dihapus permanen.", color = textDim) },
                     confirmButton = {
                         TextButton(onClick = {
-                            row.vaultItem?.let { VaultStore.delete(this@VaultActivity, it.id) }
-                            mItems = VaultStore.list(this@VaultActivity)
+                            val item = row.vaultItem
                             mConfirmDelete = null
                             mDetail = null
+                            if (item != null) {
+                                val ctx = applicationContext
+                                runIo {
+                                    VaultStore.delete(ctx, item.id)
+                                    mMain.post {
+                                        if (!isFinishing && !isDestroyed) loadRows()
+                                    }
+                                }
+                            }
                         }) { Text("Hapus", color = Kaimux2026.Danger) }
                     },
                     dismissButton = {
@@ -424,19 +542,25 @@ class VaultActivity : AppCompatActivity() {
                     }
                     DetailAction("Salin Nilai") { copyValue(row) }
                     DetailAction("Pakai di " + AgentSettings.agentName(this@VaultActivity)) {
-                        val value = valueOf(row)
-                        if (value.isEmpty()) {
-                            Toast.makeText(this@VaultActivity, "Nilai kosong",
-                                Toast.LENGTH_SHORT).show()
-                        } else {
-                            AgnesAi.saveSettings(this@VaultActivity, value,
-                                AgnesAi.model(this@VaultActivity),
-                                AgnesAi.baseUrl(this@VaultActivity))
-                            Toast.makeText(this@VaultActivity,
-                                "API key provider agent terpasang (termasking)",
-                                Toast.LENGTH_SHORT).show()
-                            mDetail = null
-                            mRevealed = null
+                        val ctx = applicationContext
+                        runIo {
+                            val value = valueOf(ctx, row)
+                            mMain.post {
+                                if (isFinishing || isDestroyed) return@post
+                                if (value.isEmpty()) {
+                                    Toast.makeText(this@VaultActivity, "Nilai kosong",
+                                        Toast.LENGTH_SHORT).show()
+                                } else {
+                                    AgnesAi.saveSettings(this@VaultActivity, value,
+                                        AgnesAi.model(this@VaultActivity),
+                                        AgnesAi.baseUrl(this@VaultActivity))
+                                    Toast.makeText(this@VaultActivity,
+                                        "API key provider agent terpasang (termasking)",
+                                        Toast.LENGTH_SHORT).show()
+                                    mDetail = null
+                                    mRevealed = null
+                                }
+                            }
                         }
                     }
                     if (row.vaultItem != null) {
@@ -527,25 +651,39 @@ class VaultActivity : AppCompatActivity() {
                             "Nama dan nilai wajib diisi", Toast.LENGTH_SHORT).show()
                         return@TextButton
                     }
-                    val item = VaultStore.Item().apply {
-                        id = existing?.id ?: UUID.randomUUID().toString()
-                        this.name = normalized
-                        this.project = project.trim().ifEmpty { "Umum" }
-                        this.category = category
-                        valueEnc = if (value.isNotEmpty()) VaultStore.encrypt(value)
-                            else existing?.valueEnc ?: ""
+                    val existingId = existing?.id
+                    val existingEnc = existing?.valueEnc ?: ""
+                    val projectValue = project.trim().ifEmpty { "Umum" }
+                    val categoryValue = category
+                    val valueInput = value
+                    val ctx = applicationContext
+                    runIo {
+                        val item = VaultStore.Item().apply {
+                            id = existingId ?: UUID.randomUUID().toString()
+                            name = normalized
+                            project = projectValue
+                            this.category = categoryValue
+                            valueEnc = if (valueInput.isNotEmpty())
+                                VaultStore.encrypt(valueInput) else existingEnc
+                        }
+                        if (item.valueEnc.isEmpty()) {
+                            mMain.post {
+                                if (isFinishing || isDestroyed) return@post
+                                Toast.makeText(this@VaultActivity,
+                                    "Enkripsi gagal, item tidak disimpan",
+                                    Toast.LENGTH_LONG).show()
+                            }
+                            return@runIo
+                        }
+                        VaultStore.save(ctx, item)
+                        mMain.post {
+                            if (isFinishing || isDestroyed) return@post
+                            mShowAdd = false
+                            Toast.makeText(this@VaultActivity, "Tersimpan terenkripsi",
+                                Toast.LENGTH_SHORT).show()
+                            loadRows()
+                        }
                     }
-                    if (item.valueEnc.isEmpty()) {
-                        Toast.makeText(this@VaultActivity,
-                            "Enkripsi gagal, item tidak disimpan",
-                            Toast.LENGTH_LONG).show()
-                        return@TextButton
-                    }
-                    VaultStore.save(this@VaultActivity, item)
-                    mItems = VaultStore.list(this@VaultActivity)
-                    mShowAdd = false
-                    Toast.makeText(this@VaultActivity, "Tersimpan terenkripsi",
-                        Toast.LENGTH_SHORT).show()
                 }) { Text("Simpan Terenkripsi", color = Color.White) }
             },
             dismissButton = {

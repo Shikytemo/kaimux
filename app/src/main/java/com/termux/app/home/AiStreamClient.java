@@ -46,45 +46,126 @@ public final class AiStreamClient {
         public final List<ToolCall> toolCalls = new ArrayList<>();
     }
 
+    /**
+     * Request-scoped cooperative cancel signal. A token can be shared by an
+     * agent run (streaming + tools + approval) or created for one standalone
+     * request (overlay AI). Cancelling it also disconnects any in-flight HTTP
+     * connection so a blocked SSE read returns promptly.
+     */
+    public static final class CancelToken {
+        private volatile boolean mCancelled;
+        private final java.util.Set<HttpURLConnection> mConnections =
+            java.util.Collections.newSetFromMap(
+                new java.util.concurrent.ConcurrentHashMap<HttpURLConnection, Boolean>());
+
+        public CancelToken() {}
+
+        public void cancel() {
+            mCancelled = true;
+            for (HttpURLConnection conn : mConnections) {
+                try {
+                    conn.disconnect();
+                } catch (Exception ignored) {
+                }
+            }
+            mConnections.clear();
+        }
+
+        public boolean isCancelled() {
+            return mCancelled || Thread.currentThread().isInterrupted();
+        }
+
+        void attach(HttpURLConnection conn) {
+            if (conn == null) return;
+            if (mCancelled) {
+                try {
+                    conn.disconnect();
+                } catch (Exception ignored) {
+                }
+                return;
+            }
+            mConnections.add(conn);
+            if (mCancelled) {
+                mConnections.remove(conn);
+                try {
+                    conn.disconnect();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        void detach(HttpURLConnection conn) {
+            if (conn != null) mConnections.remove(conn);
+        }
+    }
+
     private AiStreamClient() {}
+
+    private static boolean isCancelled(CancelToken token) {
+        return (token != null && token.isCancelled())
+            || Thread.currentThread().isInterrupted();
+    }
 
     public static Response complete(AiProfile profile, JSONArray messages,
                                     JSONArray tools, StreamCallback callback) throws Exception {
+        return complete(profile, messages, tools, callback, null);
+    }
+
+    public static Response complete(AiProfile profile, JSONArray messages,
+                                    JSONArray tools, StreamCallback callback,
+                                    CancelToken cancelToken) throws Exception {
+        if (isCancelled(cancelToken)) {
+            throw new java.util.concurrent.CancellationException("Dibatalkan");
+        }
         Exception last = null;
         for (int attempt = 0; attempt < 3; attempt++) {
             try {
-                return completeOnce(profile, messages, tools, callback);
+                Response result = completeOnce(profile, messages, tools, callback, cancelToken);
+                if (isCancelled(cancelToken)) {
+                    throw new java.util.concurrent.CancellationException("Dibatalkan");
+                }
+                return result;
             } catch (Exception e) {
                 last = e;
-                if (AgnesAgent.cancelRequested) throw e;
+                if (isCancelled(cancelToken)) throw e;
                 String msg = String.valueOf(e.getMessage()).toLowerCase();
                 boolean retryable = e instanceof java.net.SocketTimeoutException
                     || msg.contains("http 429") || msg.contains("http 500")
                     || msg.contains("http 502") || msg.contains("http 503")
                     || msg.contains("timed out") || msg.contains("timeout");
                 if (!retryable || attempt == 2) throw e;
-                Thread.sleep(1000L << attempt);
+                try {
+                    Thread.sleep(1000L << attempt);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw ie;
+                }
+                if (isCancelled(cancelToken)) {
+                    throw new java.util.concurrent.CancellationException("Dibatalkan");
+                }
             }
         }
         throw last;
     }
 
     private static Response completeOnce(AiProfile profile, JSONArray messages,
-                                        JSONArray tools, StreamCallback callback) throws Exception {
+                                        JSONArray tools, StreamCallback callback,
+                                        CancelToken cancelToken) throws Exception {
         String proto = profile.protocol == null ? AiProfile.PROTO_OPENAI : profile.protocol;
         if (AiProfile.PROTO_ANTHROPIC.equals(proto)) {
-            return callAnthropic(profile, messages, tools, callback);
+            return callAnthropic(profile, messages, tools, callback, cancelToken);
         }
         if (AiProfile.PROTO_GEMINI.equals(proto)) {
-            return callGemini(profile, messages, tools, callback);
+            return callGemini(profile, messages, tools, callback, cancelToken);
         }
-        return callOpenAi(profile, messages, tools, callback);
+        return callOpenAi(profile, messages, tools, callback, cancelToken);
     }
 
     // ---- OpenAI-compatible ------------------------------------------------
 
     private static Response callOpenAi(AiProfile profile, JSONArray messages,
-                                       JSONArray tools, StreamCallback callback) throws Exception {
+                                       JSONArray tools, StreamCallback callback,
+                                       CancelToken cancelToken) throws Exception {
         String base = AiProviderStore.cleanBaseUrl(profile.baseUrl, profile.protocol);
         JSONObject body = new JSONObject();
         body.put("model", profile.model);
@@ -106,16 +187,18 @@ public final class AiStreamClient {
             conn.setRequestProperty("HTTP-Referer", "https://github.com/Shikytemo/kaimux");
             conn.setRequestProperty("X-Title", "Kaimux");
         }
+        if (cancelToken != null) cancelToken.attach(conn);
         try {
             writeJson(conn, body);
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) throw httpError(code, conn.getErrorStream());
             String ctype = String.valueOf(conn.getContentType()).toLowerCase();
             if (stream && ctype.contains("text/event-stream")) {
-                return parseOpenAiSse(conn.getInputStream(), callback);
+                return parseOpenAiSse(conn.getInputStream(), callback, cancelToken);
             }
-            return parseOpenAiJson(readAll(conn.getInputStream()), callback);
+            return parseOpenAiJson(readAll(conn.getInputStream(), cancelToken), callback);
         } finally {
+            if (cancelToken != null) cancelToken.detach(conn);
             conn.disconnect();
         }
     }
@@ -153,7 +236,8 @@ public final class AiStreamClient {
         return res;
     }
 
-    private static Response parseOpenAiSse(InputStream in, StreamCallback callback) throws Exception {
+    private static Response parseOpenAiSse(InputStream in, StreamCallback callback,
+                                           CancelToken cancelToken) throws Exception {
         Response res = new Response();
         StringBuilder textBuf = new StringBuilder();
         StringBuilder reasonBuf = new StringBuilder();
@@ -163,7 +247,7 @@ public final class AiStreamClient {
                 new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                if (AgnesAgent.cancelRequested) break;
+                if (isCancelled(cancelToken)) break;
                 if (!line.startsWith("data:")) continue;
                 String payload = line.substring(5).trim();
                 if (payload.isEmpty() || "[DONE]".equals(payload)) break;
@@ -224,7 +308,8 @@ public final class AiStreamClient {
     // ---- Anthropic Messages -----------------------------------------------
 
     private static Response callAnthropic(AiProfile profile, JSONArray messages,
-                                          JSONArray tools, StreamCallback callback) throws Exception {
+                                          JSONArray tools, StreamCallback callback,
+                                          CancelToken cancelToken) throws Exception {
         String base = AiProviderStore.cleanBaseUrl(profile.baseUrl, profile.protocol);
         StringBuilder sys = new StringBuilder();
         JSONArray outMsgs = new JSONArray();
@@ -258,16 +343,18 @@ public final class AiStreamClient {
         HttpURLConnection conn = openPost(base + "/messages");
         conn.setRequestProperty("x-api-key", profile.apiKey == null ? "" : profile.apiKey.trim());
         conn.setRequestProperty("anthropic-version", "2023-06-01");
+        if (cancelToken != null) cancelToken.attach(conn);
         try {
             writeJson(conn, body);
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) throw httpError(code, conn.getErrorStream());
             String ctype = String.valueOf(conn.getContentType()).toLowerCase();
             if (stream && ctype.contains("text/event-stream")) {
-                return parseAnthropicSse(conn.getInputStream(), callback);
+                return parseAnthropicSse(conn.getInputStream(), callback, cancelToken);
             }
-            return parseAnthropicJson(readAll(conn.getInputStream()), callback);
+            return parseAnthropicJson(readAll(conn.getInputStream(), cancelToken), callback);
         } finally {
+            if (cancelToken != null) cancelToken.detach(conn);
             conn.disconnect();
         }
     }
@@ -318,7 +405,8 @@ public final class AiStreamClient {
         return res;
     }
 
-    private static Response parseAnthropicSse(InputStream in, StreamCallback callback) throws Exception {
+    private static Response parseAnthropicSse(InputStream in, StreamCallback callback,
+                                              CancelToken cancelToken) throws Exception {
         Response res = new Response();
         StringBuilder textBuf = new StringBuilder();
         StringBuilder reasonBuf = new StringBuilder();
@@ -327,7 +415,7 @@ public final class AiStreamClient {
                 new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                if (AgnesAgent.cancelRequested) break;
+                if (isCancelled(cancelToken)) break;
                 if (!line.startsWith("data:")) continue;
                 String payload = line.substring(5).trim();
                 if (payload.isEmpty()) continue;
@@ -383,7 +471,8 @@ public final class AiStreamClient {
     // ---- Google Gemini ----------------------------------------------------
 
     private static Response callGemini(AiProfile profile, JSONArray messages,
-                                       JSONArray tools, StreamCallback callback) throws Exception {
+                                       JSONArray tools, StreamCallback callback,
+                                       CancelToken cancelToken) throws Exception {
         String base = AiProviderStore.cleanBaseUrl(profile.baseUrl, profile.protocol);
         StringBuilder sys = new StringBuilder();
         JSONArray contents = new JSONArray();
@@ -441,16 +530,18 @@ public final class AiStreamClient {
             + (stream ? ":streamGenerateContent?alt=sse" : ":generateContent");
         HttpURLConnection conn = openPost(endpoint);
         conn.setRequestProperty("x-goog-api-key", profile.apiKey == null ? "" : profile.apiKey.trim());
+        if (cancelToken != null) cancelToken.attach(conn);
         try {
             writeJson(conn, body);
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) throw httpError(code, conn.getErrorStream());
             String ctype = String.valueOf(conn.getContentType()).toLowerCase();
             if (stream && ctype.contains("text/event-stream")) {
-                return parseGeminiSse(conn.getInputStream(), callback);
+                return parseGeminiSse(conn.getInputStream(), callback, cancelToken);
             }
-            return parseGeminiJson(readAll(conn.getInputStream()), callback);
+            return parseGeminiJson(readAll(conn.getInputStream(), cancelToken), callback);
         } finally {
+            if (cancelToken != null) cancelToken.detach(conn);
             conn.disconnect();
         }
     }
@@ -465,7 +556,8 @@ public final class AiStreamClient {
         return res;
     }
 
-    private static Response parseGeminiSse(InputStream in, StreamCallback callback) throws Exception {
+    private static Response parseGeminiSse(InputStream in, StreamCallback callback,
+                                           CancelToken cancelToken) throws Exception {
         Response res = new Response();
         StringBuilder textBuf = new StringBuilder();
         StringBuilder reasonBuf = new StringBuilder();
@@ -473,7 +565,7 @@ public final class AiStreamClient {
                 new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                if (AgnesAgent.cancelRequested) break;
+                if (isCancelled(cancelToken)) break;
                 if (!line.startsWith("data:")) continue;
                 String payload = line.substring(5).trim();
                 if (payload.isEmpty()) continue;
@@ -563,6 +655,10 @@ public final class AiStreamClient {
     }
 
     private static String readAll(InputStream in) throws Exception {
+        return readAll(in, null);
+    }
+
+    private static String readAll(InputStream in, CancelToken cancelToken) throws Exception {
         if (in == null) return "";
         try (InputStream stream = in) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -570,6 +666,9 @@ public final class AiStreamClient {
             int n;
             long total = 0;
             while ((n = stream.read(buf)) != -1) {
+                if (isCancelled(cancelToken)) {
+                    throw new java.util.concurrent.CancellationException("Dibatalkan");
+                }
                 total += n;
                 if (total > 2L * 1024 * 1024) throw new Exception("response too large");
                 out.write(buf, 0, n);

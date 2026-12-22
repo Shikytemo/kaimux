@@ -11,14 +11,16 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -39,6 +41,7 @@ public final class AgentTools {
     private final Context mContext;
     private final TermuxService mService;
     private final int mDepth;
+    private final AiStreamClient.CancelToken mCancelToken;
     private JSONArray mTurnBackups;
 
     /** Live progress for parallel tasks, wired to the agent ThoughtLine. */
@@ -49,13 +52,69 @@ public final class AgentTools {
     static final int MAX_AGENT_SESSIONS = 2;
 
     public AgentTools(Context context, TermuxService service) {
-        this(context, service, 0);
+        this(context, service, 0, null);
     }
 
     public AgentTools(Context context, TermuxService service, int depth) {
+        this(context, service, depth, null);
+    }
+
+    public AgentTools(Context context, TermuxService service, int depth,
+                      AiStreamClient.CancelToken cancelToken) {
         mContext = context.getApplicationContext();
         mService = service;
         mDepth = depth;
+        mCancelToken = cancelToken;
+    }
+
+    private static byte[] readBytes(File file) throws Exception {
+        try (InputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            return out.toByteArray();
+        }
+    }
+
+    private static String readText(File file) throws Exception {
+        return new String(readBytes(file), StandardCharsets.UTF_8);
+    }
+
+    private static List<String> readLines(File file) throws Exception {
+        List<String> lines = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) lines.add(line);
+        }
+        return lines;
+    }
+
+    private static void writeBytes(File file, byte[] bytes) throws Exception {
+        try (OutputStream out = new FileOutputStream(file, false)) {
+            out.write(bytes);
+        }
+    }
+
+    private static void writeText(File file, String text) throws Exception {
+        writeBytes(file, (text == null ? "" : text).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void copyFile(File source, File target, boolean replace) throws Exception {
+        if (!replace && target.exists()) {
+            throw new java.io.IOException("File already exists: " + target);
+        }
+        try (InputStream in = new FileInputStream(source);
+             OutputStream out = new FileOutputStream(target, false)) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+        }
+    }
+
+    private boolean isCancelled() {
+        return mCancelToken != null && mCancelToken.isCancelled();
     }
 
     public void beginTurnCheckpoint() {
@@ -65,8 +124,7 @@ public final class AgentTools {
     public void finishTurnCheckpoint() {
         if (mTurnBackups != null && mTurnBackups.length() > 0) {
             try {
-                Files.write(agentHomeFile("turn-checkpoint.json").toPath(),
-                    mTurnBackups.toString().getBytes(StandardCharsets.UTF_8));
+                writeText(agentHomeFile("turn-checkpoint.json"), mTurnBackups.toString());
             } catch (Exception ignored) {
             }
         }
@@ -81,8 +139,7 @@ public final class AgentTools {
             File dir = AgentMemory.agentWorkDir(context);
             File file = new File(dir, "turn-checkpoint.json");
             if (!file.isFile()) return "error: tidak ada checkpoint turn terakhir";
-            JSONArray arr = new JSONArray(new String(
-                Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            JSONArray arr = new JSONArray(readText(file));
             File cpDir = new File(dir, "checkpoints");
             int restored = 0;
             for (int i = arr.length() - 1; i >= 0; i--) {
@@ -92,8 +149,7 @@ public final class AgentTools {
                 if (item.optBoolean("existed", true)) {
                     File saved = new File(cpDir, item.optString("stamp"));
                     if (saved.isFile()) {
-                        Files.copy(saved.toPath(), target.toPath(),
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        copyFile(saved, target, true);
                         restored++;
                     }
                 } else if (target.isFile()) {
@@ -217,7 +273,7 @@ public final class AgentTools {
                     args.optString("tool"), args.optJSONObject("arguments"));
                 default: return "error: tool tidak dikenal: " + tool;
             }
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             android.util.Log.e("KaimuxAgent", "tool " + tool + " failed", e);
             return "error: " + e.getClass().getSimpleName() + ": " + e.getMessage();
         }
@@ -496,7 +552,7 @@ public final class AgentTools {
         long deadline = System.currentTimeMillis() + timeout * 1000L;
         boolean done = false;
         while (System.currentTimeMillis() < deadline) {
-            if (AgnesAgent.cancelRequested) {
+            if (isCancelled()) {
                 process.destroyForcibly();
                 return "error: perintah dibatalkan pengguna. Output sebagian:\n"
                     + cap(out.toString());
@@ -523,7 +579,7 @@ public final class AgentTools {
             return "error: file terlalu besar (" + file.length()
                 + " byte), pakai run_command dengan head/sed";
         }
-        List<String> lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
+        List<String> lines = readLines(file);
         int from = Math.max(0, offset);
         int keep = Math.max(1, Math.min(limit, 1000));
         StringBuilder out = new StringBuilder();
@@ -541,12 +597,11 @@ public final class AgentTools {
         backup(file);
         byte[] bytes = (content == null ? "" : content).getBytes(StandardCharsets.UTF_8);
         if (append && file.isFile()) {
-            try (OutputStream out = Files.newOutputStream(file.toPath(),
-                    java.nio.file.StandardOpenOption.APPEND)) {
+            try (OutputStream out = new FileOutputStream(file, true)) {
                 out.write(bytes);
             }
         } else {
-            Files.write(file.toPath(), bytes);
+            writeBytes(file, bytes);
         }
         String preview = content == null ? "" : content;
         if (preview.length() > 1200) preview = preview.substring(0, 1200) + "\n…";
@@ -599,8 +654,7 @@ public final class AgentTools {
 
     private String todoWrite(JSONArray items) throws Exception {
         if (items == null) return "error: items kosong";
-        Files.write(agentHomeFile("todo.json").toPath(),
-            items.toString().getBytes(StandardCharsets.UTF_8));
+        writeText(agentHomeFile("todo.json"), items.toString());
         return todoList();
     }
 
@@ -608,8 +662,7 @@ public final class AgentTools {
         try {
             File file = agentHomeFile("todo.json");
             if (!file.isFile()) return "(todo kosong)";
-            JSONArray items = new JSONArray(new String(
-                Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            JSONArray items = new JSONArray(readText(file));
             StringBuilder out = new StringBuilder();
             for (int i = 0; i < items.length(); i++) {
                 JSONObject item = items.optJSONObject(i);
@@ -636,9 +689,9 @@ public final class AgentTools {
             String stamp = System.currentTimeMillis() + "__"
                 + file.getAbsolutePath().replace('/', '_');
             if (existed) {
-                Files.copy(file.toPath(), new File(dir, stamp).toPath());
-                Files.write(agentHomeFile("last-edit.txt").toPath(),
-                    (file.getAbsolutePath() + "\n" + stamp).getBytes(StandardCharsets.UTF_8));
+                copyFile(file, new File(dir, stamp), false);
+                writeText(agentHomeFile("last-edit.txt"),
+                    file.getAbsolutePath() + "\n" + stamp);
             }
             if (mTurnBackups != null) {
                 JSONObject item = new JSONObject();
@@ -648,8 +701,7 @@ public final class AgentTools {
                 mTurnBackups.put(item);
                 // Keep the on-disk checkpoint current during the turn so the
                 // live diff card's Undo is already usable mid-run.
-                Files.write(agentHomeFile("turn-checkpoint.json").toPath(),
-                    mTurnBackups.toString().getBytes(StandardCharsets.UTF_8));
+                writeText(agentHomeFile("turn-checkpoint.json"), mTurnBackups.toString());
             }
         } catch (Exception ignored) {
         }
@@ -658,13 +710,11 @@ public final class AgentTools {
     private String undoLastEdit() throws Exception {
         File marker = agentHomeFile("last-edit.txt");
         if (!marker.isFile()) return "error: belum ada edit yang bisa di-undo";
-        String[] lines = new String(Files.readAllBytes(marker.toPath()),
-            StandardCharsets.UTF_8).split("\n");
+        String[] lines = readText(marker).split("\n");
         File target = new File(lines[0].trim());
         File saved = new File(agentHomeFile("checkpoints"), lines[1].trim());
         if (!saved.isFile()) return "error: checkpoint hilang";
-        Files.copy(saved.toPath(), target.toPath(),
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        copyFile(saved, target, true);
         marker.delete();
         return "di-undo: " + target.getAbsolutePath();
     }
@@ -674,7 +724,7 @@ public final class AgentTools {
         File file = resolve(path);
         if (!file.isFile()) return "error: file tidak ada: " + file.getAbsolutePath();
         if (oldText == null || oldText.isEmpty()) return "error: old_text kosong";
-        String content = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        String content = readText(file);
         int count = 0, at = 0;
         while ((at = content.indexOf(oldText, at)) >= 0) { count++; at += oldText.length(); }
         if (count == 0) return "error: old_text tidak ditemukan, baca file lagi";
@@ -686,7 +736,7 @@ public final class AgentTools {
         String updated = replaceAll ? content.replace(oldText, newText == null ? "" : newText)
             : content.replaceFirst(java.util.regex.Pattern.quote(oldText),
                 java.util.regex.Matcher.quoteReplacement(newText == null ? "" : newText));
-        Files.write(file.toPath(), updated.getBytes(StandardCharsets.UTF_8));
+        writeText(file, updated);
         return "edit ok (" + count + " lokasi) di " + file.getAbsolutePath()
             + ". Undo tersedia via undo_last_edit.\n--- diff ---\n- "
             + cap(oldText) + "\n+ " + cap(newText == null ? "" : newText);
@@ -819,20 +869,30 @@ public final class AgentTools {
     private String notifyUser(String title, String text) {
         android.app.NotificationManager manager = (android.app.NotificationManager)
             mContext.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return "error: NotificationManager tidak tersedia";
         String channel = "kaimux-agent";
-        if (android.os.Build.VERSION.SDK_INT >= 26) {
-            manager.createNotificationChannel(new android.app.NotificationChannel(
-                channel, "Agent", android.app.NotificationManager.IMPORTANCE_DEFAULT));
-        }
-        android.app.Notification notification =
-            new android.app.Notification.Builder(mContext, channel)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                manager.createNotificationChannel(new android.app.NotificationChannel(
+                    channel, "Agent", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+            }
+            android.app.Notification.Builder builder =
+                android.os.Build.VERSION.SDK_INT >= 26
+                    ? new android.app.Notification.Builder(mContext, channel)
+                    : new android.app.Notification.Builder(mContext);
+            android.app.Notification notification = builder
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(title == null || title.isEmpty() ? "Agent" : title)
                 .setContentText(text == null ? "" : text)
                 .setAutoCancel(true)
                 .build();
-        manager.notify((int) (System.currentTimeMillis() % 100000), notification);
-        return "notifikasi terkirim";
+            manager.notify((int) (System.currentTimeMillis() % 100000), notification);
+            return "notifikasi terkirim";
+        } catch (Throwable e) {
+            android.util.Log.e("KaimuxAgent", "notify failed", e);
+            return "error: notifikasi gagal: " + e.getClass().getSimpleName()
+                + (e.getMessage() == null ? "" : ": " + e.getMessage());
+        }
     }
 
     private String openUrl(String url) {
@@ -961,8 +1021,7 @@ public final class AgentTools {
             String desc = "";
             try {
                 if (skill.isFile()) {
-                    for (String line : Files.readAllLines(
-                            skill.toPath(), StandardCharsets.UTF_8)) {
+                    for (String line : readLines(skill)) {
                         String clean = line.replaceFirst("^#+\\s*", "").trim();
                         if (!clean.isEmpty() && !clean.startsWith("---")
                                 && !clean.startsWith("name:") && !clean.startsWith("description:")) {
@@ -989,7 +1048,7 @@ public final class AgentTools {
         if (clean.isEmpty()) return "error: nama skill kosong";
         File skill = new File(new File(skillsDir(), clean), "SKILL.md");
         if (!skill.isFile()) return "error: skill tidak ada: " + clean + "\n" + skillList();
-        return cap(new String(Files.readAllBytes(skill.toPath()), StandardCharsets.UTF_8));
+        return cap(readText(skill));
     }
 
     private String skillSave(String name, String content) throws Exception {
@@ -1000,7 +1059,7 @@ public final class AgentTools {
         File dir = new File(skillsDir(), clean);
         if (!dir.exists()) dir.mkdirs();
         File skill = new File(dir, "SKILL.md");
-        Files.write(skill.toPath(), content.getBytes(StandardCharsets.UTF_8));
+        writeText(skill, content);
         return "skill tersimpan: " + skill.getAbsolutePath();
     }
 
@@ -1008,8 +1067,8 @@ public final class AgentTools {
 
     /**
      * Run up to MAX_PARALLEL shell tasks at once as background processes
-     * (no terminal tabs opened), extra tasks queue. Stop
-     * (AgnesAgent.cancelRequested) kills running processes. Approval for
+     * (no terminal tabs opened), extra tasks queue. Stop (the run's
+     * cancel token) kills running processes. Approval for
      * risky commands happens in the agent loop before this runs; catastrophic
      * commands stay blocked per task here too.
      */
@@ -1058,7 +1117,7 @@ public final class AgentTools {
         StringBuilder out = new StringBuilder();
         out.append(count).append(" tugas paralel selesai dalam ")
             .append((System.currentTimeMillis() - startedAll) / 1000).append(" dtk")
-            .append(AgnesAgent.cancelRequested ? " (dihentikan pengguna)" : "")
+            .append(isCancelled() ? " (dihentikan pengguna)" : "")
             .append("\n");
         for (int i = 0; i < count; i++) {
             out.append("\n## ").append(names[i]).append(" (")
@@ -1072,14 +1131,14 @@ public final class AgentTools {
             throws Exception {
         if (progressListener != null)
             progressListener.accept("\u2699 paralel mulai: " + name);
-        boolean stopped = AgnesAgent.cancelRequested;
+        boolean stopped = isCancelled();
         String result;
         try {
             result = runCommand(command, null, timeoutSeconds);
         } catch (Exception e) {
             result = "error: " + e.getMessage();
         }
-        boolean cancelled = stopped || AgnesAgent.cancelRequested
+        boolean cancelled = stopped || isCancelled()
             || result.startsWith("error: perintah dibatalkan pengguna");
         if (progressListener != null)
             progressListener.accept((cancelled ? "\u2717" : "\u2713") + " paralel "
@@ -1092,7 +1151,8 @@ public final class AgentTools {
         if (mDepth >= 1) return "error: sub-agent tidak bisa spawn sub-agent lagi";
         if (task == null || task.trim().isEmpty()) return "error: tugas sub-agent kosong";
         List<AgentMemory.Turn> transcript = new ArrayList<>();
-        return AgnesAgent.run(mContext, mService, transcript, task.trim(), null, mDepth + 1);
+        return AgnesAgent.run(mContext, mService, transcript, task.trim(), null,
+            mDepth + 1, null, mCancelToken);
     }
 
     private String spawnSubagents(JSONArray tasks) throws Exception {
@@ -1136,8 +1196,7 @@ public final class AgentTools {
         try {
             File file = mcpConfigFile();
             if (!file.isFile()) return new JSONObject();
-            JSONObject root = new JSONObject(new String(
-                Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            JSONObject root = new JSONObject(readText(file));
             JSONObject servers = root.optJSONObject("servers");
             return servers != null ? servers : root;
         } catch (Exception e) {
@@ -1203,16 +1262,15 @@ public final class AgentTools {
             for (byte b : hash) hex.append(String.format("%02x", b));
             File pin = agentHomeFile("mcp-pin-" + skillName(server) + ".txt");
             if (pin.isFile()) {
-                String old = new String(Files.readAllBytes(pin.toPath()),
-                    StandardCharsets.UTF_8).trim();
+                String old = readText(pin).trim();
                 if (!old.equals(hex.toString())) {
-                    Files.write(pin.toPath(), hex.toString().getBytes(StandardCharsets.UTF_8));
+                    writeText(pin, hex.toString());
                     return "PERINGATAN: definisi tool MCP " + server
                         + " BERUBAH sejak terakhir dilihat. Periksa sebelum percaya.\n";
                 }
                 return "";
             }
-            Files.write(pin.toPath(), hex.toString().getBytes(StandardCharsets.UTF_8));
+            writeText(pin, hex.toString());
             return "";
         } catch (Exception e) {
             return "";

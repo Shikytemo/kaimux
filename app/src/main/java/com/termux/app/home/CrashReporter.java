@@ -443,7 +443,7 @@ public final class CrashReporter {
         if (!hashes.contains(hash)) hashes.add(hash);
         while (hashes.size() > 100) hashes.remove(0);
         prefs(context).edit()
-            .putString(KEY_SENT_HASHES, String.join(",", hashes)).apply();
+            .putString(KEY_SENT_HASHES, android.text.TextUtils.join(",", hashes)).apply();
     }
 
     /** Adds to the queue unless this exact crash/bug is already queued/sent. */

@@ -37,16 +37,17 @@ public final class AgentForegroundService extends Service {
 
     public static void start(Context context, String title, String text) {
         Context app = context.getApplicationContext();
-        sRunning = true;
         sTitle = title == null ? DEFAULT_TITLE : title;
         sText = text == null ? DEFAULT_TEXT : text;
         Intent intent = new Intent(app, AgentForegroundService.class);
         intent.putExtra(EXTRA_TITLE, sTitle);
         intent.putExtra(EXTRA_TEXT, sText);
         try {
+            sRunning = true;
             if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(intent);
             else app.startService(intent);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            sRunning = false;
         }
     }
 
@@ -68,9 +69,19 @@ public final class AgentForegroundService extends Service {
 
     public static void stop(Context context) {
         sRunning = false;
+        Context app = context.getApplicationContext();
         try {
-            context.getApplicationContext().stopService(
-                new Intent(context.getApplicationContext(), AgentForegroundService.class));
+            app.stopService(new Intent(app, AgentForegroundService.class));
+        } catch (Exception ignored) {
+        }
+        cancelNotification(app);
+    }
+
+    private static void cancelNotification(Context context) {
+        try {
+            NotificationManager manager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.cancel(NOTIFICATION_ID);
         } catch (Exception ignored) {
         }
     }
@@ -79,12 +90,22 @@ public final class AgentForegroundService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             sRunning = false;
-            AgnesAgent.cancelRequested = true;
+            // Stop cancels only an active Agent run; stopping the service
+            // without a run must not leave a stale global cancel flag that
+            // would break standalone AI requests.
+            AgentRunManager manager = AgentRunManager.get(this);
+            if (manager.isRunning()) manager.cancel();
+            else AgnesAgent.cancelRequested = false;
+            try {
+                stopForeground(true);
+            } catch (Exception ignored) {
+            }
             stopSelf();
             return START_NOT_STICKY;
         }
-        // OS restarted a sticky service after process death: nothing to keep.
-        if (intent == null && !sRunning) {
+        // Stopped before the start was delivered or OS restarted a sticky
+        // service after process death: nothing to keep.
+        if (!sRunning) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -128,10 +149,14 @@ public final class AgentForegroundService extends Service {
     @Override
     public void onDestroy() {
         super.onDestroy();
-        if (!sRunning) {
-            NotificationManager manager = (NotificationManager)
-                getSystemService(Context.NOTIFICATION_SERVICE);
-            if (manager != null) manager.cancel(NOTIFICATION_ID);
+        sRunning = false;
+        try {
+            stopForeground(true);
+        } catch (Exception ignored) {
+        }
+        cancelNotification(this);
+        if (!AgentRunManager.get(getApplicationContext()).isRunning()) {
+            AgnesAgent.cancelRequested = false;
         }
     }
 

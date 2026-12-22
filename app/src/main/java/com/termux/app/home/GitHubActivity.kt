@@ -149,6 +149,40 @@ class GitHubActivity : AppCompatActivity() {
     private var mPublicInput by mutableStateOf("")
     private var mLoadGen = 0
 
+    /** Satu sesi sinkron: semua request (profil, repo, PR, issue, kontribusi) dihitung. */
+    private inner class LoadSession(val gen: Int) {
+        var pending = 0
+            private set
+        var failed = false
+            private set
+        var firstError: String? = null
+            private set
+
+        fun active(): Boolean = gen == mLoadGen && !isFinishing && !isDestroyed
+
+        fun add(): Boolean {
+            if (!active()) return false
+            pending++
+            return true
+        }
+
+        fun finish(ok: Boolean, message: String? = null) {
+            if (!active()) return
+            if (!ok) {
+                failed = true
+                val msg = message?.takeIf { it.isNotBlank() }
+                    ?: "Gagal memuat data GitHub"
+                if (firstError == null) firstError = msg
+                if (mError == null) mError = msg
+            }
+            pending = (pending - 1).coerceAtLeast(0)
+            if (pending == 0) {
+                mLoading = false
+                mSyncLabel = if (failed) "Gagal sinkron" else "Tersinkron"
+            }
+        }
+    }
+
     private fun token(): String = if (mConnected) GitHubAuth.getToken(this) ?: "" else ""
     private fun login(): String =
         mProfile?.let { clean(it.optString("login")) }
@@ -196,98 +230,100 @@ class GitHubActivity : AppCompatActivity() {
 
     private fun loadAll() {
         val gen = ++mLoadGen
+        val session = LoadSession(gen)
         mLoading = true
         mSyncLabel = "Menyinkronkan…"
         mError = null
-        var pending = 0
-        var failed = false
-        fun done(ok: Boolean) {
-            if (gen != mLoadGen) return
-            if (!ok) failed = true
-            pending--
-            if (pending <= 0) {
-                mLoading = false
-                mSyncLabel = if (failed) "Gagal sinkron" else "Tersinkron"
-            }
-        }
-        fun cb(onOk: (Any?) -> Unit) = object : GitHubClient.Callback {
-            override fun onSuccess(result: Any?) { if (gen == mLoadGen) onOk(result); done(true) }
-            override fun onError(message: String?) {
-                if (gen == mLoadGen && mError == null) mError = message
-                done(false)
-            }
-        }
 
         if (mConnected) {
-            pending++
-            GitHubClient.getUser(token(), cb { result ->
+            if (!session.add()) return
+            GitHubClient.getUser(token(), loadCallback(session) { result ->
                 (result as? JSONObject)?.let { user ->
                     mProfile = user
                     GitHubAuth.save(this, token(), user)
                     loadAvatar(clean(user.optString("avatar_url")))
-                    loadActivity(gen, login(), ::done)
-                    loadContributions(gen, login())
+                    loadActivity(session, login())
+                    loadContributions(session, login())
                 }
             })
-            pending++
+            if (!session.add()) return
             if (mStarred) {
-                GitHubClient.getStarredRepos(token(), cb { mRepos = toList(it as? JSONArray) })
+                GitHubClient.getStarredRepos(token(),
+                    loadCallback(session) { mRepos = toList(it as? JSONArray) })
             } else {
-                GitHubClient.getRepos(token(), cb { mRepos = toList(it as? JSONArray) })
+                GitHubClient.getRepos(token(),
+                    loadCallback(session) { mRepos = toList(it as? JSONArray) })
             }
         } else {
-            val user = mPublicLogin ?: run { mLoading = false; mSyncLabel = "Sinkron"; return }
-            pending++
-            GitHubClient.getPublicUser(user, cb { result ->
+            val user = mPublicLogin ?: run {
+                mLoading = false
+                mSyncLabel = "Sinkron"
+                return
+            }
+            if (!session.add()) return
+            GitHubClient.getPublicUser(user, loadCallback(session) { result ->
                 (result as? JSONObject)?.let { profile ->
                     mProfile = profile
                     loadAvatar(clean(profile.optString("avatar_url")))
-                    loadActivity(gen, login(), ::done)
-                    loadContributions(gen, login())
+                    loadActivity(session, login())
+                    loadContributions(session, login())
                 }
             })
-            pending++
-            GitHubClient.getPublicRepos(user, cb { mRepos = toList(it as? JSONArray) })
+            if (!session.add()) return
+            GitHubClient.getPublicRepos(user,
+                loadCallback(session) { mRepos = toList(it as? JSONArray) })
         }
     }
 
-    private fun loadActivity(gen: Int, login: String, done: (Boolean) -> Unit) {
-        if (login.isEmpty()) return
+    private fun loadCallback(session: LoadSession,
+                             onOk: (Any?) -> Unit): GitHubClient.Callback =
+        object : GitHubClient.Callback {
+            override fun onSuccess(result: Any?) {
+                if (!session.active()) return
+                onOk(result)
+                session.finish(true)
+            }
+
+            override fun onError(message: String?) {
+                if (!session.active()) return
+                session.finish(false, message)
+            }
+        }
+
+    private fun loadActivity(session: LoadSession, login: String) {
+        if (login.isEmpty() || !session.active()) return
         // PR & issue yang dibuat user, asli dari search API.
-        GitHubClient.searchIssues(token(), "author:$login type:pr is:open",
-            object : GitHubClient.Callback {
-                override fun onSuccess(result: Any?) {
-                    if (gen == mLoadGen)
-                        mPrs = toList((result as? JSONObject)?.optJSONArray("items"))
-                }
-                override fun onError(message: String?) {}
-            })
-        GitHubClient.searchIssues(token(), "author:$login type:issue is:open",
-            object : GitHubClient.Callback {
-                override fun onSuccess(result: Any?) {
-                    if (gen == mLoadGen)
-                        mIssues = toList((result as? JSONObject)?.optJSONArray("items"))
-                }
-                override fun onError(message: String?) {}
-            })
+        if (session.add()) {
+            GitHubClient.searchIssues(token(), "author:$login type:pr is:open",
+                loadCallback(session) { result ->
+                    mPrs = toList((result as? JSONObject)?.optJSONArray("items"))
+                })
+        }
+        if (session.add()) {
+            GitHubClient.searchIssues(token(), "author:$login type:issue is:open",
+                loadCallback(session) { result ->
+                    mIssues = toList((result as? JSONObject)?.optJSONArray("items"))
+                })
+        }
     }
 
-    private fun loadContributions(gen: Int, login: String) {
-        if (login.isEmpty()) return
+    private fun loadContributions(session: LoadSession, login: String) {
+        if (login.isEmpty() || !session.active()) return
+        if (!session.add()) return
         mContribWeeks = null
         mContribTotal = null
         mContribNote = null
         if (mConnected) {
             GitHubClient.getContributions(token(), login, object : GitHubClient.Callback {
                 override fun onSuccess(result: Any?) {
-                    if (gen != mLoadGen) return
+                    if (!session.active()) return
                     val calendar = (result as? JSONObject)
                         ?.optJSONObject("data")?.optJSONObject("user")
                         ?.optJSONObject("contributionsCollection")
                         ?.optJSONObject("contributionCalendar")
                     val weeks = calendar?.optJSONArray("weeks")
                     if (calendar == null || weeks == null) {
-                        loadContributionsFromEvents(gen, login)
+                        loadContributionsFromEvents(session, login, null)
                         return
                     }
                     val all = mutableListOf<List<Int>>()
@@ -302,21 +338,24 @@ class GitHubActivity : AppCompatActivity() {
                     mContribWeeks = all.takeLast(12)
                     mContribTotal = calendar.optInt("totalContributions", 0)
                     mContribNote = "12 minggu terakhir · data GitHub"
+                    session.finish(true)
                 }
                 override fun onError(message: String?) {
-                    if (gen == mLoadGen) loadContributionsFromEvents(gen, login)
+                    if (!session.active()) return
+                    loadContributionsFromEvents(session, login, message)
                 }
             })
         } else {
-            loadContributionsFromEvents(gen, login)
+            loadContributionsFromEvents(session, login, null)
         }
     }
 
     /** Fallback jujur: hitung commit dari event publik 12 minggu terakhir. */
-    private fun loadContributionsFromEvents(gen: Int, login: String) {
+    private fun loadContributionsFromEvents(session: LoadSession, login: String,
+                                             priorError: String? = null) {
         GitHubClient.getUserEvents(token(), login, object : GitHubClient.Callback {
             override fun onSuccess(result: Any?) {
-                if (gen != mLoadGen) return
+                if (!session.active()) return
                 val events = toList(result as? JSONArray)
                 val counts = HashMap<String, Int>()
                 val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -348,13 +387,20 @@ class GitHubActivity : AppCompatActivity() {
                 }
                 mContribWeeks = weeks
                 mContribTotal = total
-                mContribNote = "commit dari event publik 12 minggu terakhir"
+                mContribNote = buildString {
+                    append("commit dari event publik 12 minggu terakhir")
+                    if (!priorError.isNullOrBlank()) append(" · GraphQL: $priorError")
+                }
+                session.finish(true)
             }
             override fun onError(message: String?) {
-                if (gen == mLoadGen) {
-                    mContribWeeks = null
-                    mContribNote = "data kontribusi tidak tersedia"
-                }
+                if (!session.active()) return
+                mContribWeeks = null
+                mContribTotal = null
+                mContribNote = if (!priorError.isNullOrBlank())
+                    "data kontribusi tidak tersedia · GraphQL: $priorError"
+                else "data kontribusi tidak tersedia"
+                session.finish(false, message ?: priorError)
             }
         })
     }
@@ -380,7 +426,9 @@ class GitHubActivity : AppCompatActivity() {
                 connection.setRequestProperty("User-Agent", "Kaimux")
                 connection.inputStream.use { input ->
                     val bitmap = BitmapFactory.decodeStream(input)
-                    if (bitmap != null) runOnUiThread { mAvatar = bitmap }
+                    if (bitmap != null) runOnUiThread {
+                        if (!isFinishing && !isDestroyed) mAvatar = bitmap
+                    }
                 }
             } catch (ignored: Exception) {
             } finally {
@@ -637,6 +685,9 @@ class GitHubActivity : AppCompatActivity() {
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Header()
+                mError?.let { error ->
+                    ErrorCard(error)
+                }
                 if (!mConnected && mProfile == null) ConnectCard()
                 if (mProfile != null) {
                     ProfileCard()
@@ -645,9 +696,6 @@ class GitHubActivity : AppCompatActivity() {
                     ListSection()
                 } else if (mConnected && mLoading) {
                     LoadingCard()
-                }
-                mError?.let { error ->
-                    if (mProfile == null) ErrorCard(error)
                 }
             }
 

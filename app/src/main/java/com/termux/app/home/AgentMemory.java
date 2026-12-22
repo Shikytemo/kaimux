@@ -5,9 +5,14 @@ import android.content.Context;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -30,6 +35,22 @@ public final class AgentMemory {
 
     private AgentMemory() {}
 
+    private static String readText(File file) throws IOException {
+        try (InputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void writeText(File file, String text) throws IOException {
+        try (OutputStream out = new FileOutputStream(file)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
     public static File agentWorkDir(Context context) {
         File dir = new File(com.termux.shared.termux.TermuxConstants.TERMUX_HOME_DIR_PATH,
             ".kaimux-agent");
@@ -50,7 +71,7 @@ public final class AgentMemory {
     private static JSONObject readJson(File file) {
         try {
             if (!file.isFile()) return new JSONObject();
-            String text = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            String text = readText(file);
             return text.trim().isEmpty() ? new JSONObject() : new JSONObject(text);
         } catch (Exception e) {
             return new JSONObject();
@@ -60,9 +81,10 @@ public final class AgentMemory {
     private static void writeJson(File file, JSONObject json) {
         try {
             File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
-            Files.write(tmp.toPath(), json.toString().getBytes(StandardCharsets.UTF_8));
+            String text = json.toString();
+            writeText(tmp, text);
             if (!tmp.renameTo(file)) {
-                Files.write(file.toPath(), json.toString().getBytes(StandardCharsets.UTF_8));
+                writeText(file, text);
                 tmp.delete();
             }
         } catch (Exception ignored) {
@@ -150,8 +172,7 @@ public final class AgentMemory {
         try {
             File file = new File(dir(context), ACTIVE_FILE);
             if (file.isFile()) {
-                String id = new String(Files.readAllBytes(file.toPath()),
-                    StandardCharsets.UTF_8).trim();
+                String id = readText(file).trim();
                 if (!id.isEmpty()) return id;
             }
         } catch (Exception ignored) {
@@ -161,8 +182,7 @@ public final class AgentMemory {
 
     public static synchronized void setActiveChatId(Context context, String id) {
         try {
-            Files.write(new File(dir(context), ACTIVE_FILE).toPath(),
-                id.getBytes(StandardCharsets.UTF_8));
+            writeText(new File(dir(context), ACTIVE_FILE), id);
         } catch (Exception ignored) {
         }
     }

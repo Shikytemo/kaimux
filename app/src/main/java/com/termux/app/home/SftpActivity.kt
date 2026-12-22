@@ -40,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,8 @@ import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 
 /**
  * SFTP (Stitch design, Kaii 2026-12-18): real SSH/SFTP via JSch.
@@ -84,6 +87,7 @@ class SftpActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_PROFILE_ID = "profile_id"
+        private const val HOST_KEY_TIMEOUT_SECONDS = 45L
     }
 
     private data class RemoteItem(
@@ -107,6 +111,8 @@ class SftpActivity : AppCompatActivity() {
     private var mMoreOpen by mutableStateOf(false)
     private var mHostKeyPrompt by mutableStateOf<String?>(null)
     @Volatile private var mHostKeyAnswer: Boolean? = null
+    @Volatile private var mHostKeyLatch: CountDownLatch? = null
+    @Volatile private var mAlive = true
     private var mTransferName by mutableStateOf<String?>(null)
     private var mTransferPct by mutableStateOf(0)
     private var mTransferSpeed by mutableStateOf("")
@@ -123,7 +129,7 @@ class SftpActivity : AppCompatActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            mExecutor.execute {
+            executeIo {
                 val copied = runCatching {
                     val dir = File(filesDir, "sftp-keys").apply { mkdirs() }
                     val target = File(dir, "key-" + UUID.randomUUID())
@@ -134,7 +140,7 @@ class SftpActivity : AppCompatActivity() {
                     target.setReadable(true, true)
                     target.absolutePath
                 }.getOrNull()
-                mMain.post {
+                postUi {
                     if (copied != null) {
                         mEditProfile = (mEditProfile ?: SftpStore.Profile())
                             .apply { keyPath = copied }
@@ -160,8 +166,36 @@ class SftpActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        mExecutor.execute { disconnect() }
+        mAlive = false
+        mTransferCancel = true
+        resolveHostKey(false)
+        disconnect()
+        mExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun executeIo(block: () -> Unit) {
+        if (!mAlive) return
+        try {
+            mExecutor.execute {
+                if (mAlive) block()
+            }
+        } catch (_: RejectedExecutionException) {
+        }
+    }
+
+    private fun postUi(action: () -> Unit) {
+        if (!mAlive) return
+        mMain.post {
+            if (mAlive && !isFinishing && !isDestroyed) action()
+        }
+    }
+
+    private fun resolveHostKey(answer: Boolean) {
+        mHostKeyAnswer = answer
+        mHostKeyPrompt = null
+        mHostKeyLatch?.countDown()
+        mHostKeyLatch = null
     }
 
     private fun activeProfile(): SftpStore.Profile? =
@@ -178,37 +212,51 @@ class SftpActivity : AppCompatActivity() {
         mActiveId = profile.id
         mStatus = "MENGHUBUNG"
         mError = null
-        mExecutor.execute {
+        executeIo {
             disconnect()
+            var session: Session? = null
+            var channel: ChannelSftp? = null
+            var keep = false
             try {
+                if (!mAlive) return@executeIo
                 runCatching { java.security.Security.addProvider(org.bouncycastle.jce.provider.BouncyCastleProvider()) }
                 val jsch = JSch()
                 if (profile.hasKey()) jsch.addIdentity(profile.keyPath)
                 jsch.hostKeyRepository = FingerprintRepository(profile)
-                val session = jsch.getSession(profile.username, profile.host, profile.port)
+                val s = jsch.getSession(profile.username, profile.host, profile.port)
+                session = s
                 if (profile.hasPassword()) {
-                    session.setPassword(SftpStore.decryptPassword(profile.passwordEnc))
+                    s.setPassword(SftpStore.decryptPassword(profile.passwordEnc))
                 }
-                session.userInfo = PromptUserInfo(profile)
-                session.setConfig("StrictHostKeyChecking", "ask")
-                session.timeout = 15000
-                session.connect(15000)
-                val channel = session.openChannel("sftp") as ChannelSftp
-                channel.connect(15000)
-                mSession = session
-                mChannel = channel
-                val home = channel.home
-                mMain.post {
+                s.userInfo = PromptUserInfo(profile)
+                s.setConfig("StrictHostKeyChecking", "ask")
+                s.timeout = 15000
+                s.connect(15000)
+                if (!mAlive) return@executeIo
+                val c = s.openChannel("sftp") as ChannelSftp
+                channel = c
+                c.connect(15000)
+                if (!mAlive) return@executeIo
+                mSession = s
+                mChannel = c
+                keep = true
+                val home = c.home
+                postUi {
                     mPath = home
                     mStatus = "SSH · TERHUBUNG · :${profile.port}"
                 }
                 listRemote(home)
             } catch (e: Exception) {
                 disconnect()
-                mMain.post {
+                postUi {
                     mStatus = "GAGAL"
                     mError = "Gagal terhubung ke ${profile.host}:${profile.port} — " +
                         (e.message ?: e.javaClass.simpleName)
+                }
+            } finally {
+                if (!keep) {
+                    runCatching { channel?.disconnect() }
+                    runCatching { session?.disconnect() }
                 }
             }
         }
@@ -253,20 +301,49 @@ class SftpActivity : AppCompatActivity() {
         override fun promptPassphrase(message: String?): Boolean = false
         override fun promptYesNo(message: String?): Boolean {
             // First sight or changed host key: warn and let the user decide.
-            mHostKeyAnswer = null
+            if (!mAlive) return false
             val latch = CountDownLatch(1)
-            mMain.post {
-                mHostKeyPrompt = message ?: "Host key tidak dikenal"
-                Thread {
-                    while (mHostKeyAnswer == null) Thread.sleep(150)
-                    latch.countDown()
-                }.start()
+            mHostKeyAnswer = null
+            mHostKeyLatch = latch
+            if (!mAlive) {
+                mHostKeyAnswer = false
+                latch.countDown()
+                return false
             }
-            latch.await()
-            return mHostKeyAnswer == true
+            mMain.post {
+                if (!mAlive) {
+                    resolveHostKey(false)
+                    return@post
+                }
+                mHostKeyPrompt = message ?: "Host key tidak dikenal"
+            }
+            val completed = try {
+                latch.await(HOST_KEY_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+            if (!completed) {
+                mMain.post {
+                    if (mHostKeyLatch === latch) {
+                        mHostKeyAnswer = false
+                        mHostKeyPrompt = null
+                        mHostKeyLatch = null
+                    }
+                }
+                return false
+            }
+            val answer = mHostKeyAnswer == true
+            mMain.post {
+                if (mHostKeyLatch === latch) {
+                    mHostKeyPrompt = null
+                    mHostKeyLatch = null
+                }
+            }
+            return answer
         }
         override fun showMessage(message: String?) {
-            mMain.post {
+            postUi {
                 Toast.makeText(this@SftpActivity, message ?: "",
                     Toast.LENGTH_LONG).show()
             }
@@ -275,7 +352,7 @@ class SftpActivity : AppCompatActivity() {
 
     private fun listRemote(path: String) {
         val channel = mChannel ?: return
-        mExecutor.execute {
+        executeIo {
             try {
                 @Suppress("UNCHECKED_CAST")
                 val entries = channel.ls(path) as java.util.Vector<ChannelSftp.LsEntry>
@@ -292,13 +369,13 @@ class SftpActivity : AppCompatActivity() {
                     }
                     .sortedWith(compareByDescending<RemoteItem> { it.isDir }
                         .thenBy { it.name.lowercase() })
-                mMain.post {
+                postUi {
                     mPath = path
                     mItems = items
                     mError = null
                 }
             } catch (e: Exception) {
-                mMain.post { mError = "Gagal membaca $path — ${e.message}" }
+                postUi { mError = "Gagal membaca $path — ${e.message}" }
             }
         }
     }
@@ -322,7 +399,7 @@ class SftpActivity : AppCompatActivity() {
                 done = 0
                 started = System.currentTimeMillis()
                 mTransferCancel = false
-                mMain.post {
+                postUi {
                     mTransferName = name
                     mTransferPct = 0
                     mTransferSpeed = ""
@@ -332,14 +409,14 @@ class SftpActivity : AppCompatActivity() {
                 done += count
                 val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1)
                 val speed = done * 1000 / elapsed
-                mMain.post {
+                postUi {
                     mTransferPct = if (total > 0) (done * 100 / total).toInt() else 0
                     mTransferSpeed = formatBytes(speed) + "/s"
                 }
                 return !mTransferCancel
             }
             override fun end() {
-                mMain.post { mTransferName = null }
+                postUi { mTransferName = null }
             }
         }
 
@@ -352,7 +429,7 @@ class SftpActivity : AppCompatActivity() {
     private fun download(item: RemoteItem) {
         val channel = mChannel ?: return
         val remote = joinPath(mPath, item.name)
-        mExecutor.execute {
+        executeIo {
             try {
                 val dir = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "Downloads")
                     .apply { mkdirs() }
@@ -360,13 +437,13 @@ class SftpActivity : AppCompatActivity() {
                 FileOutputStream(target).use { out ->
                     channel.get(remote, out, progressMonitor(item.name))
                 }
-                mMain.post {
+                postUi {
                     mTransferName = null
                     Toast.makeText(this, "Terunduh ke ~/Downloads/${item.name}",
                         Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
-                mMain.post {
+                postUi {
                     mTransferName = null
                     Toast.makeText(this,
                         if (mTransferCancel) "Unduhan dibatalkan"
@@ -384,18 +461,18 @@ class SftpActivity : AppCompatActivity() {
         }
         val name = queryDisplayName(uri) ?: "upload.bin"
         val remote = joinPath(mPath, name)
-        mExecutor.execute {
+        executeIo {
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
                     channel.put(input, remote, progressMonitor(name))
                 } ?: throw Exception("file lokal tidak bisa dibaca")
-                mMain.post {
+                postUi {
                     mTransferName = null
                     Toast.makeText(this, "Terunggah: $name", Toast.LENGTH_SHORT).show()
                 }
                 listRemote(mPath)
             } catch (e: Exception) {
-                mMain.post {
+                postUi {
                     mTransferName = null
                     Toast.makeText(this,
                         if (mTransferCancel) "Unggahan dibatalkan"
@@ -416,12 +493,12 @@ class SftpActivity : AppCompatActivity() {
 
     private fun rename(item: RemoteItem, newName: String) {
         val channel = mChannel ?: return
-        mExecutor.execute {
+        executeIo {
             runCatching {
                 channel.rename(joinPath(mPath, item.name), joinPath(mPath, newName))
             }.onSuccess { listRemote(mPath) }
                 .onFailure {
-                    mMain.post {
+                    postUi {
                         Toast.makeText(this, "Gagal rename: ${it.message}",
                             Toast.LENGTH_LONG).show()
                     }
@@ -431,13 +508,13 @@ class SftpActivity : AppCompatActivity() {
 
     private fun delete(item: RemoteItem) {
         val channel = mChannel ?: return
-        mExecutor.execute {
+        executeIo {
             runCatching {
                 if (item.isDir) channel.rmdir(joinPath(mPath, item.name))
                 else channel.rm(joinPath(mPath, item.name))
             }.onSuccess { listRemote(mPath) }
                 .onFailure {
-                    mMain.post {
+                    postUi {
                         Toast.makeText(this, "Gagal hapus: ${it.message}",
                             Toast.LENGTH_LONG).show()
                     }
@@ -451,6 +528,9 @@ class SftpActivity : AppCompatActivity() {
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun Screen() {
+        DisposableEffect(Unit) {
+            onDispose { resolveHostKey(false) }
+        }
         MaterialTheme(colorScheme = Kaimux2026.ColorScheme, typography = Kaimux2026.Typography) {
             Box(Modifier.fillMaxSize().background(Color(0xFF0E0E0E))) {
                 Kaimux2026.AmbientBackdrop()
@@ -774,8 +854,7 @@ class SftpActivity : AppCompatActivity() {
             mHostKeyPrompt?.let { message ->
                 AlertDialog(
                     onDismissRequest = {
-                        mHostKeyAnswer = false
-                        mHostKeyPrompt = null
+                        resolveHostKey(false)
                     },
                     containerColor = Kaimux2026.Surface,
                     title = { Text("Verifikasi host key", color = textMain) },
@@ -785,14 +864,12 @@ class SftpActivity : AppCompatActivity() {
                     },
                     confirmButton = {
                         TextButton(onClick = {
-                            mHostKeyAnswer = true
-                            mHostKeyPrompt = null
+                            resolveHostKey(true)
                         }) { Text("Percaya & lanjut", color = Color.White) }
                     },
                     dismissButton = {
                         TextButton(onClick = {
-                            mHostKeyAnswer = false
-                            mHostKeyPrompt = null
+                            resolveHostKey(false)
                         }) { Text("Tolak", color = Kaimux2026.Danger) }
                     }
                 )

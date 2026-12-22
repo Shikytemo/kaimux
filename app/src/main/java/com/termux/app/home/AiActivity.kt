@@ -127,6 +127,11 @@ class AiActivity : AppCompatActivity() {
 
     private enum class Kind { USER, ASSISTANT, STEP, DIFF }
     private data class Message(val kind: Kind, val text: String)
+    private data class ChatSummary(
+        val id: String,
+        val title: String,
+        val hasUser: Boolean
+    )
 
     private val mExecutor = Executors.newSingleThreadExecutor()
     private val mMain = Handler(Looper.getMainLooper())
@@ -167,18 +172,19 @@ class AiActivity : AppCompatActivity() {
     private var mCloseChatId by mutableStateOf<String?>(null)
     private var mSendStartMs by mutableStateOf(0L)
     private var mRunListener: AgentRunManager.Listener? = null
+    private var mActiveChatId by mutableStateOf("utama")
+    private var mChatSummaries by mutableStateOf<List<ChatSummary>>(emptyList())
+    private var mChatTokens by mutableStateOf(0)
+    private var mChatLoadGen = 0
+    private var mChatRefreshGen = 0
 
     private val mAttachLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             mExecutor.execute {
-                val text = try {
-                    contentResolver.openInputStream(uri)?.bufferedReader()?.use {
-                        it.readText().take(8000)
-                    }.orEmpty()
-                } catch (e: Exception) { "" }
-                mMain.post {
+                val text = readAttachmentText(uri)
+                postUi {
                     if (text.isNotEmpty()) {
                         mInput = (mInput + "\n```\n" + text + "\n```\n").trim()
                     } else {
@@ -243,6 +249,7 @@ class AiActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        mActiveChatId = AgentMemory.activeChatId(this)
         savedInstanceState?.let {
             mInput = it.getString("input").orEmpty()
             mMode = it.getString("mode")?.takeIf { m -> m in modes } ?: "agent"
@@ -252,11 +259,6 @@ class AiActivity : AppCompatActivity() {
                 Message(if (from.getOrNull(i) == "true") Kind.USER else Kind.ASSISTANT, text[i])
             }
         }
-        if (savedInstanceState == null) {
-            mMessages = AgentMemory.loadChat(this)
-                .filter { it.role != "summary" }
-                .map { Message(kindForRole(it.role), it.text) }
-        }
         if (intent?.action == Intent.ACTION_SEND) {
             intent.getStringExtra(Intent.EXTRA_TEXT)?.let { shared ->
                 mInput = shared
@@ -264,11 +266,16 @@ class AiActivity : AppCompatActivity() {
             }
         }
         val runManager = AgentRunManager.get(this)
-        if (!runManager.isRunning || runManager.chatId() != AgentMemory.activeChatId(this)) {
+        val pendingNotice = if (!runManager.isRunning || runManager.chatId() != mActiveChatId) {
             AgnesAgent.pendingRunState()?.let { pending ->
-                mMessages = mMessages + Message(Kind.ASSISTANT,
+                Message(Kind.ASSISTANT,
                     "Run sebelumnya terputus: \"$pending\". Kirim \"lanjut\" untuk meneruskan.")
             }
+        } else null
+        if (savedInstanceState == null) {
+            loadChatMessagesAsync(mActiveChatId, pendingNotice)
+        } else if (pendingNotice != null) {
+            mMessages = mMessages + pendingNotice
         }
         intent?.getStringExtra(EXTRA_OPEN_PANEL)?.let { mPanel = it }
         mConfigured = AgnesAi.isConfigured(this)
@@ -282,6 +289,7 @@ class AiActivity : AppCompatActivity() {
         )
         setContent { AiScreen() }
         syncRunState()
+        refreshChats()
         BlurFocus.enter(this)
     }
 
@@ -301,9 +309,13 @@ class AiActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mChatLoadGen++
+        mChatRefreshGen++
         mRunListener?.let { AgentRunManager.get(this).removeListener(it) }
         mRunListener = null
         runCatching { unbindService(mServiceConnection) }
+        mExecutor.shutdownNow()
+        mMain.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
@@ -314,7 +326,7 @@ class AiActivity : AppCompatActivity() {
      */
     private fun syncRunState(reloadMessages: Boolean = false) {
         val mgr = AgentRunManager.get(this)
-        val activeId = AgentMemory.activeChatId(this)
+        val activeId = mActiveChatId
         val runningHere = mgr.isRunning && mgr.chatId() == activeId
         if (runningHere) {
             mRunItems = mgr.items().map { item ->
@@ -341,9 +353,8 @@ class AiActivity : AppCompatActivity() {
                 mStreamingReasoning = ""
             }
             if (reloadMessages || wasShowingRun) {
-                mMessages = AgentMemory.loadChat(this, activeId)
-                    .filter { it.role != "summary" }
-                    .map { Message(kindForRole(it.role), it.text) }
+                loadChatMessagesAsync(activeId)
+                refreshChats()
             }
         }
         mApproval = mgr.pendingApproval()?.let { arr ->
@@ -357,6 +368,95 @@ class AiActivity : AppCompatActivity() {
         "step" -> Kind.STEP
         "diff" -> Kind.DIFF
         else -> Kind.ASSISTANT
+    }
+
+    private fun postUi(block: () -> Unit) {
+        mMain.post {
+            if (isFinishing || isDestroyed) return@post
+            block()
+        }
+    }
+
+    /** Read at most maxBytes from an attachment without loading the whole file. */
+    private fun readAttachmentText(uri: Uri, maxBytes: Int = 8000): String {
+        return try {
+            contentResolver.openInputStream(uri)?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(2048)
+                var remaining = maxBytes
+                while (remaining > 0) {
+                    val read = input.read(buffer, 0, minOf(buffer.size, remaining))
+                    if (read <= 0) break
+                    out.write(buffer, 0, read)
+                    remaining -= read
+                }
+                val decoder = Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE)
+                decoder.decode(java.nio.ByteBuffer.wrap(out.toByteArray())).toString()
+            }.orEmpty()
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    private fun loadChatMessagesAsync(chatId: String, append: Message? = null) {
+        val gen = ++mChatLoadGen
+        val app = applicationContext
+        mExecutor.execute {
+            val turns = try {
+                AgentMemory.loadChat(app, chatId)
+            } catch (e: Exception) {
+                emptyList()
+            }
+            postUi {
+                if (gen != mChatLoadGen || chatId != mActiveChatId) return@postUi
+                val loaded = turns
+                    .filter { it.role != "summary" }
+                    .map { Message(kindForRole(it.role), it.text) }
+                mMessages = if (append == null) loaded else loaded + append
+                mUiVersion++
+            }
+        }
+    }
+
+    /** Load session list, titles/previews and active token count off the main thread. */
+    private fun refreshChats() {
+        val gen = ++mChatRefreshGen
+        val app = applicationContext
+        val active = mActiveChatId
+        mExecutor.execute {
+            val ids = try {
+                AgentMemory.listChats(app)
+            } catch (e: Exception) {
+                emptyList()
+            }
+            val loaded = HashMap<String, List<AgentMemory.Turn>>()
+            val summaries = ids.map { id ->
+                val turns = try {
+                    AgentMemory.loadChat(app, id)
+                } catch (e: Exception) {
+                    emptyList()
+                }
+                loaded[id] = turns
+                val firstUser = turns.firstOrNull { it.role == "user" }
+                ChatSummary(
+                    id = id,
+                    title = firstUser?.text?.take(42)?.ifBlank { id } ?: "Obrolan kosong",
+                    hasUser = turns.any { it.role == "user" }
+                )
+            }
+            val tokens = try {
+                AgentMemory.estimateTokens(loaded[active] ?: emptyList())
+            } catch (e: Exception) {
+                0
+            }
+            postUi {
+                if (gen != mChatRefreshGen) return@postUi
+                mChatSummaries = summaries
+                mChatTokens = tokens
+            }
+        }
     }
 
     private fun modeLabel(mode: String): String = getString(
@@ -451,7 +551,7 @@ class AiActivity : AppCompatActivity() {
         if (prompt.isEmpty() || mSending) return
         when (prompt.lowercase()) {
             "/new" -> { mInput = ""; newChat(); return }
-            "/clear" -> { mInput = ""; AgentMemory.clearChat(this); mMessages = emptyList(); return }
+            "/clear" -> { mInput = ""; AgentMemory.clearChat(this); mMessages = emptyList(); refreshChats(); return }
             "/undo" -> { mInput = ""; undoTurn(); return }
             "/export" -> { mInput = ""; exportChat(); return }
             "/model" -> { mInput = ""; mPanel = "profiles"; return }
@@ -468,15 +568,18 @@ class AiActivity : AppCompatActivity() {
                 mInput = ""
                 mSending = true
                 mExecutor.execute {
-                    val turns = AgentMemory.loadChat(applicationContext)
-                    AgnesAgent.maybeCompact(applicationContext, turns) { step ->
-                        mMain.post { mMessages = mMessages + Message(Kind.STEP, step) }
+                    val app = applicationContext
+                    val turns = AgentMemory.loadChat(app)
+                    AgnesAgent.maybeCompact(app, turns) { step ->
+                        postUi { mMessages = mMessages + Message(Kind.STEP, step) }
                     }
-                    mMain.post {
+                    val updated = AgentMemory.loadChat(app)
+                        .filter { it.role != "summary" }
+                        .map { Message(kindForRole(it.role), it.text) }
+                    postUi {
                         mSending = false
-                        mMessages = AgentMemory.loadChat(this@AiActivity)
-                            .filter { it.role != "summary" }
-                            .map { Message(kindForRole(it.role), it.text) }
+                        mMessages = updated
+                        refreshChats()
                     }
                 }
                 return
@@ -508,6 +611,7 @@ class AiActivity : AppCompatActivity() {
         requestNotificationPermissionIfNeeded()
         mInput = ""
         syncRunState()
+        refreshChats()
     }
 
     private fun stop() {
@@ -515,36 +619,55 @@ class AiActivity : AppCompatActivity() {
     }
 
     private fun newChat() {
-        AgentMemory.newChat(this)
+        val id = AgentMemory.newChat(this)
+        mActiveChatId = id
         mMessages = emptyList()
         mDrawerOpen = false
         syncRunState()
+        refreshChats()
     }
 
     private fun closeChat(id: String) {
-        val wasActive = id == AgentMemory.activeChatId(this)
+        val wasActive = id == mActiveChatId
         val mgr = AgentRunManager.get(this)
         if (mgr.isRunning && mgr.chatId() == id) {
             mgr.cancel()
             mgr.discardChatOnFinish(id)
         }
         AgentMemory.deleteChat(this, id)
-        if (wasActive) openChat(AgentMemory.activeChatId(this))
+        if (wasActive) {
+            val next = AgentMemory.activeChatId(this)
+            mActiveChatId = next
+            openChat(next)
+        } else {
+            refreshChats()
+        }
         mUiVersion++
     }
 
     private fun openChat(id: String) {
         AgentMemory.setActiveChatId(this, id)
-        mMessages = AgentMemory.loadChat(this, id)
-            .filter { it.role != "summary" }
-            .map { Message(kindForRole(it.role), it.text) }
+        mActiveChatId = id
+        mMessages = emptyList()
         mDrawerOpen = false
+        loadChatMessagesAsync(id)
         syncRunState()
+        refreshChats()
     }
 
     private fun chatTitle(id: String): String {
-        val first = AgentMemory.loadChat(this, id).firstOrNull { it.role == "user" }
-        return first?.text?.take(42)?.ifBlank { id } ?: "Obrolan kosong"
+        val cached = mChatSummaries.firstOrNull { it.id == id }?.title
+        if (cached != null && cached != "Obrolan kosong") return cached
+        if (id == mActiveChatId) {
+            val first = mMessages.firstOrNull { it.kind == Kind.USER }
+            if (first != null) return first.text.take(42).ifBlank { id }
+        }
+        return cached ?: "Obrolan kosong"
+    }
+
+    private fun chatHasUser(id: String, cached: Boolean): Boolean {
+        if (cached) return true
+        return id == mActiveChatId && mMessages.any { it.kind == Kind.USER }
     }
 
     private fun saveKey() {
@@ -1165,10 +1288,10 @@ class AiActivity : AppCompatActivity() {
     @Composable
     private fun SessionPills() {
         mUiVersion
-        val active = AgentMemory.activeChatId(this@AiActivity)
+        val active = mActiveChatId
         // Active session first so its pill is always visible; the rest scroll
         // horizontally while mode + new-chat controls stay pinned on the right.
-        val chats = AgentMemory.listChats(this@AiActivity).sortedByDescending { it == active }
+        val chats = mChatSummaries.sortedByDescending { it.id == active }
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1179,7 +1302,8 @@ class AiActivity : AppCompatActivity() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
             ) {
-                chats.forEachIndexed { index, id ->
+                chats.forEachIndexed { index, summary ->
+                    val id = summary.id
                     val isActive = id == active
                     Row(
                         Modifier.widthIn(max = 168.dp).clip(RoundedCornerShape(999.dp))
@@ -1189,7 +1313,7 @@ class AiActivity : AppCompatActivity() {
                             .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${index + 1} · " + chatTitle(id),
+                        Text("${index + 1} · " + summary.title,
                             color = if (isActive) Color(0xFF141313) else textDim,
                             fontSize = 12.sp, fontFamily = Kaimux2026.Mono, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -1199,8 +1323,7 @@ class AiActivity : AppCompatActivity() {
                         Box(
                             Modifier.size(28.dp).clip(CircleShape)
                                 .clickable(role = Role.Button) {
-                                    if (AgentMemory.loadChat(this@AiActivity, id)
-                                            .any { it.role == "user" }) {
+                                    if (chatHasUser(id, summary.hasUser)) {
                                         mCloseChatId = id
                                     } else {
                                         closeChat(id)
@@ -2353,8 +2476,9 @@ class AiActivity : AppCompatActivity() {
                 }
                 Spacer(Modifier.height(14.dp))
                 mUiVersion
-                val active = AgentMemory.activeChatId(this@AiActivity)
-                for (id in AgentMemory.listChats(this@AiActivity)) {
+                val active = mActiveChatId
+                for (summary in mChatSummaries) {
+                    val id = summary.id
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 6.dp)
                             .clip(RoundedCornerShape(14.dp))
@@ -2363,11 +2487,10 @@ class AiActivity : AppCompatActivity() {
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(chatTitle(id), color = textMain, fontSize = 14.sp,
+                        Text(summary.title, color = textMain, fontSize = 14.sp,
                             maxLines = 1, modifier = Modifier.weight(1f))
                         IconButton(onClick = {
-                            if (AgentMemory.loadChat(this@AiActivity, id)
-                                    .any { it.role == "user" }) {
+                            if (chatHasUser(id, summary.hasUser)) {
                                 mCloseChatId = id
                             } else {
                                 closeChat(id)
@@ -2379,8 +2502,7 @@ class AiActivity : AppCompatActivity() {
                         }
                     }
                 }
-                val tokens = AgentMemory.estimateTokens(
-                    AgentMemory.loadChat(this@AiActivity))
+                val tokens = mChatTokens
                 Text("Konteks obrolan ini: ±$tokens token · batas ±${AgentSettings.contextLimit(this@AiActivity)}",
                     color = textDim, fontSize = 12.sp,
                     modifier = Modifier.padding(top = 16.dp))
@@ -2517,7 +2639,7 @@ class AiActivity : AppCompatActivity() {
                             LaunchedEffect(Unit) {
                                 mExecutor.execute {
                                     val res = runEval()
-                                    mMain.post { evalText = res }
+                                    postUi { evalText = res }
                                 }
                             }
                             Text(evalText, color = textMain, fontSize = 13.sp,

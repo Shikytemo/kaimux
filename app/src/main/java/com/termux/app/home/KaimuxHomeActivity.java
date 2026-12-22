@@ -159,9 +159,6 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                 if (mPendingUpdate != null) UpdateFlow.showUpdateDialog(KaimuxHomeActivity.this, mPendingUpdate);
                 else checkUpdates(false);
             }
-            @Override public void onOpenOverlay() {
-                startActivity(new Intent(KaimuxHomeActivity.this, OverlaySettingsActivity.class));
-            }
             @Override public void onOpenSettings() {
                 startActivity(new Intent(KaimuxHomeActivity.this, SettingsActivity.class));
             }
@@ -270,10 +267,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             mUiState.setOpenFolderId(null);
             return;
         }
-        if (mUiState.isMoreOpen()) {
-            mUiState.setMoreOpen(false);
-            return;
-        }
+
         if (mUiState.getEditLayout()) {
             mUiState.setEditLayout(false);
             return;
@@ -297,6 +291,9 @@ public class KaimuxHomeActivity extends AppCompatActivity {
                     () -> startActivity(new Intent(this, AiActivity.class)));
                 break;
             case "music": openMusic(); break;
+            case "pkg_update":
+                confirmAndRunCommand("pkg update && pkg upgrade");
+                break;
             case "settings":
                 startActivity(new Intent(this, SettingsActivity.class));
                 break;

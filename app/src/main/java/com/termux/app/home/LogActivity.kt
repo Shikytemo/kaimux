@@ -53,6 +53,7 @@ import com.termux.app.TermuxActivity
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * Log Sistem (Stitch design, Kaii 2026-12-18). Real sources only:
@@ -70,8 +71,13 @@ class LogActivity : AppCompatActivity() {
         val count: Int = 1, val detail: String = message
     )
 
-    private val mExecutor = Executors.newCachedThreadPool()
+    private val mExecutor = Executors.newSingleThreadExecutor()
     private val mMain = Handler(Looper.getMainLooper())
+    private val mStreamLock = Any()
+    @Volatile private var mStreamProcess: Process? = null
+    @Volatile private var mStreamReader: BufferedReader? = null
+    @Volatile private var mStreamChannel: ChannelExec? = null
+    @Volatile private var mStreamThread: Thread? = null
     private var mLines by mutableStateOf<List<LogLine>>(emptyList())
     private var mLive by mutableStateOf(true)
     private var mSearch by mutableStateOf("")
@@ -102,13 +108,71 @@ class LogActivity : AppCompatActivity() {
         mCrashStatus = CrashReporter.statusText(this)
         setContent { Screen() }
         BlurFocus.enter(this)
-        startStream()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (mLive) startStream(clear = false)
+    }
+
+    override fun onPause() {
+        stopStream()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        stopStream()
+        super.onStop()
     }
 
     override fun onDestroy() {
         mAlive = false
-        mStreamGen++
+        stopStream()
+        mExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun postUi(action: () -> Unit) {
+        if (!mAlive) return
+        mMain.post {
+            if (mAlive) action()
+        }
+    }
+
+    private fun closeStreamResources() {
+        val process: Process?
+        val reader: BufferedReader?
+        val channel: ChannelExec?
+        val thread: Thread?
+        synchronized(mStreamLock) {
+            process = mStreamProcess
+            mStreamProcess = null
+            reader = mStreamReader
+            mStreamReader = null
+            channel = mStreamChannel
+            mStreamChannel = null
+            thread = mStreamThread
+            mStreamThread = null
+        }
+        runCatching { reader?.close() }
+        runCatching { channel?.disconnect() }
+        runCatching { process?.destroy() }
+        if (thread != null && thread !== Thread.currentThread()) thread.interrupt()
+    }
+
+    private fun stopStream() {
+        mStreamGen++
+        closeStreamResources()
+    }
+
+    private fun toggleLive() {
+        if (mLive) {
+            mLive = false
+            stopStream()
+        } else {
+            mLive = true
+            startStream(clear = false)
+        }
     }
 
     private fun activeRemoteProfile(): SftpStore.Profile? =
@@ -181,13 +245,14 @@ class LogActivity : AppCompatActivity() {
         .replace(Regex("@[0-9a-fA-F]+"), "@…")
         .replace(Regex("\\b\\d{6,}\\b"), "N")
 
-    private fun append(line: String) {
+    private fun append(line: String, gen: Int) {
         if (line.isBlank()) return
         if (line.startsWith("--------- beginning of")) return
+        if (!mAlive || gen != mStreamGen) return
         val parsed = parse(line)
         if (parsed != null && parsed.message.isBlank()) return
         mMain.post {
-            if (!mLive) return@post
+            if (!mAlive || gen != mStreamGen || !mLive) return@post
             if (parsed == null) {
                 // Headerless continuation line: hide it when its parent was
                 // noise, otherwise keep it in the detail of the entry above.
@@ -261,54 +326,97 @@ class LogActivity : AppCompatActivity() {
         }
     }
 
-    private fun startStream() {
+    private fun startStream(clear: Boolean = true) {
+        if (!mAlive) return
         val gen = ++mStreamGen
-        mLines = emptyList()
-        mNoiseHidden = 0
+        closeStreamResources()
+        if (clear) {
+            mLines = emptyList()
+            mNoiseHidden = 0
+        }
         mCrashOpen = false
         mLastLineNoise = false
         mError = null
-        val remote = if (mSource == "LOKAL") null else activeRemoteProfile()
-        if (remote != null) {
-            mExecutor.execute {
-                try {
+        val remoteSource = mSource != "LOKAL"
+        val remote = if (remoteSource) activeRemoteProfile() else null
+        if (remoteSource && remote == null) {
+            postUi {
+                if (gen == mStreamGen) mError = "Sesi SSH untuk $mSource tidak aktif"
+            }
+            return
+        }
+        val task = Runnable {
+            Thread.interrupted()
+            var process: Process? = null
+            var reader: BufferedReader? = null
+            var channel: ChannelExec? = null
+            try {
+                if (!mAlive || gen != mStreamGen) return@Runnable
+                if (remote != null) {
                     val session = SshSessions.sessions[remote.id]
                         ?: throw Exception("sesi SSH tidak aktif")
-                    val channel = session.openChannel("exec") as ChannelExec
-                    channel.setCommand(
+                    val ch = session.openChannel("exec") as ChannelExec
+                    channel = ch
+                    ch.setCommand(
                         "journalctl -f -n 100 --no-pager 2>/dev/null || " +
                         "tail -f -n 100 /var/log/syslog /var/log/messages 2>/dev/null")
-                    val reader = BufferedReader(InputStreamReader(channel.inputStream))
-                    channel.connect(10000)
+                    val r = BufferedReader(InputStreamReader(ch.inputStream))
+                    reader = r
+                    synchronized(mStreamLock) {
+                        if (!mAlive || gen != mStreamGen) return@Runnable
+                        mStreamChannel = ch
+                        mStreamReader = r
+                        mStreamThread = Thread.currentThread()
+                    }
+                    ch.connect(10000)
                     while (mAlive && gen == mStreamGen) {
-                        val line = reader.readLine() ?: break
-                        append(line)
+                        val line = r.readLine() ?: break
+                        if (!mAlive || gen != mStreamGen) break
+                        append(line, gen)
                     }
-                    channel.disconnect()
-                } catch (e: Exception) {
-                    if (gen == mStreamGen) mMain.post {
-                        mError = "Stream remote gagal: ${e.message}"
-                    }
-                }
-            }
-        } else {
-            mExecutor.execute {
-                try {
-                    val process = ProcessBuilder(
-                        "logcat", "-v", "time", "-T", "200")
+                } else {
+                    val p = ProcessBuilder("logcat", "-v", "time", "-T", "200")
                         .redirectErrorStream(true).start()
-                    val reader = BufferedReader(InputStreamReader(process.inputStream))
-                    while (mAlive && gen == mStreamGen) {
-                        val line = reader.readLine() ?: break
-                        append(line)
+                    process = p
+                    val r = BufferedReader(InputStreamReader(p.inputStream))
+                    reader = r
+                    synchronized(mStreamLock) {
+                        if (!mAlive || gen != mStreamGen) return@Runnable
+                        mStreamProcess = p
+                        mStreamReader = r
+                        mStreamThread = Thread.currentThread()
                     }
-                    process.destroy()
-                } catch (e: Exception) {
-                    if (gen == mStreamGen) mMain.post {
-                        mError = "logcat lokal gagal: ${e.message}"
+                    while (mAlive && gen == mStreamGen) {
+                        val line = r.readLine() ?: break
+                        if (!mAlive || gen != mStreamGen) break
+                        append(line, gen)
                     }
                 }
+            } catch (e: Exception) {
+                if (mAlive && gen == mStreamGen) {
+                    postUi {
+                        if (gen == mStreamGen) {
+                            mError = if (remoteSource) "Stream remote gagal: ${e.message}"
+                            else "logcat lokal gagal: ${e.message}"
+                        }
+                    }
+                }
+            } finally {
+                runCatching { reader?.close() }
+                runCatching { channel?.disconnect() }
+                runCatching { process?.destroy() }
+                synchronized(mStreamLock) {
+                    val current = Thread.currentThread()
+                    if (mStreamThread === current) mStreamThread = null
+                    if (mStreamReader === reader) mStreamReader = null
+                    if (mStreamChannel === channel) mStreamChannel = null
+                    if (mStreamProcess === process) mStreamProcess = null
+                }
             }
+        }
+        try {
+            mExecutor.execute(task)
+        } catch (_: RejectedExecutionException) {
         }
     }
 
@@ -364,7 +472,7 @@ class LogActivity : AppCompatActivity() {
                         Row(
                             Modifier.clip(RoundedCornerShape(999.dp))
                                 .background(Color.White)
-                                .clickable(role = Role.Button) { mLive = !mLive }
+                                .clickable(role = Role.Button) { toggleLive() }
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -397,6 +505,7 @@ class LogActivity : AppCompatActivity() {
                                         .clickable(role = Role.Button) {
                                             if (mSource != source) {
                                                 mSource = source
+                                                mLive = true
                                                 startStream()
                                             }
                                         }

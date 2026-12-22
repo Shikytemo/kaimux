@@ -7,9 +7,14 @@ import com.termux.shared.termux.TermuxConstants;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -42,6 +47,22 @@ public final class AgentSettings {
     public static final int[] CONTEXT_CHOICES = {4000, 9000, 16000, 32000, 64000};
 
     private AgentSettings() {}
+
+    private static String readText(File file) throws IOException {
+        try (InputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void writeText(File file, String text) throws IOException {
+        try (OutputStream out = new FileOutputStream(file)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+    }
 
     private static SharedPreferences prefs(Context context) {
         return context.getApplicationContext()
@@ -217,8 +238,7 @@ public final class AgentSettings {
         try {
             File file = mcpConfigFile();
             if (!file.isFile()) return null;
-            return new JSONObject(new String(
-                Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+            return new JSONObject(readText(file));
         } catch (Exception e) {
             return null;
         }
@@ -270,7 +290,7 @@ public final class AgentSettings {
             if (on) server.remove("disabled");
             else server.put("disabled", true);
             File file = mcpConfigFile();
-            Files.write(file.toPath(), root.toString(2).getBytes(StandardCharsets.UTF_8));
+            writeText(file, root.toString(2));
             return true;
         } catch (Exception e) {
             return false;

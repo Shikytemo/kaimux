@@ -65,6 +65,8 @@ public final class AgentRunManager {
     private final ExecutorService mExecutor = Executors.newSingleThreadExecutor();
     private final CopyOnWriteArrayList<Listener> mListeners = new CopyOnWriteArrayList<>();
 
+    private static final long STREAM_NOTIFY_INTERVAL_MS = 60L;
+
     // State below is read/mutated on the main thread only.
     private boolean mRunning;
     private int mGeneration;
@@ -72,8 +74,19 @@ public final class AgentRunManager {
     private String mMode = "";
     private long mStartedAt;
     private boolean mThinkingSlow;
-    private String mStreamingText = "";
-    private String mStreamingReasoning = "";
+    private final StringBuilder mStreamingText = new StringBuilder();
+    private final StringBuilder mStreamingReasoning = new StringBuilder();
+    private boolean mStreamNotifyScheduled;
+    private long mLastStreamNotifyAt;
+    private final Runnable mStreamNotifyRunnable = new Runnable() {
+        @Override
+        public void run() {
+            mStreamNotifyScheduled = false;
+            if (!mRunning) return;
+            mLastStreamNotifyAt = android.os.SystemClock.uptimeMillis();
+            notifyListeners();
+        }
+    };
     private final List<Item> mItems = new ArrayList<>();
     private ApprovalGate mApproval;
     private String mDiscardChatId = "";
@@ -81,6 +94,7 @@ public final class AgentRunManager {
     // Shared with the worker thread.
     private volatile TermuxService mService;
     private volatile int mWorkerGeneration;
+    private volatile AiStreamClient.CancelToken mCancelToken;
     private ServiceConnection mServiceConn;
 
     private static final class ApprovalGate {
@@ -107,11 +121,11 @@ public final class AgentRunManager {
     }
 
     public String streamingText() {
-        return mStreamingText;
+        return mStreamingText.toString();
     }
 
     public String streamingReasoning() {
-        return mStreamingReasoning;
+        return mStreamingReasoning.toString();
     }
 
     public boolean isThinkingSlow() {
@@ -170,8 +184,11 @@ public final class AgentRunManager {
         mMode = mode == null ? "agent" : mode;
         mStartedAt = System.currentTimeMillis();
         mThinkingSlow = false;
-        mStreamingText = "";
-        mStreamingReasoning = "";
+        mMain.removeCallbacks(mStreamNotifyRunnable);
+        mStreamNotifyScheduled = false;
+        mLastStreamNotifyAt = 0L;
+        mStreamingText.setLength(0);
+        mStreamingReasoning.setLength(0);
         mApproval = null;
         mItems.clear();
         mItems.add(new Item(ITEM_USER, prompt));
@@ -183,6 +200,8 @@ public final class AgentRunManager {
         final boolean isAgent = agentMode;
         final boolean isPlan = planMode;
 
+        final AiStreamClient.CancelToken token = new AiStreamClient.CancelToken();
+        mCancelToken = token;
         AgnesAgent.cancelRequested = false;
         AgentForegroundService.start(mApp, "Agent lagi kerja",
             "Ketuk untuk membuka, atau berhenti dari sini.");
@@ -196,13 +215,19 @@ public final class AgentRunManager {
             }
         }, 15000L);
         mExecutor.execute(() -> runWorker(
-            gen, chatId, promptCopy, isAgent, isPlan, systemCopy, historyCopy));
+            gen, chatId, promptCopy, isAgent, isPlan, systemCopy, historyCopy, token));
         return true;
     }
 
     /** Stop the current run (honoured inside streaming, tools, and approval waits). */
     public void cancel() {
+        if (!mRunning) {
+            AgnesAgent.cancelRequested = false;
+            return;
+        }
         AgnesAgent.cancelRequested = true;
+        AiStreamClient.CancelToken token = mCancelToken;
+        if (token != null) token.cancel();
         ApprovalGate gate = mApproval;
         if (gate != null) {
             synchronized (gate) {
@@ -264,10 +289,11 @@ public final class AgentRunManager {
 
     private void runWorker(final int gen, final String chatId, final String prompt,
                            final boolean agentMode, final boolean planMode,
-                           final String systemPrompt, final List<String> chatHistory) {
+                           final String systemPrompt, final List<String> chatHistory,
+                           final AiStreamClient.CancelToken token) {
         // Let the app-context service binding deliver before tools run.
         for (int i = 0; agentMode && i < 30 && mService == null
-            && gen == mWorkerGeneration && !AgnesAgent.cancelRequested; i++) {
+            && gen == mWorkerGeneration && !token.isCancelled(); i++) {
             try {
                 Thread.sleep(40);
             } catch (InterruptedException ignored) {
@@ -280,14 +306,14 @@ public final class AgentRunManager {
             // never pile up (user-created terminal sessions stay untouched).
             AgentTools.closeAgentSessions(service);
         }
-        String reply;
+        String reply = "";
         boolean saved = false;
         try {
             if (agentMode) {
                 List<AgentMemory.Turn> transcript = AgentMemory.loadChat(mApp, chatId);
                 AgnesAgent.planMode = planMode;
                 reply = AgnesAgent.runInChat(mApp, service, transcript, prompt,
-                    new AgnesAgent.StreamListener() {
+                    new AgnesAgent.IncrementalStreamListener() {
                         @Override
                         public void onStep(String text) {
                             postStep(gen, text);
@@ -295,41 +321,47 @@ public final class AgentRunManager {
 
                         @Override
                         public void onToken(String text) {
-                            postStream(gen, text, null, true);
+                            postStreamSet(gen, text, null, true);
                         }
 
                         @Override
                         public void onReasoning(String text) {
-                            postStream(gen, null, text, false);
+                            postStreamSet(gen, null, text, false);
+                        }
+
+                        @Override
+                        public void onTokenDelta(String delta) {
+                            postStreamDelta(gen, delta, true);
+                        }
+
+                        @Override
+                        public void onReasoningDelta(String delta) {
+                            postStreamDelta(gen, delta, false);
                         }
 
                         @Override
                         public void onDiff(String path, String diff) {
                             postDiff(gen, path, diff);
                         }
-                    }, chatId);
+                    }, chatId, token);
                 saved = true; // AgnesAgent persisted user + assistant into chatId
             } else {
                 String expanded = new AgentTools(mApp, service).expandContextMentions(prompt);
-                final StringBuilder sb = new StringBuilder();
-                final StringBuilder rb = new StringBuilder();
-                AgnesAi.chatStream(mApp, systemPrompt, chatHistory, expanded,
+                reply = AgnesAgent.chatStandalone(mApp, systemPrompt, chatHistory, expanded,
                     new AiStreamClient.StreamCallback() {
                         @Override
                         public void onTextDelta(String delta) {
-                            sb.append(delta);
-                            postStream(gen, sb.toString(), null, true);
+                            postStreamDelta(gen, delta, true);
                         }
 
                         @Override
                         public void onReasoningDelta(String delta) {
-                            rb.append(delta);
-                            postStream(gen, null, rb.toString(), false);
+                            postStreamDelta(gen, delta, false);
                         }
-                    });
-                reply = AgnesAgent.cancelRequested
-                    ? "Dihentikan. Bilang \"lanjut\" kalau mau diteruskan."
-                    : sb.toString();
+                    }, token);
+                if (token.isCancelled()) {
+                    reply = "Dihentikan. Bilang \"lanjut\" kalau mau diteruskan.";
+                }
                 List<AgentMemory.Turn> transcript = AgentMemory.loadChat(mApp, chatId);
                 transcript.add(new AgentMemory.Turn("user", prompt));
                 transcript.add(new AgentMemory.Turn("assistant",
@@ -338,7 +370,7 @@ public final class AgentRunManager {
                 saved = true;
             }
         } catch (Exception e) {
-            boolean cancelled = AgnesAgent.cancelRequested;
+            boolean cancelled = token.isCancelled();
             String detail = e.getMessage() == null ? "" : e.getMessage();
             if (detail.length() > 200) detail = detail.substring(0, 200);
             if (cancelled) {
@@ -356,15 +388,16 @@ public final class AgentRunManager {
                 } catch (Exception ignored) {
                 }
             }
+        } finally {
+            final String finalReply = reply == null ? "" : reply;
+            mMain.post(() -> finishRun(gen, finalReply));
         }
-        final String finalReply = reply == null ? "" : reply;
-        mMain.post(() -> finishRun(gen, finalReply));
     }
 
     private void postStep(int gen, String text) {
         mMain.post(() -> {
             if (gen != mGeneration || !mRunning) return;
-            mStreamingText = "";
+            clearStreamingState();
             String part = text == null ? "" : text;
             if (part.length() > 4000) part = part.substring(0, 4000);
             Item last = mItems.isEmpty() ? null : mItems.get(mItems.size() - 1);
@@ -382,13 +415,48 @@ public final class AgentRunManager {
         });
     }
 
-    private void postStream(int gen, String text, String reasoning, boolean isText) {
+    private void clearStreamingState() {
+        mMain.removeCallbacks(mStreamNotifyRunnable);
+        mStreamNotifyScheduled = false;
+        mStreamingText.setLength(0);
+        mStreamingReasoning.setLength(0);
+    }
+
+    private void postStreamSet(int gen, String text, String reasoning, boolean isText) {
         mMain.post(() -> {
             if (gen != mGeneration || !mRunning) return;
-            if (isText) mStreamingText = text == null ? "" : text;
-            else mStreamingReasoning = reasoning == null ? "" : reasoning;
-            notifyListeners();
+            if (isText) {
+                mStreamingText.setLength(0);
+                if (text != null) mStreamingText.append(text);
+            } else {
+                mStreamingReasoning.setLength(0);
+                if (reasoning != null) mStreamingReasoning.append(reasoning);
+            }
+            scheduleStreamNotify();
         });
+    }
+
+    private void postStreamDelta(int gen, String delta, boolean isText) {
+        if (delta == null || delta.isEmpty()) return;
+        mMain.post(() -> {
+            if (gen != mGeneration || !mRunning) return;
+            if (isText) mStreamingText.append(delta);
+            else mStreamingReasoning.append(delta);
+            scheduleStreamNotify();
+        });
+    }
+
+    private void scheduleStreamNotify() {
+        if (mStreamNotifyScheduled) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        long delay = STREAM_NOTIFY_INTERVAL_MS - (now - mLastStreamNotifyAt);
+        if (delay <= 0L) {
+            mLastStreamNotifyAt = now;
+            notifyListeners();
+        } else {
+            mStreamNotifyScheduled = true;
+            mMain.postDelayed(mStreamNotifyRunnable, delay);
+        }
     }
 
     private void postDiff(int gen, String path, String diff) {
@@ -477,12 +545,15 @@ public final class AgentRunManager {
 
     private void finishRun(int gen, String reply) {
         if (gen != mGeneration) return;
+        mMain.removeCallbacks(mStreamNotifyRunnable);
+        mStreamNotifyScheduled = false;
         List<Item> finishedItems = new ArrayList<>(mItems);
         mRunning = false;
         mApproval = null;
-        mStreamingText = "";
-        mStreamingReasoning = "";
+        clearStreamingState();
         mThinkingSlow = false;
+        mCancelToken = null;
+        AgnesAgent.cancelRequested = false;
         mItems.clear();
         boolean discard = !mDiscardChatId.isEmpty() && mDiscardChatId.equals(mChatId);
         if (!discard && !finishedItems.isEmpty()) {

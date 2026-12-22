@@ -24,13 +24,18 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 public class TextEditorActivity extends AppCompatActivity {
 
     public static final String EXTRA_FILE_PATH = "com.termux.app.home.EXTRA_FILE_PATH";
     private static final String PREFS = "kaimux_editor";
     private static final String PREF_WRAP = "wrap";
+    private static final int DRAFT_BUNDLE_LIMIT = 256 * 1024;
 
     private MaterialToolbar mToolbar;
     private EditText mEditor;
@@ -41,9 +46,15 @@ public class TextEditorActivity extends AppCompatActivity {
     private String mOriginal = "";
     private boolean mLoaded;
     private boolean mSaving;
+    private boolean mPendingSave;
+    private boolean mPendingFinish;
     private boolean mWrap;
     private String mRestoredDraft;
     private int mRestoredSelection = -1;
+    private boolean mRestoreDraftFromFile;
+    private boolean mDiscardDraft;
+    private volatile boolean mDestroyed;
+    private final ExecutorService mIoExecutor = Executors.newSingleThreadExecutor();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -81,6 +92,7 @@ public class TextEditorActivity extends AppCompatActivity {
         if (savedInstanceState != null) {
             mRestoredDraft = savedInstanceState.getString("draft");
             mRestoredSelection = savedInstanceState.getInt("selection", -1);
+            mRestoreDraftFromFile = savedInstanceState.getBoolean("draftFile", false);
         }
         mWrap = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_WRAP, true);
         applyWrap();
@@ -118,53 +130,121 @@ public class TextEditorActivity extends AppCompatActivity {
         mEditor.setSingleLine(false);
     }
 
+    private boolean isGone() {
+        return mDestroyed || isFinishing() || isDestroyed();
+    }
+
+    private String currentText() {
+        return mEditor.getText() == null ? "" : mEditor.getText().toString();
+    }
+
+    private File draftFile() {
+        if (mFile == null) return null;
+        File dir = getCacheDir();
+        return new File(dir, "kaimux-editor-draft-" +
+            Integer.toHexString(mFile.getAbsolutePath().hashCode()) + ".txt");
+    }
+
+    private void clearDraftFile() {
+        File draft = draftFile();
+        if (draft != null) draft.delete();
+    }
+
+    private boolean writeDraftFile(String text) {
+        File draft = draftFile();
+        if (draft == null) return false;
+        try {
+            writeTextAtomic(draft, text);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String readDraftFile() {
+        File draft = draftFile();
+        if (draft == null || !draft.isFile()) return null;
+        try {
+            return new String(readBytes(draft), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void persistLargeDraft() {
+        if (!mLoaded || mDiscardDraft || isGone()) return;
+        if (!hasChanges()) return;
+        String text = currentText();
+        if (text.length() <= DRAFT_BUNDLE_LIMIT) {
+            clearDraftFile();
+            return;
+        }
+        writeDraftFile(text);
+    }
+
     private void loadFile() {
+        if (isGone()) return;
         mProgress.setVisibility(View.VISIBLE);
         mProgress.setContentDescription(getString(R.string.kaimux_editor_loading));
         mEditor.setEnabled(false);
-        new Thread(() -> {
-            try {
-                if (!mFile.isFile()) {
-                    runOnUiThread(() -> {
-                        mProgress.setVisibility(View.GONE);
-                        Toast.makeText(this, R.string.kaimux_editor_file_missing, Toast.LENGTH_LONG).show();
-                        finish();
-                    });
-                    return;
-                }
-                if (mFile.length() > 2 * 1024 * 1024) {
-                    showLoadError(R.string.kaimux_editor_too_large);
-                    return;
-                }
-                byte[] data = readBytes(mFile);
-                for (int i = 0; i < Math.min(data.length, 8192); i++) {
-                    if (data[i] == 0) {
-                        showLoadError(R.string.kaimux_editor_binary);
+        final String restoredDraft = mRestoredDraft;
+        final boolean restoreFromFile = mRestoreDraftFromFile;
+        try {
+            mIoExecutor.execute(() -> {
+                try {
+                    if (mDestroyed) return;
+                    if (!mFile.isFile()) {
+                        runOnUiThread(() -> {
+                            if (isGone()) return;
+                            mProgress.setVisibility(View.GONE);
+                            Toast.makeText(this, R.string.kaimux_editor_file_missing, Toast.LENGTH_LONG).show();
+                            finish();
+                        });
                         return;
                     }
+                    if (mFile.length() > 2 * 1024 * 1024) {
+                        showLoadError(R.string.kaimux_editor_too_large);
+                        return;
+                    }
+                    byte[] data = readBytes(mFile);
+                    for (int i = 0; i < Math.min(data.length, 8192); i++) {
+                        if (data[i] == 0) {
+                            showLoadError(R.string.kaimux_editor_binary);
+                            return;
+                        }
+                    }
+                    String text = new String(data, StandardCharsets.UTF_8);
+                    if (text.startsWith("\uFEFF")) text = text.substring(1);
+                    String draft = restoredDraft;
+                    if (draft == null && restoreFromFile) draft = readDraftFile();
+                    String finalText = text;
+                    String finalDraft = draft;
+                    if (mDestroyed) return;
+                    runOnUiThread(() -> {
+                        if (isGone()) return;
+                        mOriginal = finalText;
+                        // Unsaved draft from before rotation/process death wins
+                        // over the on-disk text; original stays for dirty check.
+                        boolean restored = finalDraft != null && !finalDraft.equals(finalText);
+                        mEditor.setText(restored ? finalDraft : finalText);
+                        int sel = restored && mRestoredSelection >= 0
+                            ? Math.min(mRestoredSelection, mEditor.getText().length()) : 0;
+                        mEditor.setSelection(sel);
+                        mRestoredDraft = null;
+                        mRestoreDraftFromFile = false;
+                        if (restoreFromFile && !restored) clearDraftFile();
+                        mLoaded = true;
+                        mEditor.setEnabled(true);
+                        mProgress.setVisibility(View.GONE);
+                        updateStatus();
+                    });
+                } catch (Exception e) {
+                    showLoadError(R.string.kaimux_editor_read_failed);
                 }
-                String text = new String(data, StandardCharsets.UTF_8);
-                if (text.startsWith("\uFEFF")) text = text.substring(1);
-                String finalText = text;
-                runOnUiThread(() -> {
-                    mOriginal = finalText;
-                    // Unsaved draft from before rotation/process death wins
-                    // over the on-disk text; original stays for dirty check.
-                    boolean restored = mRestoredDraft != null && !mRestoredDraft.equals(finalText);
-                    mEditor.setText(restored ? mRestoredDraft : finalText);
-                    int sel = restored && mRestoredSelection >= 0
-                        ? Math.min(mRestoredSelection, mEditor.getText().length()) : 0;
-                    mEditor.setSelection(sel);
-                    mRestoredDraft = null;
-                    mLoaded = true;
-                    mEditor.setEnabled(true);
-                    mProgress.setVisibility(View.GONE);
-                    updateStatus();
-                });
-            } catch (Exception e) {
-                showLoadError(R.string.kaimux_editor_read_failed);
-            }
-        }, "kaimux-editor-load").start();
+            });
+        } catch (RejectedExecutionException e) {
+            // Activity is being destroyed.
+        }
     }
 
     private byte[] readBytes(File file) throws Exception {
@@ -179,18 +259,21 @@ public class TextEditorActivity extends AppCompatActivity {
 
     private void showLoadError(int messageRes) {
         runOnUiThread(() -> {
+            if (isGone()) return;
             mProgress.setVisibility(View.GONE);
             new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.kaimux_editor_title)
                 .setMessage(messageRes)
-                .setNeutralButton(R.string.kaimux_music_retry, (dialog, which) -> loadFile())
+                .setNeutralButton(R.string.kaimux_music_retry, (dialog, which) -> {
+                    if (!isGone()) loadFile();
+                })
                 .setPositiveButton(R.string.kaimux_ok, (dialog, which) -> finish())
                 .show();
         });
     }
 
     private void updateStatus() {
-        String text = mEditor.getText() == null ? "" : mEditor.getText().toString();
+        String text = currentText();
         int lines = text.isEmpty() ? 1 : text.split("\n", -1).length;
         String size = IdFormat.bytes(
             text.getBytes(StandardCharsets.UTF_8).length);
@@ -201,36 +284,89 @@ public class TextEditorActivity extends AppCompatActivity {
     }
 
     private boolean hasChanges() {
-        String text = mEditor.getText() == null ? "" : mEditor.getText().toString();
-        return !text.equals(mOriginal);
+        return !currentText().equals(mOriginal);
+    }
+
+    private static void writeTextAtomic(File target, String text) throws IOException {
+        File absolute = target.getAbsoluteFile();
+        File parent = absolute.getParentFile();
+        if (parent == null) parent = new File(".").getAbsoluteFile();
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw new IOException("Direktori tidak tersedia: " + parent);
+        }
+        File temp = File.createTempFile("kaimux-" + absolute.getName() + ".", ".tmp", parent);
+        boolean moved = false;
+        try {
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                out.write(text.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                out.getFD().sync();
+            }
+            if (!temp.renameTo(absolute)) {
+                throw new IOException("Gagal mengganti file " + absolute.getName());
+            }
+            moved = true;
+        } finally {
+            if (!moved) temp.delete();
+        }
     }
 
     private void saveFile(boolean finishAfter) {
-        if (mSaving || !mLoaded) return;
-        String text = mEditor.getText() == null ? "" : mEditor.getText().toString();
+        if (!mLoaded) return;
+        if (mSaving) {
+            mPendingSave = true;
+            if (finishAfter) mPendingFinish = true;
+            return;
+        }
+        startSave(currentText(), finishAfter);
+    }
+
+    private void startSave(String text, boolean finishAfter) {
+        if (!mLoaded || isGone()) return;
         mSaving = true;
         mProgress.setVisibility(View.VISIBLE);
-        new Thread(() -> {
-            boolean ok = true;
-            try (FileOutputStream out = new FileOutputStream(mFile)) {
-                out.write(text.getBytes(StandardCharsets.UTF_8));
-            } catch (Exception e) {
-                ok = false;
-            }
-            boolean finalOk = ok;
-            runOnUiThread(() -> {
-                mSaving = false;
-                mProgress.setVisibility(View.GONE);
-                if (finalOk) {
-                    mOriginal = text;
-                    Toast.makeText(this, R.string.kaimux_editor_saved, Toast.LENGTH_SHORT).show();
-                    updateStatus();
-                    if (finishAfter) finish();
-                } else {
-                    Toast.makeText(this, R.string.kaimux_editor_save_failed, Toast.LENGTH_LONG).show();
+        try {
+            mIoExecutor.execute(() -> {
+                boolean ok = true;
+                try {
+                    writeTextAtomic(mFile, text);
+                } catch (Exception e) {
+                    ok = false;
                 }
+                boolean finalOk = ok;
+                runOnUiThread(() -> {
+                    if (isGone()) return;
+                    mSaving = false;
+                    mProgress.setVisibility(View.GONE);
+                    if (!finalOk) {
+                        mPendingSave = false;
+                        mPendingFinish = false;
+                        Toast.makeText(this, R.string.kaimux_editor_save_failed, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    mOriginal = text;
+                    clearDraftFile();
+                    String latest = currentText();
+                    boolean newerEdits = !latest.equals(text);
+                    boolean wantsFinish = finishAfter || mPendingFinish;
+                    boolean wantsAnotherSave = mPendingSave || (wantsFinish && newerEdits);
+                    mPendingSave = false;
+                    mPendingFinish = false;
+                    if (wantsAnotherSave) {
+                        // Never finish on a stale snapshot: save the latest text first.
+                        startSave(latest, wantsFinish);
+                    } else {
+                        Toast.makeText(this, R.string.kaimux_editor_saved, Toast.LENGTH_SHORT).show();
+                        updateStatus();
+                        if (wantsFinish) finish();
+                    }
+                });
             });
-        }, "kaimux-editor-save").start();
+        } catch (RejectedExecutionException e) {
+            mSaving = false;
+            mProgress.setVisibility(View.GONE);
+            Toast.makeText(this, R.string.kaimux_editor_save_failed, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void finishWithCheck() {
@@ -242,22 +378,43 @@ public class TextEditorActivity extends AppCompatActivity {
             .setTitle(R.string.kaimux_editor_unsaved_title)
             .setMessage(R.string.kaimux_editor_unsaved_body)
             .setNegativeButton(R.string.kaimux_editor_cancel, null)
-            .setNeutralButton(R.string.kaimux_editor_discard, (dialog, which) -> finish())
+            .setNeutralButton(R.string.kaimux_editor_discard, (dialog, which) -> {
+                mDiscardDraft = true;
+                clearDraftFile();
+                finish();
+            })
             .setPositiveButton(R.string.kaimux_editor_save, (dialog, which) -> saveFile(true))
             .show();
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        persistLargeDraft();
+    }
+
+    @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        if (mLoaded && hasChanges()) {
-            String text = mEditor.getText() == null ? "" : mEditor.getText().toString();
-            // Bundle has a hard size limit; huge drafts stay unsaved-state only.
-            if (text.length() <= 256 * 1024) {
-                outState.putString("draft", text);
-                outState.putInt("selection", mEditor.getSelectionStart());
-            }
+        if (!mLoaded || mDiscardDraft || !hasChanges()) return;
+        String text = currentText();
+        int selection = mEditor.getSelectionStart();
+        if (text.length() <= DRAFT_BUNDLE_LIMIT) {
+            outState.putString("draft", text);
+            outState.putInt("selection", selection);
+            outState.putBoolean("draftFile", false);
+            clearDraftFile();
+        } else if (writeDraftFile(text)) {
+            outState.putInt("selection", selection);
+            outState.putBoolean("draftFile", true);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        mDestroyed = true;
+        mIoExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     @SuppressLint("MissingSuperCall") // intentional: custom back handling

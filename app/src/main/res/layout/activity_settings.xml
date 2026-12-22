@@ -39,19 +39,11 @@
                             <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_person" app:tint="?attr/colorOnSurface" />
                             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
                                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Foto Home" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:id="@+id/set_foto_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Dummy" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
+                                <TextView android:id="@+id/set_foto_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Belum ada foto" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
                             </LinearLayout>
                             <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
                         </LinearLayout>
                 
-                        <LinearLayout android:id="@+id/set_overlay" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="?attr/selectableItemBackground">
-                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_overlay" app:tint="?attr/colorOnSurface" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kaimux_overlay_title" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kaimux_overlay_subtitle" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
-                            </LinearLayout>
-                            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
-                        </LinearLayout>
                         <LinearLayout android:id="@+id/set_haptic_row" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp">
                             <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_equalizer" app:tint="?attr/colorOnSurface" />
                             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
@@ -59,6 +51,26 @@
                                 <TextView android:id="@+id/set_haptic_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Haptic tombol &amp; extra keys" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
                             </LinearLayout>
                             <Switch android:id="@+id/set_haptic_switch" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                        </LinearLayout>
+                </LinearLayout>
+
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:layout_marginBottom="10dp" android:text="OVERLAY MENGAMBANG" android:textSize="12sp" android:letterSpacing="0.18" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/bg_glass_panel">
+                        <LinearLayout android:id="@+id/set_overlay" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="?attr/selectableItemBackground">
+                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_overlay" app:tint="?attr/colorOnSurface" />
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kaimux_overlay_title" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
+                                <TextView android:id="@+id/set_overlay_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kaimux_overlay_subtitle" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
+                            </LinearLayout>
+                            <Switch android:id="@+id/set_overlay_switch" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                        </LinearLayout>
+                        <LinearLayout android:id="@+id/set_overlay_minimize" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="?attr/selectableItemBackground">
+                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_close_fullscreen" app:tint="?attr/colorOnSurface" />
+                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/kaimux_overlay_minimize" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
+                                <TextView android:id="@+id/set_overlay_minimize_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tampilkan kapsul di tepi layar" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
+                            </LinearLayout>
+                            <ImageView android:layout_width="18dp" android:layout_height="18dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_close_fullscreen" app:tint="?attr/colorOnSurfaceVariant" />
                         </LinearLayout>
                 </LinearLayout>
 
@@ -85,60 +97,7 @@
                             <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_theme" app:tint="?attr/colorOnSurface" />
                             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
                                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Warna" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:id="@+id/set_warna_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Monochrome Obsidian" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
-                            </LinearLayout>
-                            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
-                        </LinearLayout>
-                </LinearLayout>
-
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:layout_marginBottom="10dp" android:id="@+id/set_ai_group" android:text="AI AGENT" android:textSize="12sp" android:letterSpacing="0.18" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/bg_glass_panel">
-
-                        <LinearLayout android:id="@+id/set_agent_name" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="?attr/selectableItemBackground">
-                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_sparkles" app:tint="?attr/colorOnSurface" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Nama Agent" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:id="@+id/set_agent_name_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Agent" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
-                            </LinearLayout>
-                            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
-                        </LinearLayout>
-                        <LinearLayout android:id="@+id/set_agent_settings" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="?attr/selectableItemBackground">
-                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_tune" app:tint="?attr/colorOnSurface" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pengaturan Agent" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:id="@+id/set_agent_settings_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Context, MCP, skills, ingatan, izin" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
-                            </LinearLayout>
-                            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
-                        </LinearLayout>
-                        <LinearLayout android:id="@+id/set_opencode" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="?attr/selectableItemBackground">
-                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_deployed_code" app:tint="?attr/colorOnSurface" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="OpenCode CLI" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:id="@+id/set_opencode_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Unduh &amp; kelola binary OpenCode" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
-                            </LinearLayout>
-                            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
-                        </LinearLayout>
-                        <LinearLayout android:id="@+id/set_provider" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="?attr/selectableItemBackground">
-                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_sparkles" app:tint="?attr/colorOnSurface" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Provider" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:id="@+id/set_provider_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Agent" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
-                            </LinearLayout>
-                            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
-                        </LinearLayout>
-                        <LinearLayout android:id="@+id/set_model" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="?attr/selectableItemBackground">
-                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_device" app:tint="?attr/colorOnSurface" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Model" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:id="@+id/set_model_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Agent 3.0 Flash" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
-                            </LinearLayout>
-                            <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
-                        </LinearLayout>
-                        <LinearLayout android:id="@+id/set_apikey" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="?attr/selectableItemBackground">
-                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_key" app:tint="?attr/colorOnSurface" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="API key" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:id="@+id/set_apikey_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="belum ada API key" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
+                                <TextView android:id="@+id/set_warna_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sistem" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
                             </LinearLayout>
                             <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
                         </LinearLayout>

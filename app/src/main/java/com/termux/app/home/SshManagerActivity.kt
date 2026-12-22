@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
@@ -64,18 +65,26 @@ import com.termux.shared.termux.TermuxConstants
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.security.MessageDigest
-import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+private const val SSH_CONNECT_TIMEOUT_MS = 10_000
+private const val SSH_READ_TIMEOUT_MS = 15_000
 
 /** Live SSH sessions shared by SSH Manager (telemetry + tunnels). */
 object SshSessions {
-    val sessions = HashMap<String, Session>()
-    val connectedAt = HashMap<String, Long>()
-    val tunnels = HashMap<String, Int>() // tunnelId -> localPort
+    val sessions = ConcurrentHashMap<String, Session>()
+    val connectedAt = ConcurrentHashMap<String, Long>()
+    val tunnels = ConcurrentHashMap<String, Int>() // tunnelId -> localPort
 }
 
 /**
@@ -97,7 +106,11 @@ class SshManagerActivity : AppCompatActivity() {
     )
 
     private val mExecutor = Executors.newCachedThreadPool()
+    private val mTimeoutExecutor = Executors.newSingleThreadScheduledExecutor()
     private val mMain = Handler(Looper.getMainLooper())
+    private val mTelemetryLock = Any()
+    @Volatile private var mTelemetryGen = 0
+    @Volatile private var mTelemetryThread: Thread? = null
 
     private var mProfiles by mutableStateOf<List<SftpStore.Profile>>(emptyList())
     private var mSearch by mutableStateOf("")
@@ -122,7 +135,11 @@ class SshManagerActivity : AppCompatActivity() {
         reload()
         setContent { Screen() }
         BlurFocus.enter(this)
-        telemetryLoop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        startTelemetry()
     }
 
     override fun onResume() {
@@ -130,9 +147,34 @@ class SshManagerActivity : AppCompatActivity() {
         reload()
     }
 
+    override fun onStop() {
+        stopTelemetry()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         mAlive = false
+        stopTelemetry()
+        mExecutor.shutdownNow()
+        mTimeoutExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun executeIo(block: () -> Unit) {
+        if (!mAlive) return
+        try {
+            mExecutor.execute {
+                if (mAlive) block()
+            }
+        } catch (_: RejectedExecutionException) {
+        }
+    }
+
+    private fun postUi(action: () -> Unit) {
+        if (!mAlive) return
+        mMain.post {
+            if (mAlive && !isFinishing && !isDestroyed) action()
+        }
     }
 
     private fun reload() {
@@ -193,10 +235,10 @@ class SshManagerActivity : AppCompatActivity() {
                     else -> parts[0]
                 }
                 val fingerprint = runCatching {
-                    val blob = Base64.getDecoder().decode(parts[1])
+                    val blob = Base64.decode(parts[1], Base64.DEFAULT)
                     val digest = MessageDigest.getInstance("SHA-256").digest(blob)
-                    "SHA256:" + Base64.getEncoder().withoutPadding()
-                        .encodeToString(digest)
+                    "SHA256:" + Base64.encodeToString(
+                        digest, Base64.NO_WRAP or Base64.NO_PADDING)
                 }.getOrDefault("SHA256:?")
                 out.add(SshKeyInfo(priv.name, type, fingerprint, pubText))
             }
@@ -208,7 +250,7 @@ class SshManagerActivity : AppCompatActivity() {
             .getString("primaryKey", "") ?: ""
 
     private fun generateKey() {
-        mExecutor.execute {
+        executeIo {
             val result = runCatching {
                 val dir = sshDir()
                 var name = "id_ed25519"
@@ -226,8 +268,8 @@ class SshManagerActivity : AppCompatActivity() {
                 // Private: PKCS8 PEM (accepted by OpenSSH and JSch).
                 val pkcs8Prefix = byteArrayOf(0x30, 0x2e, 0x02, 0x01, 0x00, 0x30,
                     0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20)
-                val pemBody = java.util.Base64.getMimeEncoder(64, "\n".toByteArray())
-                    .encodeToString(pkcs8Prefix + privBytes)
+                val pemBody = Base64.encodeToString(pkcs8Prefix + privBytes, Base64.NO_WRAP)
+                    .chunked(64).joinToString("\n")
                 val priv = File(dir, name)
                 priv.writeText("-----BEGIN PRIVATE KEY-----\n" + pemBody +
                     "\n-----END PRIVATE KEY-----\n")
@@ -244,11 +286,11 @@ class SshManagerActivity : AppCompatActivity() {
                 }
                 val blob = sshString("ssh-ed25519".toByteArray()) + sshString(raw)
                 val pubLine = "ssh-ed25519 " +
-                    java.util.Base64.getEncoder().encodeToString(blob) + " kaimux"
+                    Base64.encodeToString(blob, Base64.NO_WRAP) + " kaimux"
                 File(dir, "$name.pub").writeText(pubLine + "\n")
                 name
             }
-            mMain.post {
+            postUi {
                 if (result.isSuccess) {
                     Toast.makeText(this, "Kunci ${result.getOrNull()} dibuat",
                         Toast.LENGTH_SHORT).show()
@@ -297,89 +339,158 @@ class SshManagerActivity : AppCompatActivity() {
                 override fun getKnownHostsRepositoryID(): String = "kaimux-ssh"
             }
         }
-        session.timeout = 15000
-        session.connect(15000)
-        if (known.isEmpty()) {
-            runCatching {
-                SftpStore.rememberFingerprint(this, profile,
-                    session.hostKey.getFingerPrint(jsch))
+        var keep = false
+        try {
+            session.timeout = 15000
+            session.connect(15000)
+            if (known.isEmpty()) {
+                runCatching {
+                    SftpStore.rememberFingerprint(this, profile,
+                        session.hostKey.getFingerPrint(jsch))
+                }
             }
+            SshSessions.sessions[profile.id] = session
+            SshSessions.connectedAt[profile.id] = System.currentTimeMillis()
+            keep = true
+            return session
+        } finally {
+            if (!keep) runCatching { session.disconnect() }
         }
-        SshSessions.sessions[profile.id] = session
-        SshSessions.connectedAt[profile.id] = System.currentTimeMillis()
-        return session
     }
 
     private fun execRemote(session: Session, command: String): String {
         val channel = session.openChannel("exec") as ChannelExec
-        channel.setCommand(command)
-        val input = channel.inputStream
-        channel.connect(10000)
-        val out = input.readBytes().toString(Charsets.UTF_8)
-        channel.disconnect()
-        return out.trim()
+        val timedOut = AtomicBoolean(false)
+        var timeoutTask: ScheduledFuture<*>? = null
+        try {
+            channel.setCommand(command)
+            channel.connect(SSH_CONNECT_TIMEOUT_MS)
+            timeoutTask = try {
+                mTimeoutExecutor.schedule({
+                    timedOut.set(true)
+                    runCatching { channel.disconnect() }
+                }, SSH_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            } catch (_: RejectedExecutionException) {
+                null
+            }
+            val input = channel.inputStream
+            val out = try {
+                input.readBytes().toString(Charsets.UTF_8)
+            } catch (e: Exception) {
+                if (timedOut.get()) throw IOException("Timeout membaca output SSH", e)
+                throw e
+            }
+            if (timedOut.get()) throw IOException("Timeout membaca output SSH")
+            return out.trim()
+        } finally {
+            timeoutTask?.cancel(false)
+            runCatching { channel.disconnect() }
+        }
     }
 
-    private fun telemetryLoop() {
-        mExecutor.execute {
-            while (mAlive) {
-                val active = SshSessions.sessions.entries
-                    .firstOrNull { it.value.isConnected }
-                if (active != null) {
-                    runCatching {
-                        val session = active.value
-                        val started = System.currentTimeMillis()
-                        val raw = execRemote(session,
-                            "cat /proc/loadavg; free -m | awk 'NR==2{print \$2, \$3}'; " +
-                            "df -P / | awk 'NR==2{print \$5}'; uptime -p 2>/dev/null || uptime; " +
-                            "head -1 /proc/stat")
-                        val latency = System.currentTimeMillis() - started
-                        val lines = raw.lines()
-                        val map = HashMap<String, String>()
-                        map["profileId"] = active.key
-                        map["latency"] = "$latency ms"
-                        if (lines.isNotEmpty()) {
-                            map["load"] = lines[0].split(" ").take(3).joinToString(" ")
-                        }
-                        if (lines.size > 1) {
-                            val mem = lines[1].split(" ")
-                            if (mem.size >= 2) {
-                                val total = mem[0].toLongOrNull() ?: 0
-                                val used = mem[1].toLongOrNull() ?: 0
-                                if (total > 0) map["ram"] = "${used * 100 / total}%"
-                            }
-                        }
-                        if (lines.size > 2) map["disk"] = lines[2]
-                        if (lines.size > 3) map["uptime"] = lines[3]
-                        if (lines.size > 4) {
-                            val cpu = lines[4].split(Regex("\\s+"))
-                                .drop(1).mapNotNull { it.toLongOrNull() }
-                            if (cpu.size >= 5) {
-                                val idle = cpu[3]
-                                val total = cpu.sum()
-                                if (total > 0) {
-                                    map["cpu"] = "${(total - idle) * 100 / total}%"
+    private fun startTelemetry() {
+        if (!mAlive) return
+        val gen: Int
+        synchronized(mTelemetryLock) {
+            mTelemetryThread?.interrupt()
+            mTelemetryThread = null
+            mTelemetryGen++
+            gen = mTelemetryGen
+        }
+        try {
+            mExecutor.execute {
+                val thread = Thread.currentThread()
+                Thread.interrupted()
+                synchronized(mTelemetryLock) {
+                    if (!mAlive || gen != mTelemetryGen) return@execute
+                    mTelemetryThread = thread
+                }
+                try {
+                    while (mAlive && gen == mTelemetryGen) {
+                        val active = SshSessions.sessions.entries
+                            .firstOrNull { it.value.isConnected }
+                        if (active != null) {
+                            runCatching {
+                                val session = active.value
+                                val started = System.currentTimeMillis()
+                                val raw = execRemote(session,
+                                    "cat /proc/loadavg; free -m | awk 'NR==2{print \$2, \$3}'; " +
+                                    "df -P / | awk 'NR==2{print \$5}'; uptime -p 2>/dev/null || uptime; " +
+                                    "head -1 /proc/stat")
+                                val latency = System.currentTimeMillis() - started
+                                val lines = raw.lines()
+                                val map = HashMap<String, String>()
+                                map["profileId"] = active.key
+                                map["latency"] = "$latency ms"
+                                if (lines.isNotEmpty()) {
+                                    map["load"] = lines[0].split(" ").take(3).joinToString(" ")
+                                }
+                                if (lines.size > 1) {
+                                    val mem = lines[1].split(" ")
+                                    if (mem.size >= 2) {
+                                        val total = mem[0].toLongOrNull() ?: 0
+                                        val used = mem[1].toLongOrNull() ?: 0
+                                        if (total > 0) map["ram"] = "${used * 100 / total}%"
+                                    }
+                                }
+                                if (lines.size > 2) map["disk"] = lines[2]
+                                if (lines.size > 3) map["uptime"] = lines[3]
+                                if (lines.size > 4) {
+                                    val cpu = lines[4].split(Regex("\\s+"))
+                                        .drop(1).mapNotNull { it.toLongOrNull() }
+                                    if (cpu.size >= 5) {
+                                        val idle = cpu[3]
+                                        val total = cpu.sum()
+                                        if (total > 0) {
+                                            map["cpu"] = "${(total - idle) * 100 / total}%"
+                                        }
+                                    }
+                                }
+                                val since = SshSessions.connectedAt[active.key]
+                                    ?: System.currentTimeMillis()
+                                val secs = (System.currentTimeMillis() - since) / 1000
+                                map["sessionUptime"] =
+                                    String.format(java.util.Locale.US, "%d:%02d:%02d",
+                                        secs / 3600, (secs % 3600) / 60, secs % 60)
+                                if (mAlive && gen == mTelemetryGen) {
+                                    postUi {
+                                        if (gen == mTelemetryGen) mTelemetry = map
+                                    }
                                 }
                             }
                         }
-                        val since = SshSessions.connectedAt[active.key]
-                            ?: System.currentTimeMillis()
-                        val secs = (System.currentTimeMillis() - since) / 1000
-                        map["sessionUptime"] =
-                            String.format(java.util.Locale.US, "%d:%02d:%02d",
-                                secs / 3600, (secs % 3600) / 60, secs % 60)
-                        mMain.post { mTelemetry = map }
+                        if (!mAlive || gen != mTelemetryGen) break
+                        try {
+                            Thread.sleep(5000)
+                        } catch (_: InterruptedException) {
+                            Thread.interrupted()
+                            break
+                        }
+                    }
+                } finally {
+                    synchronized(mTelemetryLock) {
+                        if (mTelemetryThread === thread) mTelemetryThread = null
                     }
                 }
-                Thread.sleep(5000)
             }
+        } catch (_: RejectedExecutionException) {
+        }
+    }
+
+    private fun stopTelemetry() {
+        synchronized(mTelemetryLock) {
+            mTelemetryGen++
+            mTelemetryThread?.interrupt()
+            mTelemetryThread = null
         }
     }
 
     private fun checkStatuses() {
-        mExecutor.execute {
-            val map = HashMap(mStatus)
-            mProfiles.forEach { profile ->
+        val profiles = mProfiles
+        val base = mStatus
+        executeIo {
+            val map = HashMap(base)
+            profiles.forEach { profile ->
                 map[profile.id] = if (SshSessions.sessions[profile.id]?.isConnected == true) {
                     "Terhubung"
                 } else {
@@ -392,7 +503,7 @@ class SshManagerActivity : AppCompatActivity() {
                     if (reachable) "Siaga" else "Offline"
                 }
             }
-            mMain.post { mStatus = map }
+            postUi { mStatus = map }
         }
     }
 
@@ -401,7 +512,7 @@ class SshManagerActivity : AppCompatActivity() {
             Toast.makeText(this, "Host tunnel tidak ditemukan", Toast.LENGTH_SHORT).show()
             return
         }
-        mExecutor.execute {
+        executeIo {
             val result = runCatching {
                 val session = ensureSession(profile)
                 if (enable) {
@@ -413,7 +524,7 @@ class SshManagerActivity : AppCompatActivity() {
                     SshSessions.tunnels.remove(tunnel.id)
                 }
             }
-            mMain.post {
+            postUi {
                 if (result.isSuccess) {
                     Toast.makeText(this,
                         if (enable) "Tunnel 127.0.0.1:${tunnel.localPort} → " +
@@ -986,9 +1097,9 @@ class SshManagerActivity : AppCompatActivity() {
                     }
                     DetailAction("Hubungkan telemetri") {
                         mDetail = null
-                        mExecutor.execute {
+                        executeIo {
                             val result = runCatching { ensureSession(profile) }
-                            mMain.post {
+                            postUi {
                                 if (result.isSuccess) {
                                     Toast.makeText(this@SshManagerActivity,
                                         "Terhubung ke ${profile.host}",

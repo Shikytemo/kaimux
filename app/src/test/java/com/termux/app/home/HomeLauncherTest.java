@@ -20,7 +20,7 @@ public class HomeLauncherTest {
     @Test
     public void defaultsMatchTheReferenceLayout() {
         List<HomeLauncher.Item> items = HomeLauncher.defaults();
-        assertEquals(8, items.size());
+        assertEquals(9, items.size());
         assertTrue(items.get(0).isFolder());
         assertEquals("Server", items.get(0).label);
         assertEquals(4, items.get(0).apps.size());
@@ -31,13 +31,17 @@ public class HomeLauncherTest {
             assertFalse(items.get(i).isFolder());
             assertTrue(items.get(i).apps.isEmpty());
         }
+        HomeLauncher.Item paket = HomeLauncher.find(items, "a-paket");
+        assertNotNull(paket);
+        assertEquals("Paket", paket.label);
+        assertEquals("pkg_update", paket.action);
     }
 
     @Test
     public void addFolderAppendsNumberedFolderWithDefaultApps() {
         List<HomeLauncher.Item> items = HomeLauncher.defaults();
         HomeLauncher.Item created = HomeLauncher.addFolder(items);
-        assertEquals(9, items.size());
+        assertEquals(10, items.size());
         assertEquals("Folder 3", created.label);
         assertTrue(created.isFolder());
         assertEquals(2, created.apps.size());
@@ -59,7 +63,7 @@ public class HomeLauncherTest {
     public void removeDropsOnlyTheMatchingItem() {
         List<HomeLauncher.Item> items = HomeLauncher.defaults();
         HomeLauncher.remove(items, "f-berkas");
-        assertEquals(7, items.size());
+        assertEquals(8, items.size());
         for (HomeLauncher.Item item : items) {
             assertFalse("f-berkas".equals(item.id));
         }
@@ -87,8 +91,8 @@ public class HomeLauncherTest {
         assertEquals(4, parsed.get(0).apps.size());
         assertEquals("SSH", parsed.get(0).apps.get(0).label);
         assertEquals("ssh", parsed.get(0).apps.get(0).action);
-        assertEquals("Folder 3", parsed.get(8).label);
-        assertEquals("Terminal", parsed.get(8).apps.get(0).label);
+        assertEquals("Folder 3", parsed.get(9).label);
+        assertEquals("Terminal", parsed.get(9).apps.get(0).label);
         assertEquals("Terminal", parsed.get(2).label);
         assertFalse(parsed.get(2).isFolder());
     }
@@ -106,7 +110,7 @@ public class HomeLauncherTest {
         assertTrue(HomeLauncher.hasTile(items, "terminal"));
         HomeLauncher.Item dup = HomeLauncher.addApp(items, new HomeLauncher.App("Terminal", "terminal", "terminal"));
         assertNull(dup);
-        assertEquals(8, items.size());
+        assertEquals(9, items.size());
         int before = items.size();
         HomeLauncher.Item created = HomeLauncher.addApp(items, new HomeLauncher.App("Log", "article", "log"));
         assertNotNull(created);
@@ -177,6 +181,7 @@ public class HomeLauncherTest {
         known.add("files");
         known.add("sftp");
         known.add("github");
+        known.add("pkg_update");
         known.add("settings");
         List<HomeLauncher.App> catalog = HomeLauncher.catalog();
         assertEquals(known.size(), catalog.size());
@@ -197,6 +202,6 @@ public class HomeLauncherTest {
         clone.apps.get(0).label = "Changed app";
         assertEquals("Server", original.label);
         assertEquals("SSH", original.apps.get(0).label);
-        assertEquals(8, HomeLauncher.copyAll(items).size());
+        assertEquals(9, HomeLauncher.copyAll(items).size());
     }
 }

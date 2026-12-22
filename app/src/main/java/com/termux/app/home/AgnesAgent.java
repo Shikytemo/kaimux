@@ -34,10 +34,20 @@ public final class AgnesAgent {
         void onDiff(String path, String diff);
     }
 
+    /** Incremental variant used by AgentRunManager to avoid O(n²) string copies. */
+    public interface IncrementalStreamListener extends StreamListener {
+        void onTokenDelta(String delta);
+        void onReasoningDelta(String delta);
+    }
+
     private static final int COMPACT_TOKEN_BUDGET = 9000;
     private static final int KEEP_RECENT_TURNS = 12;
 
-    /** Set from the UI stop button; checked between steps. */
+    /**
+     * Legacy compatibility flag. Agent runs now cancel through a per-run
+     * {@link AiStreamClient.CancelToken}; standalone AI requests never read
+     * this flag. Kept in sync by AgentRunManager and cleared on finish.
+     */
     public static volatile boolean cancelRequested = false;
     /** Plan mode: read-only tools only, finish with a written plan. */
     public static volatile boolean planMode = false;
@@ -61,6 +71,30 @@ public final class AgnesAgent {
         java.util.Arrays.asList("edit_file", "write_file"));
 
     private AgnesAgent() {}
+
+    private static String readTextFile(java.io.File file) throws Exception {
+        try (java.io.InputStream in = new java.io.FileInputStream(file)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+            return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void writeTextFile(java.io.File file, String text) throws Exception {
+        try (java.io.OutputStream out = new java.io.FileOutputStream(file, false)) {
+            out.write((text == null ? "" : text)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    private static void appendTextFile(java.io.File file, String text) throws Exception {
+        try (java.io.OutputStream out = new java.io.FileOutputStream(file, true)) {
+            out.write((text == null ? "" : text)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
 
     private static String systemPrompt(Context context, AiProfile profile) {
         String name = AgentSettings.agentName(context);
@@ -155,9 +189,7 @@ public final class AgnesAgent {
                 java.io.File file = new java.io.File(
                     TermuxConstants.TERMUX_HOME_DIR_PATH, name);
                 if (file.isFile() && file.length() < 32768) {
-                    return "\n\nINSTRUKSI PROYEK (" + name + "):\n" + new String(
-                        java.nio.file.Files.readAllBytes(file.toPath()),
-                        java.nio.charset.StandardCharsets.UTF_8);
+                    return "\n\nINSTRUKSI PROYEK (" + name + "):\n" + readTextFile(file);
                 }
             } catch (Exception ignored) {
             }
@@ -178,10 +210,7 @@ public final class AgnesAgent {
             java.io.File dir = workDir(context);
             java.io.File log = new java.io.File(dir, "audit.log");
             String entry = new java.util.Date() + " " + line + "\n";
-            java.nio.file.Files.write(log.toPath(),
-                entry.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                java.nio.file.StandardOpenOption.CREATE,
-                java.nio.file.StandardOpenOption.APPEND);
+            appendTextFile(log, entry);
         } catch (Exception ignored) {
         }
     }
@@ -192,9 +221,7 @@ public final class AgnesAgent {
             java.io.File file = new java.io.File(
                 TermuxConstants.TERMUX_HOME_DIR_PATH, ".kaimux-agent/hooks.json");
             if (!file.isFile()) return;
-            JSONObject hooks = new JSONObject(new String(
-                java.nio.file.Files.readAllBytes(file.toPath()),
-                java.nio.charset.StandardCharsets.UTF_8));
+            JSONObject hooks = new JSONObject(readTextFile(file));
             String command = hooks.optString(phase + "_tool");
             if (command.isEmpty()) return;
             ProcessBuilder builder = new ProcessBuilder("/system/bin/sh", "-c", command);
@@ -231,9 +258,7 @@ public final class AgnesAgent {
         try {
             java.io.File file = new java.io.File(workDir(context), "permissions.json");
             if (!file.isFile()) return null;
-            JSONObject rules = new JSONObject(new String(
-                java.nio.file.Files.readAllBytes(file.toPath()),
-                java.nio.charset.StandardCharsets.UTF_8));
+            JSONObject rules = new JSONObject(readTextFile(file));
             for (String level : new String[]{"deny", "ask", "allow"}) {
                 org.json.JSONArray list = rules.optJSONArray(level);
                 if (list == null) continue;
@@ -254,9 +279,8 @@ public final class AgnesAgent {
         try {
             java.io.File dir = workDir(context);
             java.io.File file = new java.io.File(dir, "permissions.json");
-            JSONObject rules = file.isFile() ? new JSONObject(new String(
-                java.nio.file.Files.readAllBytes(file.toPath()),
-                java.nio.charset.StandardCharsets.UTF_8)) : new JSONObject();
+            JSONObject rules = file.isFile() ? new JSONObject(readTextFile(file))
+                : new JSONObject();
             org.json.JSONArray allow = rules.optJSONArray("allow");
             if (allow == null) allow = new org.json.JSONArray();
             for (int i = 0; i < allow.length(); i++) {
@@ -264,8 +288,7 @@ public final class AgnesAgent {
             }
             allow.put(tool);
             rules.put("allow", allow);
-            java.nio.file.Files.write(file.toPath(), rules.toString()
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            writeTextFile(file, rules.toString());
         } catch (Exception ignored) {
         }
     }
@@ -278,8 +301,7 @@ public final class AgnesAgent {
             state.put("step", step);
             state.put("last_tool", lastTool);
             state.put("at", System.currentTimeMillis());
-            java.nio.file.Files.write(new java.io.File(dir, "run-state.json").toPath(),
-                state.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            writeTextFile(new java.io.File(dir, "run-state.json"), state.toString());
         } catch (Exception ignored) {
         }
     }
@@ -292,9 +314,7 @@ public final class AgnesAgent {
         try {
             java.io.File file = new java.io.File(workDir(context), "run-state.json");
             if (!file.isFile()) return null;
-            JSONObject state = new JSONObject(new String(
-                java.nio.file.Files.readAllBytes(file.toPath()),
-                java.nio.charset.StandardCharsets.UTF_8));
+            JSONObject state = new JSONObject(readTextFile(file));
             long age = System.currentTimeMillis() - state.optLong("at");
             if (age > 24L * 3600 * 1000) return null;
             return state.optString("prompt");
@@ -328,6 +348,40 @@ public final class AgnesAgent {
     }
 
     /**
+     * Standalone one-shot AI request with optional request-scoped cancel.
+     * It never reads the legacy Agent cancel flag, so a stale Agent stop
+     * cannot break overlay/lyrics/other standalone calls.
+     */
+    public static String chatStandalone(Context context, String systemPrompt,
+                                        List<String> history, String prompt,
+                                        AiStreamClient.StreamCallback callback,
+                                        AiStreamClient.CancelToken cancelToken) throws Exception {
+        JSONArray messages = new JSONArray();
+        if (systemPrompt != null && !systemPrompt.isEmpty()) {
+            JSONObject system = new JSONObject();
+            system.put("role", "system");
+            system.put("content", systemPrompt);
+            messages.put(system);
+        }
+        if (history != null) {
+            for (int i = 0; i < history.size(); i++) {
+                JSONObject item = new JSONObject();
+                item.put("role", i % 2 == 0 ? "user" : "assistant");
+                item.put("content", history.get(i));
+                messages.put(item);
+            }
+        }
+        JSONObject message = new JSONObject();
+        message.put("role", "user");
+        message.put("content", prompt);
+        messages.put(message);
+        AiProfile profile = AiProviderStore.active(context);
+        AiStreamClient.Response res = AiStreamClient.complete(
+            profile, messages, null, callback, cancelToken);
+        return res.text;
+    }
+
+    /**
      * Run one user request to completion. History is the persisted transcript
      * (user/assistant/summary turns); the updated transcript is returned via
      * {@code history} mutated in place and saved.
@@ -335,31 +389,47 @@ public final class AgnesAgent {
     public static String run(Context context, TermuxService service,
                              List<AgentMemory.Turn> history, String prompt,
                              Listener listener) throws Exception {
-        return run(context, service, history, prompt, listener, 0, null);
+        return run(context, service, history, prompt, listener, 0, null, null);
     }
 
     /** Run in a specific chat even if the user later switches chats while it works. */
     public static String runInChat(Context context, TermuxService service,
                                    List<AgentMemory.Turn> history, String prompt,
                                    Listener listener, String chatId) throws Exception {
-        return run(context, service, history, prompt, listener, 0, chatId);
+        return run(context, service, history, prompt, listener, 0, chatId, null);
+    }
+
+    public static String runInChat(Context context, TermuxService service,
+                                   List<AgentMemory.Turn> history, String prompt,
+                                   Listener listener, String chatId,
+                                   AiStreamClient.CancelToken cancelToken) throws Exception {
+        return run(context, service, history, prompt, listener, 0, chatId, cancelToken);
     }
 
     static String run(Context context, TermuxService service,
                       List<AgentMemory.Turn> history, String prompt,
                       Listener listener, int depth) throws Exception {
-        return run(context, service, history, prompt, listener, depth, null);
+        return run(context, service, history, prompt, listener, depth, null, null);
     }
 
     static String run(Context context, TermuxService service,
                       List<AgentMemory.Turn> history, String prompt,
                       Listener listener, int depth, String chatId) throws Exception {
+        return run(context, service, history, prompt, listener, depth, chatId, null);
+    }
+
+    static String run(Context context, TermuxService service,
+                      List<AgentMemory.Turn> history, String prompt,
+                      Listener listener, int depth, String chatId,
+                      AiStreamClient.CancelToken cancelToken) throws Exception {
+        final AiStreamClient.CancelToken token = cancelToken == null
+            ? new AiStreamClient.CancelToken() : cancelToken;
         final String targetChatId = depth == 0
             ? (chatId != null && !chatId.isEmpty() ? chatId : AgentMemory.activeChatId(context))
             : null;
-        if (depth == 0) maybeCompact(context, history, listener, targetChatId);
+        if (depth == 0) maybeCompact(context, history, listener, targetChatId, token);
         AiProfile profile = AiProviderStore.active(context);
-        AgentTools tools = new AgentTools(context, service, depth);
+        AgentTools tools = new AgentTools(context, service, depth, token);
         if (depth == 0) tools.beginTurnCheckpoint();
         String expandedPrompt = depth == 0 ? tools.expandContextMentions(prompt) : prompt;
 
@@ -379,6 +449,8 @@ public final class AgnesAgent {
 
         JSONArray nativeToolSchemas = profile.supportsTools ? AgentTools.toolDefinitionsJson() : null;
         final StreamListener sl = listener instanceof StreamListener ? (StreamListener) listener : null;
+        final IncrementalStreamListener il = sl instanceof IncrementalStreamListener
+            ? (IncrementalStreamListener) sl : null;
 
         if (depth == 0) {
             AgentTools.progressListener = listener == null ? null
@@ -389,10 +461,10 @@ public final class AgnesAgent {
         int repeatCount = 0;
         audit(context, "run depth=" + depth + " prompt=" + prompt.replace('\n', ' '));
         // No step budget: run until final answer, provider error, ask_user,
-        // or the user presses Stop (cancelRequested, also honoured inside
-        // streaming and long-running tools).
+        // or the user presses Stop (the run's cancel token, also honoured
+        // inside streaming and long-running tools).
         for (int step = 0; ; step++) {
-            if (cancelRequested) {
+            if (token.isCancelled()) {
                 finalAnswer = "Dihentikan. Bilang \"lanjut\" kalau mau diteruskan.";
                 break;
             }
@@ -403,20 +475,29 @@ public final class AgnesAgent {
                 : new AiStreamClient.StreamCallback() {
                     @Override
                     public void onTextDelta(String delta) {
-                        liveText.append(delta);
-                        if (profile.supportsTools) sl.onToken(liveText.toString());
+                        if (!profile.supportsTools) return;
+                        if (il != null) {
+                            il.onTokenDelta(delta);
+                        } else {
+                            liveText.append(delta);
+                            sl.onToken(liveText.toString());
+                        }
                     }
                     @Override
                     public void onReasoningDelta(String delta) {
-                        liveReason.append(delta);
-                        sl.onReasoning(liveReason.toString());
+                        if (il != null) {
+                            il.onReasoningDelta(delta);
+                        } else {
+                            liveReason.append(delta);
+                            sl.onReasoning(liveReason.toString());
+                        }
                     }
                 };
             AiStreamClient.Response res = AiStreamClient.complete(
-                profile, messages, nativeToolSchemas, streamCb);
+                profile, messages, nativeToolSchemas, streamCb, token);
             // Stop pressed mid-stream: the SSE reader returns the partial
             // text instead of throwing, so don't persist a dangling prefix.
-            if (cancelRequested) {
+            if (token.isCancelled()) {
                 finalAnswer = "Dihentikan. Bilang \"lanjut\" kalau mau diteruskan.";
                 break;
             }
@@ -557,6 +638,13 @@ public final class AgnesAgent {
 
     static void maybeCompact(Context context, List<AgentMemory.Turn> history,
                              Listener listener, String chatId) {
+        maybeCompact(context, history, listener, chatId, null);
+    }
+
+    static void maybeCompact(Context context, List<AgentMemory.Turn> history,
+                             Listener listener, String chatId,
+                             AiStreamClient.CancelToken cancelToken) {
+        if (cancelToken != null && cancelToken.isCancelled()) return;
         int budget = (int) (AgentSettings.contextLimit(context) * 0.85);
         List<AgentMemory.Turn> convo = new ArrayList<>();
         for (AgentMemory.Turn turn : history) {
@@ -582,7 +670,7 @@ public final class AgnesAgent {
                     + "fakta pengguna, keputusan, file/perintah penting, status tugas "
                     + "yang belum selesai. Maksimal 400 kata, tanpa basa-basi."));
             messages.put(message("user", AgentTools.cap(old.toString())));
-            String summary = AgnesAi.chatMessages(context, messages, 900).trim();
+            String summary = chatMessagesWithToken(context, messages, 900, cancelToken).trim();
             if (summary.isEmpty()) return;
             List<AgentMemory.Turn> compacted = new ArrayList<>();
             compacted.add(new AgentMemory.Turn("summary", summary));
@@ -597,6 +685,15 @@ public final class AgnesAgent {
         } catch (Exception ignored) {
             // Compaction is best-effort; the raw transcript still works.
         }
+    }
+
+    private static String chatMessagesWithToken(Context context, JSONArray messages,
+                                                int maxTokens,
+                                                AiStreamClient.CancelToken cancelToken)
+            throws Exception {
+        AiProfile profile = AiProviderStore.active(context).copy();
+        profile.maxTokens = Math.max(profile.maxTokens, maxTokens);
+        return AiStreamClient.complete(profile, messages, null, null, cancelToken).text;
     }
 
     static JSONObject parseAction(String reply) {

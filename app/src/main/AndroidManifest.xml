@@ -133,6 +133,9 @@
         <service
             android:name=".app.home.AgentForegroundService"
             android:exported="false" />
+        <service
+            android:name=".app.home.BackgroundSessionService"
+            android:exported="false" />
         <receiver
             android:name=".app.home.AgentAlarmReceiver"
             android:exported="false" />
@@ -377,7 +380,6 @@
             <activity android:name="com.termux.app.home.LogActivity" android:exported="false" android:theme="@style/Theme.Kaimux.Music" />
             <activity android:name="com.termux.app.home.VaultActivity" android:exported="false" android:theme="@style/Theme.Kaimux.Music" />
             <activity android:name="com.termux.app.home.ServicesActivity" android:exported="false" android:theme="@style/Theme.Kaimux.Music" />
-            <activity android:name="com.termux.app.home.OverlaySettingsActivity" android:exported="false" android:label="Overlay Mengambang" android:theme="@style/Theme.Kaimux.Music" />
             <service android:name="com.termux.app.home.OverlayService" android:exported="false" />
     </application>
 
