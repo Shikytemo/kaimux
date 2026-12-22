@@ -36,66 +36,51 @@ public class SettingsActivity extends AppCompatActivity {
         setContentView(R.layout.activity_settings);
         com.termux.app.home.BlurFocus.enter(this);
         com.termux.app.home.KaimuxSystemBars.apply(this);
+        com.termux.app.home.KaimuxWallpaper.INSTANCE.attach(this);
         wireStitchSettings();
         wireSetelanExtras();
     }
 
+    private void updateWallpaperSub() {
+        android.widget.TextView sub = findViewById(R.id.set_wallpaper_sub);
+        if (sub == null) return;
+        String value = com.termux.app.home.KaimuxWallpaper.INSTANCE.uri(this);
+        if (value == null) {
+            sub.setText("Belum diatur · pilih gambar");
+        } else {
+            String name = com.termux.app.home.KaimuxWallpaper.INSTANCE.displayName(this, value);
+            sub.setText("Terpasang · " + name + " · ketuk untuk ganti");
+        }
+    }
+
     private void wireStitchSettings() {
         findViewById(R.id.set_back).setOnClickListener(v -> finish());
-        com.termux.app.home.Kaimux2026.INSTANCE.init(this);
-        boolean glass = com.termux.app.home.Kaimux2026.INSTANCE.getGlassTheme();
-        android.widget.TextView temaDefault = findViewById(R.id.set_tema_default);
-        android.widget.TextView temaGlass = findViewById(R.id.set_tema_glass);
-        int activeBg = glass ? android.graphics.Color.WHITE : 0xFFB1F2CA;
-        android.graphics.drawable.GradientDrawable activePill =
-            new android.graphics.drawable.GradientDrawable();
-        activePill.setCornerRadius(18 * getResources().getDisplayMetrics().density);
-        activePill.setColor(activeBg);
-        temaDefault.setBackground(glass ? null : activePill);
-        temaDefault.setTextColor(glass ? android.graphics.Color.WHITE : android.graphics.Color.BLACK);
-        android.graphics.drawable.GradientDrawable glassPill =
-            new android.graphics.drawable.GradientDrawable();
-        glassPill.setCornerRadius(18 * getResources().getDisplayMetrics().density);
-        glassPill.setColor(android.graphics.Color.WHITE);
-        temaGlass.setBackground(glass ? glassPill : null);
-        temaGlass.setTextColor(glass ? android.graphics.Color.BLACK : android.graphics.Color.WHITE);
-        temaDefault.setOnClickListener(v -> {
-            com.termux.app.home.Kaimux2026.INSTANCE.setGlassTheme(this, false);
-            recreate();
-        });
-        temaGlass.setOnClickListener(v -> {
-            com.termux.app.home.Kaimux2026.INSTANCE.setGlassTheme(this, true);
-            recreate();
-        });
-        // Wallpaper: same picker + pref as Home, right here in Settings.
+        // Wallpaper: pick from gallery, applied to every Kaimux page.
         androidx.activity.result.ActivityResultLauncher<String[]> wallpaperPicker =
             registerForActivityResult(
                 new androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
                 uri -> {
                     if (uri == null) return;
-                    try {
-                        getContentResolver().takePersistableUriPermission(uri,
-                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    } catch (Exception ignored) {
-                    }
-                    getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
-                        .putString("wallpaper_uri", uri.toString()).apply();
+                    com.termux.app.home.KaimuxWallpaper.INSTANCE.set(this, uri, () -> {
+                        updateWallpaperSub();
+                        com.termux.app.home.KaimuxWallpaper.INSTANCE.attach(this);
+                    });
                     android.widget.Toast.makeText(this,
-                        "Wallpaper Home diganti", android.widget.Toast.LENGTH_SHORT).show();
+                        "Wallpaper dipasang di semua halaman", android.widget.Toast.LENGTH_SHORT).show();
                 });
-        findViewById(R.id.set_wallpaper).setOnClickListener(v ->
-            com.termux.app.home.KaimuxDialogs.builder(this)
-                .setTitle("Wallpaper")
-                .setItems(new CharSequence[]{"Pilih gambar", "Reset wallpaper"}, (d, w) -> {
-                    if (w == 0) {
-                        wallpaperPicker.launch(new String[]{"image/*"});
-                    } else {
-                        getSharedPreferences("kaimux_home", MODE_PRIVATE).edit()
-                            .remove("wallpaper_uri").apply();
-                        android.widget.Toast.makeText(this,
-                            "Wallpaper direset", android.widget.Toast.LENGTH_SHORT).show();
-                    }
-                }).show());
+        updateWallpaperSub();
+        android.view.View wallpaperRow = findViewById(R.id.set_wallpaper);
+        wallpaperRow.setOnClickListener(v -> wallpaperPicker.launch(new String[]{"image/*"}));
+        wallpaperRow.setOnLongClickListener(v -> {
+            if (!com.termux.app.home.KaimuxWallpaper.INSTANCE.isSet(this)) return false;
+            com.termux.app.home.KaimuxWallpaper.INSTANCE.clear(this, () -> {
+                updateWallpaperSub();
+                com.termux.app.home.KaimuxWallpaper.INSTANCE.attach(this);
+            });
+            android.widget.Toast.makeText(this,
+                "Wallpaper direset", android.widget.Toast.LENGTH_SHORT).show();
+            return true;
+        });
         // Foto Home: portrait photo + position/size, same prefs Home reads.
         androidx.activity.result.ActivityResultLauncher<String[]> fotoPicker =
             registerForActivityResult(
@@ -404,7 +389,7 @@ public class SettingsActivity extends AppCompatActivity {
 
             setPreferencesFromResource(R.xml.root_preferences, rootKey);
             // Row icons ship white for dark chrome; tint them to the brand green here.
-            for (String key : new String[]{"termux", "about", "kaimux_theme_mode", "kaimux_glass_theme", "kaimux_terminal_font", "kaimux_developer", "kaimux_version"}) {
+            for (String key : new String[]{"termux", "about", "kaimux_theme_mode", "kaimux_terminal_font", "kaimux_developer", "kaimux_version"}) {
                 Preference preference = findPreference(key);
                 if (preference != null && preference.getIcon() != null) {
                     android.graphics.drawable.Drawable icon = preference.getIcon().mutate();
@@ -419,19 +404,6 @@ public class SettingsActivity extends AppCompatActivity {
             }
 
             configureKaimuxPreferences(context);
-            androidx.preference.SwitchPreferenceCompat glassPreference =
-                findPreference("kaimux_glass_theme");
-            if (glassPreference != null) {
-                com.termux.app.home.Kaimux2026.INSTANCE.init(context);
-                glassPreference.setChecked(
-                    com.termux.app.home.Kaimux2026.INSTANCE.getGlassTheme());
-                glassPreference.setOnPreferenceChangeListener((preference, newValue) -> {
-                    com.termux.app.home.Kaimux2026.INSTANCE.setGlassTheme(
-                        context, Boolean.TRUE.equals(newValue));
-                    if (getActivity() != null) getActivity().recreate();
-                    return true;
-                });
-            }
 
             new Thread() {
                 @Override
@@ -714,16 +686,6 @@ public class SettingsActivity extends AppCompatActivity {
         if (profileRow != null) profileRow.setOnClickListener(v ->
             startActivity(new android.content.Intent(this,
                 com.termux.app.home.OnboardingActivity.class)));
-        // Glass switch mirrors Tema Default/Glass.
-        android.widget.Switch glassSwitch = findViewById(R.id.set_glass_switch);
-        if (glassSwitch != null) {
-            glassSwitch.setChecked(
-                com.termux.app.home.Kaimux2026.INSTANCE.getGlassTheme());
-            glassSwitch.setOnCheckedChangeListener((button, checked) -> {
-                com.termux.app.home.Kaimux2026.INSTANCE.setGlassTheme(this, checked);
-                recreate();
-            });
-        }
         // Haptic switch.
         android.widget.Switch hapticSwitch = findViewById(R.id.set_haptic_switch);
         if (hapticSwitch != null) {

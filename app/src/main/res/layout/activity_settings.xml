@@ -27,22 +27,11 @@
 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:layout_marginBottom="10dp" android:text="TAMPILAN &amp; TERMINAL" android:textSize="12sp" android:letterSpacing="0.18" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/bg_glass_panel">
 
-                        <LinearLayout android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp">
-                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_theme" app:tint="?attr/colorOnSurface" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tema" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gaya antarmuka" android:maxLines="1" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" />
-                            </LinearLayout>
-                            <LinearLayout android:layout_width="wrap_content" android:layout_height="40dp" android:orientation="horizontal" android:background="@drawable/bg_glass_panel" android:padding="3dp">
-                                <TextView android:id="@+id/set_tema_default" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="14dp" android:text="Default" android:textSize="13sp" android:fontFamily="@font/kaimux_mono" />
-                                <TextView android:id="@+id/set_tema_glass" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="14dp" android:text="Glass" android:textSize="13sp" android:fontFamily="@font/kaimux_mono" />
-                            </LinearLayout>
-                        </LinearLayout>
                         <LinearLayout android:id="@+id/set_wallpaper" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="?attr/selectableItemBackground">
                             <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_apps" app:tint="?attr/colorOnSurface" />
                             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
                                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Wallpaper" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:id="@+id/set_wallpaper_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Obsidian Light Pool" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
+                                <TextView android:id="@+id/set_wallpaper_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Belum diatur · pilih gambar" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
                             </LinearLayout>
                             <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
                         </LinearLayout>
@@ -55,14 +44,6 @@
                             <ImageView android:layout_width="20dp" android:layout_height="20dp" android:contentDescription="@null" android:src="@drawable/ic_kaimux_chevron_right" app:tint="?attr/colorOnSurfaceVariant" />
                         </LinearLayout>
                 
-                        <LinearLayout android:id="@+id/set_glass_row" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp">
-                            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_theme" app:tint="?attr/colorOnSurface" />
-                            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Efek kaca (Glass)" android:textSize="16sp" android:textColor="?attr/colorOnSurface" android:fontFamily="@font/kaimux_sans" />
-                                <TextView android:id="@+id/set_glass_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tema Glass" android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:fontFamily="@font/kaimux_mono" />
-                            </LinearLayout>
-                            <Switch android:id="@+id/set_glass_switch" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                        </LinearLayout>
                         <LinearLayout android:id="@+id/set_haptic_row" android:layout_width="match_parent" android:layout_height="72dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp">
                             <ImageView android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:background="@drawable/bg_glass_panel" android:contentDescription="@null" android:src="@drawable/ic_kaimux_equalizer" app:tint="?attr/colorOnSurface" />
                             <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">

@@ -50,14 +50,6 @@
         app:defaultValue="system"
         app:persistent="false"/>
 
-    <SwitchPreferenceCompat
-        app:key="kaimux_glass_theme"
-        app:icon="@drawable/ic_kaimux_theme"
-        app:iconSpaceReserved="true"
-        app:title="Tema Glass"
-        app:summary="Full glass tanpa hijau. Mati = Default emerald."
-        app:persistent="false"/>
-
     <PreferenceCategory app:title="TERMINAL" />
 
     <ListPreference

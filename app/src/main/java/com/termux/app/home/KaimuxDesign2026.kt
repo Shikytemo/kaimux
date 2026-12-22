@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
@@ -53,26 +54,20 @@ import com.termux.R
  */
 object Kaimux2026 {
 
-    /** Glass is the DEFAULT theme (Kaii 2026-12-18). Pref absent = glass; explicit Default choice in Settings still honored. */
-    @Volatile var glassTheme: Boolean = true
+    /** Glass is the only theme. Kept as a property so existing call sites stay simple. */
+    val glassTheme: Boolean get() = true
 
     fun init(context: android.content.Context) {
-        glassTheme = context.getSharedPreferences("kaimux_theme", 0)
-            .getBoolean("glass", true)
+        // Glass-only build: ignore any legacy "glass=false" pref.
     }
 
-    /** Apply the full-glass overlay before setContentView when chosen. */
+    /** Apply the full-glass overlay before setContentView. */
     fun applyGlassOverlay(activity: android.app.Activity) {
-        init(activity)
-        if (glassTheme) {
-            activity.theme.applyStyle(R.style.ThemeOverlay_Kaimux_Glass, true)
-        }
+        activity.theme.applyStyle(R.style.ThemeOverlay_Kaimux_Glass, true)
     }
 
     fun setGlassTheme(context: android.content.Context, glass: Boolean) {
-        glassTheme = glass
-        context.getSharedPreferences("kaimux_theme", 0).edit()
-            .putBoolean("glass", glass).apply()
+        // Glass-only build: always on.
     }
 
     val Sans = FontFamily(
@@ -171,9 +166,12 @@ object Kaimux2026 {
         secondaryGlow: Color = if (glassTheme) Color(0xFF2B2A2A) else Color(0xFF1A3A40),
         modifier: Modifier = Modifier
     ) {
-        Canvas(modifier.fillMaxSize()) {
-            drawRect(Bg)
-            drawCircle(
+        val hasWallpaper = KaimuxWallpaper.bitmap != null
+        Box(modifier.fillMaxSize()) {
+            KaimuxWallpaperLayer()
+            Canvas(Modifier.fillMaxSize()) {
+                if (!hasWallpaper) drawRect(Bg)
+                drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(primaryGlow.copy(alpha = 0.16f), Color.Transparent),
                     center = Offset(size.width * 0.85f, size.height * 0.08f),
@@ -191,6 +189,7 @@ object Kaimux2026 {
                 center = Offset(size.width * 0.15f, size.height * 0.72f),
                 radius = size.width * 0.75f
             )
+            }
         }
     }
 }

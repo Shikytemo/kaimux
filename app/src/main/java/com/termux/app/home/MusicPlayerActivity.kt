@@ -467,6 +467,7 @@ class MusicPlayerActivity : AppCompatActivity() {
             val variant = Color(0xFFC4C7C7)
             val outlineVariant = Color(0xFF353434)
             Box(Modifier.fillMaxSize().background(Color(0xFF0E0E0E))) {
+                KaimuxWallpaperLayer()
                 // monochrome ambient glow: top-center white, bottom-right secondary
                 Box(
                     Modifier.align(Alignment.TopCenter).offset(y = (-96).dp)

@@ -618,6 +618,7 @@ class GitHubActivity : AppCompatActivity() {
     @Composable
     private fun GitHubScreen() {
         Box(Modifier.fillMaxSize().background(bg)) {
+            KaimuxWallpaperLayer()
             Box(Modifier.fillMaxSize().background(
                 Brush.radialGradient(
                     colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),

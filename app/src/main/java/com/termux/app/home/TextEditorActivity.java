@@ -51,6 +51,7 @@ public class TextEditorActivity extends AppCompatActivity {
         com.termux.app.home.Kaimux2026.INSTANCE.applyGlassOverlay(this);
         AppCompatActivityUtils.setNightMode(this, NightMode.getAppNightMode().getName(), true);
         setContentView(R.layout.activity_kaimux_text_editor);
+        com.termux.app.home.KaimuxWallpaper.INSTANCE.attach(this);
         KaimuxSystemBars.apply(this);
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 

@@ -30,6 +30,18 @@ public class TermuxApplication extends Application {
 
         Context context = getApplicationContext();
         com.termux.app.home.Kaimux2026.INSTANCE.init(context);
+        registerActivityLifecycleCallbacks(new android.app.Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityCreated(android.app.Activity activity, android.os.Bundle state) {}
+            @Override public void onActivityStarted(android.app.Activity activity) {}
+            @Override public void onActivityResumed(android.app.Activity activity) {
+                com.termux.app.home.KaimuxWallpaper.INSTANCE.refresh(activity);
+                com.termux.app.home.KaimuxWallpaper.INSTANCE.attach(activity);
+            }
+            @Override public void onActivityPaused(android.app.Activity activity) {}
+            @Override public void onActivityStopped(android.app.Activity activity) {}
+            @Override public void onActivitySaveInstanceState(android.app.Activity activity, android.os.Bundle outState) {}
+            @Override public void onActivityDestroyed(android.app.Activity activity) {}
+        });
 
 
         // Set crash handler for the app

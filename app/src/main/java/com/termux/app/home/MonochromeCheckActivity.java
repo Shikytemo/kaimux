@@ -155,6 +155,7 @@ public class MonochromeCheckActivity extends AppCompatActivity {
         if (mUiShown || isFinishing()) return;
         mUiShown = true;
         setContentView(R.layout.activity_monochrome_check);
+        com.termux.app.home.KaimuxWallpaper.INSTANCE.attach(this);
         mStatus = findViewById(R.id.monochrome_status);
         mRetry = findViewById(R.id.monochrome_retry);
         View placeholder = findViewById(R.id.monochrome_webview);

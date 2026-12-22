@@ -297,6 +297,7 @@ class OnboardingActivity : AppCompatActivity() {
     @Composable
     private fun SetupScreen() {
         Box(Modifier.fillMaxSize().background(bg)) {
+            KaimuxWallpaperLayer()
             Box(Modifier.fillMaxSize().background(
                 Brush.radialGradient(
                     colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),

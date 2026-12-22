@@ -1148,6 +1148,7 @@ private fun Modifier.fadingEdge(): Modifier = drawWithContent {
             typography = Kaimux2026.Typography
         ) {
             Box(Modifier.fillMaxSize().background(Color(0xFF0E0E0E))) {
+                KaimuxWallpaperLayer()
                 // Ambient monochrome glass light, same as Home.
                 Box(
                     Modifier.fillMaxWidth().height(340.dp)

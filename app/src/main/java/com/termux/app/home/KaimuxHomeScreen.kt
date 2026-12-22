@@ -111,7 +111,6 @@ class HomeUiState {
     var portraitScale by mutableStateOf(1f)
     var portraitOffsetX by mutableStateOf(0f)
     var portraitOffsetY by mutableStateOf(0f)
-    var wallpaperBitmap by mutableStateOf<Bitmap?>(null)
     var sessionCount by mutableStateOf(0)
     var activeSessionTitle by mutableStateOf("")
     var activeSessionPid by mutableStateOf("")
@@ -289,20 +288,8 @@ fun KaimuxHomeScreen(state: HomeUiState, callbacks: HomeUiCallbacks) {
             .fillMaxSize()
             .background(HomePalette.Background)
     ) {
-        // Optional user wallpaper behind dark scrim
-        state.wallpaperBitmap?.let { bmp ->
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(HomePalette.Background.copy(alpha = 0.72f))
-            )
-        }
+        // Optional user wallpaper behind dark scrim (shared across all pages)
+        KaimuxWallpaperLayer()
 
         // Subtle monochrome glass ambient light
         Canvas(modifier = Modifier.fillMaxSize()) {

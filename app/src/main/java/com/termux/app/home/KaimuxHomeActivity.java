@@ -102,15 +102,7 @@ public class KaimuxHomeActivity extends AppCompatActivity {
     private final ActivityResultLauncher<String[]> mWallpaperPicker =
         registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
             if (uri == null) return;
-            try {
-                getContentResolver().takePersistableUriPermission(uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (Exception ignored) {}
-            String previous = homePrefs().getString(PREF_WALLPAPER, null);
-            if (previous != null && !previous.equals(uri.toString()))
-                releaseWallpaperPermission(previous);
-            homePrefs().edit().putString(PREF_WALLPAPER, uri.toString()).apply();
-            loadWallpaper();
+            KaimuxWallpaper.INSTANCE.set(this, uri, null);
         });
 
     private SharedPreferences homePrefs() {
@@ -184,7 +176,6 @@ public class KaimuxHomeActivity extends AppCompatActivity {
         loadHomePortrait();
         maybeShowOnboarding();
         handleOpenExtra(getIntent());
-        loadWallpaper();
         checkUpdates(true);
     }
 
@@ -775,42 +766,6 @@ public class KaimuxHomeActivity extends AppCompatActivity {
             mPendingUpdate = info.newer ? info : null;
             mUiState.setUpdateAvailableTag(info.newer ? info.tag : null);
         });
-    }
-
-    private void loadWallpaper() {
-        String value = homePrefs().getString(PREF_WALLPAPER, null);
-        if (value == null || value.isEmpty()) {
-            mUiState.setWallpaperBitmap(null);
-            return;
-        }
-
-        final String requested = value;
-        new Thread(() -> {
-            Bitmap bitmap = decodeWallpaper(Uri.parse(requested));
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                if (!requested.equals(homePrefs().getString(PREF_WALLPAPER, null))) return;
-                if (bitmap == null) {
-                    homePrefs().edit().remove(PREF_WALLPAPER).apply();
-                    releaseWallpaperPermission(requested);
-                    mUiState.setWallpaperBitmap(null);
-                    Toast.makeText(this, R.string.kaimux_wallpaper_failed, Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                mUiState.setWallpaperBitmap(bitmap);
-            });
-        }, "kaimux-wallpaper").start();
-    }
-
-    private void releaseWallpaperPermission(String value) {
-        try {
-            getContentResolver().releasePersistableUriPermission(Uri.parse(value),
-                Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (Exception ignored) {}
-    }
-
-    private Bitmap decodeWallpaper(Uri uri) {
-        return decodeSampled(uri, 1600);
     }
 
     private Bitmap decodeSampled(Uri uri, int maxDim) {

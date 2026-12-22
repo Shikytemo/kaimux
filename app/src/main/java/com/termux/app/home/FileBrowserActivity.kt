@@ -1136,6 +1136,7 @@ class FileBrowserActivity : AppCompatActivity() {
     @Composable
     private fun FilesScreen() {
         Box(Modifier.fillMaxSize().background(bg)) {
+            KaimuxWallpaperLayer()
             // Ambient monokrom persis desain.
             Box(Modifier.fillMaxSize().background(
                 Brush.radialGradient(
